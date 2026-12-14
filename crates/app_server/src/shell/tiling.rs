@@ -278,9 +278,10 @@ pub(crate) fn note_joined(w: &WindowElement, frame: Rectangle<i32, Logical>) {
 struct Travelled(RefCell<Option<Trip>>);
 
 /// What a window's last trip to another display left behind, kept over a
-/// reload: the display's connector, its usable area then and the frame
-/// the window had there (x, y, width, height each).
-pub type Left = (String, (i32, i32, i32, i32), (i32, i32, i32, i32));
+/// reload: the display's connector, its usable area then, and the frame
+/// the window had there and the one Restore went back to there (x, y,
+/// width, height each; a zoomed window has only the second).
+pub type Left = (String, (i32, i32, i32, i32), Option<(i32, i32, i32, i32)>, Option<(i32, i32, i32, i32)>);
 
 fn rect(r: Rectangle<i32, Logical>) -> (i32, i32, i32, i32) {
     (r.loc.x, r.loc.y, r.size.w, r.size.h)
@@ -290,13 +291,13 @@ fn unrect((x, y, w, h): (i32, i32, i32, i32)) -> Rectangle<i32, Logical> {
     Rectangle::new(Point::from((x, y)), Size::from((w, h)))
 }
 
-/// The display `w` last left and the frame it had there, if it had one
-/// of its own (not tiled or zoomed, which follow the display).
+/// The display `w` last left and the frames it had there, if it had a
+/// frame of its own or one for Restore (tiled, it follows the display).
 pub(crate) fn trip_left(w: &WindowElement) -> Option<Left> {
     let t = w.user_data().get::<Travelled>()?;
     let t = t.0.borrow();
     let t = t.as_ref()?;
-    Some((t.home.clone(), rect(t.home_area), rect(t.left.frame?)))
+    (t.left.frame.is_some() || t.left.pre.is_some()).then(|| (t.home.clone(), rect(t.home_area), t.left.frame.map(rect), t.left.pre.map(rect)))
 }
 
 /// `frame` zoomed along `axis` of `area`: all of it that way, and as it
@@ -1214,9 +1215,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
 
     /// After a reload: the trip `w` was on, so that its display coming back
     /// gives it back the frame it had there (`trip_left`).
-    pub(crate) fn restore_trip(w: &WindowElement, (home, area, frame): &Left) {
-        let left = Carried { frame: Some(unrect(*frame)), pre: None, along_from: None, zoomed_from: None };
-        let trip = Trip { home: home.clone(), home_area: unrect(*area), left, left_arrangement: Self::arrangement_of(w), arrived: Carried { frame: None, ..left }, joined: None };
+    pub(crate) fn restore_trip(w: &WindowElement, (home, area, frame, pre): &Left) {
+        let left = Carried { frame: frame.map(unrect), pre: pre.map(unrect), along_from: None, zoomed_from: None };
+        let trip = Trip { home: home.clone(), home_area: unrect(*area), left, left_arrangement: Self::arrangement_of(w), arrived: Carried { frame: None, pre: None, ..left }, joined: None };
         w.user_data().insert_if_missing(Travelled::default);
         *w.user_data().get::<Travelled>().unwrap().0.borrow_mut() = Some(trip);
     }

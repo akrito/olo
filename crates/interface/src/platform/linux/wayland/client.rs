@@ -344,6 +344,9 @@ pub(crate) struct WaylandClientState {
     /// Olo: each output by its registry name, to forget it when the
     /// compositor removes it (a display unplugged).
     output_globals: FxHashMap<u32, ObjectId>,
+    /// Olo: each output's xdg_output (its size in points), destroyed with
+    /// it when the compositor removes it.
+    xdg_outputs: FxHashMap<ObjectId, zxdg_output_v1::ZxdgOutputV1>,
     keyboard_layout: LinuxKeyboardLayout,
     keymap_state: Option<xkb::State>,
     compose_state: Option<xkb::compose::State>,
@@ -874,9 +877,11 @@ impl WaylandClient {
         let seat = seat.unwrap();
         let globals = Globals::new(globals, common.foreground_executor.clone(), qh.clone(), seat.clone());
         // Olo: each display's size in points, read with the rest below.
+        #[allow(clippy::mutable_key_type)]
+        let mut xdg_outputs = FxHashMap::default();
         if let Some(manager) = &globals.xdg_output_manager {
             for output in &wl_outputs {
-                manager.get_xdg_output(output, &qh, output.id());
+                xdg_outputs.insert(output.id(), manager.get_xdg_output(output, &qh, output.id()));
             }
         }
 
@@ -914,6 +919,7 @@ impl WaylandClient {
             wl_outputs: FxHashMap::default(),
             in_progress_outputs,
             output_globals,
+            xdg_outputs,
             windows: FxHashMap::default(),
             common,
             keyboard_layout: LinuxKeyboardLayout::new(UNKNOWN_KEYBOARD_LAYOUT_NAME),
@@ -1299,7 +1305,8 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
                     state.in_progress_outputs.insert(output.id(), InProgressOutput::arrived());
                     state.output_globals.insert(name, output.id());
                     if let Some(manager) = &state.globals.xdg_output_manager {
-                        manager.get_xdg_output(&output, qh, output.id());
+                        let xdg = manager.get_xdg_output(&output, qh, output.id());
+                        state.xdg_outputs.insert(output.id(), xdg);
                     }
                 }
                 _ => {}
@@ -1313,6 +1320,9 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
                 let Some(id) = state.output_globals.remove(&name) else { return };
                 state.in_progress_outputs.remove(&id);
                 state.outputs.remove(&id);
+                if let Some(xdg) = state.xdg_outputs.remove(&id) {
+                    xdg.destroy();
+                }
                 if let Some(output) = state.wl_outputs.remove(&id)
                     && output.version() >= 3
                 {

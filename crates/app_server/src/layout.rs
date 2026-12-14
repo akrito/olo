@@ -829,9 +829,6 @@ impl<B: Backend + 'static> AnvilState<B> {
         if p.away.is_some() {
             window.meta().away.replace(p.away.clone());
             window.meta().moved_on_purpose.set(p.moved);
-            if let Some(left) = &p.left {
-                Self::restore_trip(&window, left);
-            }
         }
         window.decoration().tab_offset = p.tab_offset;
         // A window of an app started again is another window that only
@@ -864,6 +861,11 @@ impl<B: Backend + 'static> AnvilState<B> {
         if p.zoomed && !in_tile {
             let pre = p.pre_zoom.map(|(x, y, w, h)| smithay::utils::Rectangle::new(Point::from((x, y)) + self.saved_shift(&p), (w, h).into()));
             self.zoom_restored(&window, pre);
+        }
+        // The trip it was on, after its zoom: the arrangement it goes back
+        // to with its display is the one it has now, zoomed or not.
+        if let Some(left) = p.left.as_ref().filter(|_| p.away.is_some()) {
+            Self::restore_trip(&window, left);
         }
         meta.restored_focus.set(p.focused.then(std::time::Instant::now));
         // Its app came back on its own (the same process on a new

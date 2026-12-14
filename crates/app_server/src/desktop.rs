@@ -2175,6 +2175,16 @@ impl<B: Backend + 'static> AnvilState<B> {
             if panels.is_empty() {
                 return;
             }
+            // Where their windows go, found before anything is changed:
+            // with every monitor set to Off there is none, and the panels
+            // stay as they are (each one set to Off still listed in
+            // Display, and still switched off: a review of #69).
+            // (A monitor mirroring a panel is one: it gets a desktop of its
+            // own below.)
+            let mirrors_a_panel = |o: &Output| crate::render::mirror_source(o).is_some_and(|source| panels.contains(&source));
+            if !self.space.outputs().chain(&self.mirrors).any(|o| !is_internal(&o.name()) && (self.space.output_geometry(o).is_some() || mirrors_a_panel(o))) {
+                return;
+            }
             // An outside mirror of a panel needs its own desktop first.
             self.mirrors.retain(|o| {
                 if panels.contains(o) {
@@ -2741,6 +2751,12 @@ impl<B: Backend + 'static> AnvilState<B> {
         if config.enabled == Some(false) && !self.space.outputs().any(|o| *o != output && !self.dark_anyway(o)) {
             return Err(format!("{name} is the only display on, so it can't be switched off"));
         }
+        // A mode it doesn't offer is refused before anything changes.
+        if let Some(m) = &config.mode
+            && !output.modes().iter().any(|o| (o.size.w, o.size.h, o.refresh) == (m.width, m.height, m.refresh))
+        {
+            return Err(format!("{name} doesn't offer {}×{}", m.width, m.height));
+        }
         // Switched off, it keeps its place and whether it's the main
         // display, for when it's on again (with nothing saved, it would come
         // back after the others, and the main display would have moved).
@@ -2772,6 +2788,26 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
             self.tell_usable_areas();
             return Ok(());
+        }
+        // Off asked for, with other changes or not: switched off first, on
+        // its own. Refused, nothing else is changed or kept (a new scale,
+        // mode, refresh or colour was applied, and stayed, before: a review
+        // of #69).
+        if config.enabled == Some(false) && !self.displays_off.contains(&output) {
+            let off = OutputConfig { enabled: Some(false), mirror: config.mirror.clone(), ..Default::default() };
+            update_entry(self.settings.display.config_mut(&display_key(&output), name), &off);
+            self.apply_mirroring();
+            // Couldn't: it stays on, and nothing the request changed is
+            // kept (not Off, nor the place and main role saved for its
+            // return), so it isn't tried again at the next start either.
+            if self.off_failed.contains(&output) {
+                self.settings.display = saved;
+                self.apply_mirroring();
+                save_settings(&self.settings);
+                self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
+                self.tell_usable_areas();
+                return Err(format!("{name} couldn't be switched off, so it stays on"));
+            }
         }
         if let Some(mode) = &config.mode {
             // Resolution goes through the backend (DRM, or headless for tests).
@@ -2810,21 +2846,11 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.apply_output_settings(&output);
         if self.mirrors.contains(&output) || entry_mirrors(&self.settings.display, &output) || config.enabled.is_some() {
             self.apply_mirroring();
-            // Asked to switch off and couldn't: it stays on, and nothing
-            // the request changed is kept (not Off, nor the place and main
-            // role saved for its return), so it isn't tried again at the
-            // next start either.
-            let failed = config.enabled == Some(false) && self.off_failed.contains(&output);
-            if failed {
-                self.settings.display = saved;
-                // (And as it was: mirroring, if it did.)
-                self.apply_mirroring();
-            }
             self.follow_sensors();
             save_settings(&self.settings);
             self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
             self.tell_usable_areas();
-            return if failed { Err(format!("{name} couldn't be switched off, so it stays on")) } else { Ok(()) };
+            return Ok(());
         }
         self.space.map_output(&output, before.map(|g| g.loc).unwrap_or_default());
         if let (Some(old), Some(new)) = (before, self.space.output_geometry(&output)) {

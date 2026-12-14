@@ -127,7 +127,8 @@ fn a_mirror_takes_over_and_the_panel_cancels_touch() {
 /// A display set to Off whose picture can't be cleared stays lit, so it
 /// stays in the desktop (and under the lock screen, if locked) instead of
 /// leaving it with its last frame showing. Preferences is told why, and
-/// Off isn't saved, so the next start doesn't try again.
+/// Off isn't saved, so the next start doesn't try again. Asked together
+/// with other changes, none of them is made.
 #[test]
 fn a_display_that_cant_be_switched_off_stays_lit_and_says_so() {
     isolated("input_handler::touch_input_tests::lid_tests::a_display_that_cant_be_switched_off_stays_lit_and_says_so", || {
@@ -147,6 +148,19 @@ fn a_display_that_cant_be_switched_off_stays_lit_and_says_so() {
         assert_eq!(rig.state.settings.display.config(&display_key(panel), &panel.name()).and_then(|c| c.enabled), None, "Off isn't saved");
         let info = rig.state.output_infos().into_iter().find(|o| o.name == "DSI-1").unwrap();
         assert!(info.in_desktop(), "the lock screen and Deskbar treat it as lit");
+
+        // Off asked for with a new scale: refused, the scale isn't
+        // applied either. Off with a mode it doesn't offer: refused before
+        // anything changes.
+        let scale = rig.panels[0].current_scale().fractional_scale();
+        let off = olo_protocol::OutputConfig { enabled: Some(false), mirror: Some(String::new()), scale: Some(2.0), ..Default::default() };
+        assert!(rig.state.configure_output("DSI-1", off).is_err());
+        assert_eq!(rig.panels[0].current_scale().fractional_scale(), scale, "the new scale isn't applied");
+        let mode = olo_protocol::Mode { width: 123, height: 45, refresh: 60_000 };
+        let off = olo_protocol::OutputConfig { enabled: Some(false), mirror: Some(String::new()), scale: Some(2.0), mode: Some(mode), ..Default::default() };
+        assert!(rig.state.configure_output("DSI-2", off).unwrap_err().contains("doesn't offer"));
+        assert_eq!(rig.state.settings.display, saved, "refusals save nothing");
+        assert!(rig.state.backend_data.off.is_empty(), "both still lit");
 
         // One that can be switched off still is.
         let off = olo_protocol::OutputConfig { enabled: Some(false), mirror: Some(String::new()), ..Default::default() };
@@ -442,11 +456,13 @@ fn the_main_display_off_and_on_takes_back_its_second_workspace() {
     });
 }
 
-/// Ben's case on #69: two windows on the second workspace of a large
-/// display, which is switched off and on twice, then off again. One is
-/// cut down to fit a smaller screen, the other is moved by hand, and Olo
-/// is reloaded. When the large display returns, the first gets back its
-/// size, place and workspace there; the one moved stays where it was put.
+/// Three windows on the second workspace of a large display, which is
+/// switched off and on twice, then off again (a review of #69). One is
+/// cut down to fit a smaller screen, one is moved by hand, one is zoomed
+/// to fill the display, and Olo is reloaded. When the large display
+/// returns, the first gets back its size, place and workspace there, the
+/// zoomed one fills it again and Restore gives it back its own frame, and
+/// the one moved stays where it was put.
 #[test]
 fn a_reload_while_off_gives_back_a_cut_down_window_its_size() {
     isolated("input_handler::touch_input_tests::lid_tests::a_reload_while_off_gives_back_a_cut_down_window_its_size", || {
@@ -471,7 +487,8 @@ fn a_reload_while_off_gives_back_a_cut_down_window_its_size() {
             let frame = olo_protocol::Frame { x: area.loc.x + 100 + 300 * i as i32, y: area.loc.y + 100, width: 1000, height: 700 };
             rig.request_ok(Request::Place { id: w.id(), frame });
         }
-        // The third zoomed to fill the large display (Martin's terminal).
+        // The third zoomed to fill the large display.
+        let own = rig.state.space.element_geometry(&windows[2]).unwrap();
         rig.state.zoom_window(&windows[2]);
         for c in &mut clients {
             c.follow_sizes(&mut rig);
@@ -500,6 +517,8 @@ fn a_reload_while_off_gives_back_a_cut_down_window_its_size() {
         rig.request_ok(Request::Place { id: windows[1].id(), frame: olo_protocol::Frame { x: spot.x + 20, y: spot.y + 40, width: 300, height: 200 } });
         // What a reload keeps of them, as the old app_server wrote it.
         let saved: Vec<_> = windows.iter().map(|w| rig.state.placement_of(w, None).unwrap()).collect();
+        let restore = saved[2].pre_zoom.map(|(x, y, w, h)| smithay::utils::Rectangle::new((x, y).into(), (w, h).into()));
+        assert!(saved[2].zoomed && restore.is_some());
         drop(clients);
         drop(rig);
 
@@ -521,6 +540,14 @@ fn a_reload_while_off_gives_back_a_cut_down_window_its_size() {
             c.follow_sizes(&mut rig);
         }
         let windows: Vec<_> = ["olo.test.touch-0", "olo.test.touch-1", "olo.test.touch-2"].map(|id| rig.state.space.elements().find(|w| w.app_id() == id).unwrap().clone()).into();
+        // Restore on the panel, before its display returns: the frame
+        // saved for Restore, not the zoom's own. Then zoomed again.
+        rig.state.unzoom_window(&windows[2]);
+        for c in &mut clients {
+            c.follow_sizes(&mut rig);
+        }
+        assert_eq!(rig.state.space.element_geometry(&windows[2]), restore, "Restore after a reload");
+        rig.state.zoom_window(&windows[2]);
         let spot = |rig: &Rig, w: &crate::shell::WindowElement| (rig.state.display_of(w).map(|o| o.name()), rig.state.space.element_location(w), rig.state.workspace_of(w));
         let moved = spot(&rig, &windows[1]);
 
@@ -531,6 +558,44 @@ fn a_reload_while_off_gives_back_a_cut_down_window_its_size() {
         assert_eq!(place(&rig, &windows[0]), was[0], "back at its own size, place and workspace");
         assert_eq!(place(&rig, &windows[2]), was[2], "zoomed: zoomed again on its display");
         assert!(rig.state.is_zoomed(&windows[2]));
+        // Restore: its own frame there, not a smaller screen's.
+        rig.state.unzoom_window(&windows[2]);
+        for c in &mut clients {
+            c.follow_sizes(&mut rig);
+        }
+        assert_eq!(rig.state.space.element_geometry(&windows[2]), Some(own), "Restore gives back its own frame");
+        // Zoomed as a reload does while its workspace isn't showing: it
+        // fills the display once the workspace shows.
+        let big = rig.state.display_of(&windows[2]).unwrap();
+        rig.state.switch_workspace_on(&big, 0);
+        rig.state.zoom_restored(&windows[2], Some(own));
+        rig.state.switch_workspace_on(&big, 1);
+        for c in &mut clients {
+            c.follow_sizes(&mut rig);
+        }
+        assert_eq!(place(&rig, &windows[2]), was[2], "zoomed where it shows again");
         assert_eq!(spot(&rig, &windows[1]), moved, "moved by hand: left where it was put");
+    });
+}
+
+/// A laptop with two panels, the second and every monitor set to Off:
+/// the lid closed and opened again, the second panel is still listed in
+/// Display, and switches back on (a review of #69).
+#[test]
+fn a_second_panel_set_to_off_comes_back_after_the_lid() {
+    isolated("input_handler::touch_input_tests::lid_tests::a_second_panel_set_to_off_comes_back_after_the_lid", || {
+        let mut rig = Rig::start();
+        rig.state.settings.display.scale = 1.0;
+        rig.state.displays_changed();
+        rig.attach("DP-1");
+        set_off(&mut rig, "DSI-2", true).unwrap();
+        set_off(&mut rig, "DP-1", true).unwrap();
+        assert_eq!(lit(&rig), ["DSI-1"]);
+        rig.state.lid_changed(true);
+        rig.state.lid_changed(false);
+        let listed: Vec<String> = rig.state.output_infos().into_iter().map(|o| o.name).collect();
+        assert!(listed.contains(&"DSI-2".to_owned()), "listed in Display: {listed:?}");
+        set_off(&mut rig, "DSI-2", false).unwrap();
+        assert_eq!(lit(&rig), ["DSI-1", "DSI-2"]);
     });
 }
