@@ -1921,6 +1921,11 @@ pub struct OutputInfo {
     /// Switched off and out of the desktop (`OutputConfig::enabled`).
     #[serde(default)]
     pub off: bool,
+    /// Dark whatever it's set to: the built-in panel turned down to the
+    /// bottom of its brightness. In the desktop still, but nothing on it
+    /// can be seen (the lock screen's password box goes elsewhere).
+    #[serde(default)]
+    pub dark: bool,
     /// Its brightness, 0–1, when it can be set from here.
     #[serde(default)]
     pub brightness: Option<f32>,
@@ -4727,6 +4732,7 @@ mod tests {
             main: false,
             mirror_of: mirror.map(Into::into),
             off: false,
+            dark: false,
             brightness: None,
             number: None,
             panel: None,

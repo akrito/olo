@@ -2398,6 +2398,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     main: main.as_ref() == Some(o),
                     mirror_of: source.map(|s| s.name()),
                     off: self.displays_off.contains(o),
+                    dark: self.dark_anyway(o),
                     // (In HDR: where SDR's white is, `power::sdr_level`.)
                     brightness: if crate::power::in_hdr(o) { Some(crate::power::sdr_level(crate::color::applied(o).sdr_nits)) } else { self.power.brightness_for(&o.name()) },
                     number: None,

@@ -644,3 +644,32 @@ fn a_display_back_in_another_place_gives_back_a_cut_down_window_its_size() {
         assert_eq!(now.loc - moved.loc, was.loc - area.loc, "the same place on the display");
     });
 }
+
+/// The built-in panel turned down to dark with a monitor lit: programs
+/// are told it is dark (the lock screen puts its password box on a
+/// display that can be seen), and told again when it brightens.
+#[test]
+fn programs_are_told_when_the_panel_goes_dark() {
+    isolated("input_handler::touch_input_tests::lid_tests::programs_are_told_when_the_panel_goes_dark", || {
+        let mut rig = Rig::start();
+        rig.state.displays_changed();
+        rig.attach("DP-1");
+        let mut watcher = rig.request_ok(Request::SubscribeTo { events: vec![olo_protocol::EventKind::Outputs] });
+        // The latest of what it was told, once the change has come.
+        let mut dark_now = |rig: &mut Rig, want: bool| {
+            for _ in 0..8 {
+                let olo_protocol::Reply::Event { event: olo_protocol::Event::OutputsChanged { outputs } } = rig.read_reply(&mut watcher) else { continue };
+                let dark: Vec<(String, bool)> = outputs.iter().filter(|o| o.in_desktop()).map(|o| (o.name.clone(), o.dark)).collect();
+                if dark.iter().any(|(n, d)| n == "DSI-1" && *d == want) {
+                    return dark;
+                }
+            }
+            panic!("never told DSI-1 is {}", if want { "dark" } else { "lit" });
+        };
+        rig.state.set_brightness(0.0);
+        let told = dark_now(&mut rig, true);
+        assert!(told.iter().any(|(n, d)| n == "DP-1" && !d), "the monitor is lit: {told:?}");
+        rig.state.set_brightness(0.6);
+        dark_now(&mut rig, false);
+    });
+}

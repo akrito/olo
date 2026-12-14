@@ -35,6 +35,7 @@ fn outputs() -> Vec<OutputInfo> {
         main,
         mirror_of: None,
         off: false,
+        dark: false,
         brightness: Some(0.62),
         number,
         // (The built-in one's facts: the Display panel's tallest.)

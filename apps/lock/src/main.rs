@@ -213,11 +213,12 @@ impl Lock {
         }
     }
 
-    /// Whether the screen at `i` shows the panel: the first on a display
-    /// of the desktop, or, until app_server has said which those are,
-    /// every screen (the first may be switched off).
+    /// Whether the screen at `i` shows the panel: the one on the first
+    /// display of the desktop as app_server lists them (those that can be
+    /// seen first), or, until it has said which those are, every screen
+    /// (the first may be switched off).
     fn has_panel(&self, i: usize) -> bool {
-        match self.screens.iter().position(|(output, _)| self.desktop.contains(output)) {
+        match self.desktop.iter().find_map(|name| self.screens.iter().position(|(output, _)| output == name)) {
             Some(first) => i == first,
             None => true,
         }
@@ -229,6 +230,8 @@ impl Lock {
             Msg::Password(Err(e)) => {
                 self.status = Status::Error(match e {
                     auth::AuthError::Denied(_) => olo_kit::tr!("Incorrect password").into(),
+                    // (A locked account says so: pam_faillock's words.)
+                    auth::AuthError::Told(said) => said,
                     auth::AuthError::Unavailable(m) => olo_kit::tr!("Can’t check passwords ({})", m),
                 });
                 self.shake();
@@ -320,7 +323,14 @@ impl Lock {
 /// app_server's reload), for as long as the lock lasts.
 fn watch_desktop(proxy: olo_kit::Proxy) {
     use olo_protocol::{Client, Event, EventKind, Reply, Request};
-    let names = |outputs: Vec<olo_protocol::OutputInfo>| outputs.into_iter().filter(|o| o.in_desktop()).map(|o| o.name).collect::<Vec<_>>();
+    // The displays in the desktop, those that can be seen first: a panel
+    // turned down to dark is in the desktop still, but the password box
+    // on it went unseen (found on a laptop with a monitor, 2026-12-14).
+    let names = |outputs: Vec<olo_protocol::OutputInfo>| {
+        let mut shown: Vec<olo_protocol::OutputInfo> = outputs.into_iter().filter(|o| o.in_desktop()).collect();
+        shown.sort_by_key(|o| o.dark);
+        shown.into_iter().map(|o| o.name).collect::<Vec<_>>()
+    };
     let spawned = std::thread::Builder::new().name("displays".into()).spawn(move || {
         let mut wait = Duration::from_millis(250);
         loop {
