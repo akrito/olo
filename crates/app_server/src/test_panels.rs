@@ -32,6 +32,9 @@ pub(crate) struct TestBackend {
     pub(crate) woken: std::collections::HashSet<String>,
     /// Displays whose picture can't be cleared: switching them off fails.
     pub(crate) cant_switch_off: std::collections::HashSet<String>,
+    /// Report VRR support but refuse to enable it, as a driver can.
+    pub(crate) refuses_vrr: bool,
+    pub(crate) refused_refresh: Option<i32>,
     monitors: Vec<Output>,
 }
 
@@ -60,6 +63,19 @@ impl Backend for TestBackend {
             self.off.insert(output.name());
         }
         true
+    }
+    fn vrr(&self, _: &Output) -> Option<bool> {
+        self.refuses_vrr.then_some(false)
+    }
+    fn set_mode(&mut self, output: &Output, mode: Mode) -> Result<(), String> {
+        if output.current_mode().is_none_or(|was| was.size != mode.size) {
+            return Err("This panel only changes refresh rate.".into());
+        }
+        if self.refused_refresh == Some(mode.refresh) {
+            return Err("The panel refused that refresh rate.".into());
+        }
+        output.change_current_state(Some(mode), None, None, None);
+        Ok(())
     }
     fn test_display(&self, name: &str) -> Result<Output, String> {
         self.monitors.iter().find(|o| o.name() == name).cloned().ok_or_else(|| format!("no test monitor {name}"))

@@ -3071,6 +3071,15 @@ Limita i dati non ancora scritti in memoria
 Caps Lock is another Control key
 Usa Blocco maiuscole come secondo tasto Control
 
+Turn on another display before switching off {}.
+Accendi un altro schermo prima di spegnere {}.
+
+Olo couldn’t switch off {}. It’s still on.
+Olo non ha potuto spegnere {}. Lo schermo è ancora acceso.
+
+Olo couldn’t restore the previous settings for {}. Check the display settings.
+Olo non ha potuto ripristinare le impostazioni precedenti di {}. Controlla le impostazioni dello schermo.
+
 {} is switched off.
 {} è spento.
 
@@ -8877,6 +8886,9 @@ Kache
 
 Kache: Build Cache
 Kache: cache delle build
+
+Keep
+Mantieni
 
 Keep Both
 Mantieni entrambi

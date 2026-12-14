@@ -729,29 +729,98 @@ fn the_lit_monitor_gone_under_a_shut_lid_leaves_one_set_to_off_dark() {
     });
 }
 
-/// Off asked for with VRR the display can't do: refused before anything
-/// changes. Off with a mode it offers that the driver then refuses: the
-/// display comes back on and its settings are as they were (a review of
-/// #69: it stayed off, its settings changed, despite the error).
+#[test]
+fn unsupported_refresh_is_refused_before_switching_off() {
+    isolated("input_handler::touch_input_tests::lid_tests::unsupported_refresh_is_refused_before_switching_off", || {
+        let mut rig = Rig::start();
+        rig.state.displays_changed();
+        // Reaching the power switch would give a different error.
+        rig.state.backend_data.cant_switch_off.insert("DSI-1".into());
+        for vrr in [false, true] {
+            let off = olo_protocol::OutputConfig { enabled: Some(false), vrr: Some(vrr), ..Default::default() };
+            let refused = rig.state.configure_output("DSI-1", off).unwrap_err();
+            assert!(refused.contains("refresh"), "{refused}");
+        }
+    });
+}
+
 #[test]
 fn a_request_that_fails_partway_is_taken_back() {
     isolated("input_handler::touch_input_tests::lid_tests::a_request_that_fails_partway_is_taken_back", || {
         let mut rig = Rig::start();
+        rig.state.settings.display.scale = 1.0;
         rig.state.displays_changed();
         let dp = rig.attach("DP-1");
-        let saved = rig.state.settings.display.clone();
-        let off = |more: olo_protocol::OutputConfig| olo_protocol::OutputConfig { enabled: Some(false), mirror: Some(String::new()), ..more };
-        let refused = rig.state.configure_output("DP-1", off(olo_protocol::OutputConfig { vrr: Some(true), ..Default::default() })).unwrap_err();
-        assert!(refused.contains("refresh"), "{refused}");
-        assert_eq!(lit(&rig), ["DP-1", "DSI-1", "DSI-2"]);
-        assert_eq!(rig.state.settings.display, saved, "the VRR refusal saves nothing");
-        // A second mode, offered, that the stand-in's driver won't set.
-        let other = smithay::output::Mode { size: (800, 600).into(), refresh: 60_000 };
-        dp.add_mode(other);
-        let mode = olo_protocol::Mode { width: 800, height: 600, refresh: 60_000 };
-        assert!(rig.state.configure_output("DP-1", off(olo_protocol::OutputConfig { mode: Some(mode), ..Default::default() })).is_err());
-        assert_eq!(lit(&rig), ["DP-1", "DSI-1", "DSI-2"], "switched on again");
-        assert!(rig.state.space.outputs().any(|o| o.name() == "DP-1"), "back in the desktop");
-        assert_eq!(rig.state.settings.display, saved, "its settings as they were");
+        let _clients = [Window::framed(&mut rig, 0), Window::framed(&mut rig, 1)];
+        let windows: Vec<_> = rig.state.space.elements().cloned().collect();
+        for w in &windows {
+            w.meta().placed.set(true);
+        }
+        let layout = |rig: &Rig| rig.state.space.outputs().map(|o| (o.name(), rig.state.space.output_geometry(o).unwrap())).collect::<Vec<_>>();
+        let places = |rig: &Rig| windows.iter().map(|w| (rig.state.display_of(w), rig.state.space.element_location(w), rig.state.workspace_of(w))).collect::<Vec<_>>();
+        let (layout0, places0) = (layout(&rig), places(&rig));
+        assert!(rig.state.settings.display.outputs.values().all(|c| c.position.is_none()));
+        for main in [None, Some(display_key(&dp))] {
+            rig.state.settings.display.main = main;
+            let main0 = rig.state.main_output();
+            let saved = rig.state.settings.display.clone();
+            crate::desktop::save_settings(&rig.state.settings);
+            let path = crate::desktop::config_path();
+            let file = std::fs::read(&path).unwrap();
+            // The driver advertises another resolution but refuses to set it.
+            for output in [&rig.panels[0], &rig.panels[1], &dp] {
+                output.add_mode(smithay::output::Mode { size: (800, 600).into(), refresh: 60_000 });
+                let mode = olo_protocol::Mode { width: 800, height: 600, refresh: 60_000 };
+                let off = olo_protocol::OutputConfig { enabled: Some(false), mode: Some(mode), mirror: Some(String::new()), ..Default::default() };
+                assert!(rig.state.configure_output(&output.name(), off).is_err());
+                assert_eq!(lit(&rig), ["DP-1", "DSI-1", "DSI-2"]);
+                assert_eq!(layout(&rig), layout0, "layout after refusing {}", output.name());
+                assert_eq!(rig.state.main_output(), main0);
+                assert_eq!(places(&rig), places0);
+                assert_eq!(rig.state.settings.display, saved);
+                assert_eq!(std::fs::read(&path).unwrap(), file);
+            }
+        }
+    });
+}
+
+#[test]
+fn saver_restores_the_refresh_rate_after_a_refused_change() {
+    use olo_protocol::power_mode::{Mode, Modes, State};
+    isolated("input_handler::touch_input_tests::lid_tests::saver_restores_the_refresh_rate_after_a_refused_change", || {
+        let mut rig = Rig::start();
+        let panel = &rig.panels[0];
+        let slow = panel.current_mode().unwrap();
+        let fast = smithay::output::Mode { refresh: 120_000, ..slow };
+        panel.change_current_state(Some(fast), None, None, None);
+        rig.state.backend_data.refuses_vrr = true;
+        let modes = Modes { active: Mode::PowerSaver, available: Mode::ALL.to_vec(), degraded: None, drivers: vec![] };
+        rig.state.apply_power_policy(State { modes: Some(modes), ..Default::default() });
+        assert_eq!(panel.current_mode(), Some(slow));
+        let mode = olo_protocol::Mode { width: slow.size.w, height: slow.size.h, refresh: slow.refresh };
+        let change = olo_protocol::OutputConfig { mode: Some(mode), vrr: Some(true), ..Default::default() };
+        assert!(rig.state.configure_output(&panel.name(), change).is_err());
+        rig.state.apply_power_policy(State::default());
+        assert_eq!(panel.current_mode(), Some(fast), "a refused choice replaced the pre-Saver rate");
+    });
+}
+
+#[test]
+fn a_failed_restore_reaches_the_caller() {
+    isolated("input_handler::touch_input_tests::lid_tests::a_failed_restore_reaches_the_caller", || {
+        let mut rig = Rig::start();
+        let panel = &rig.panels[0];
+        let slow = panel.current_mode().unwrap();
+        let fast = smithay::output::Mode { refresh: 120_000, ..slow };
+        panel.add_mode(fast);
+        rig.state.backend_data.refuses_vrr = true;
+        let mode = olo_protocol::Mode { width: fast.size.w, height: fast.size.h, refresh: fast.refresh };
+        let change = olo_protocol::OutputConfig { mode: Some(mode), vrr: Some(true), ..Default::default() };
+        for refused in [None, Some(slow.refresh)] {
+            rig.state.backend_data.refused_refresh = refused;
+            let error = rig.state.configure_output(&panel.name(), change.clone()).unwrap_err();
+            assert_eq!(panel.current_mode(), Some(if refused.is_some() { fast } else { slow }));
+            assert_eq!(error.contains("restore"), refused.is_some(), "{error}");
+        }
     });
 }

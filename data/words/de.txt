@@ -3071,6 +3071,15 @@ Ungeschriebene Daten im Speicher begrenzen
 Caps Lock is another Control key
 Feststelltaste ist eine weitere Strg-Taste
 
+Turn on another display before switching off {}.
+Schalten Sie einen anderen Bildschirm ein, bevor Sie {} ausschalten.
+
+Olo couldn’t switch off {}. It’s still on.
+Olo konnte {} nicht ausschalten. Der Bildschirm ist noch an.
+
+Olo couldn’t restore the previous settings for {}. Check the display settings.
+Olo konnte die bisherigen Einstellungen für {} nicht wiederherstellen. Prüfen Sie die Bildschirmeinstellungen.
+
 {} is switched off.
 {} ist ausgeschaltet.
 
@@ -8877,6 +8886,9 @@ Kache
 
 Kache: Build Cache
 Kache: Build-Cache
+
+Keep
+Behalten
 
 Keep Both
 Beide behalten

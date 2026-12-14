@@ -3055,6 +3055,15 @@ Cap unwritten data in memory
 Caps Lock is another Control key
 Caps Lockをもう1つのControlキーにする
 
+Turn on another display before switching off {}.
+{} をオフにする前に、別のディスプレイをオンにしてください。
+
+Olo couldn’t switch off {}. It’s still on.
+Olo は {} をオフにできませんでした。ディスプレイはオンのままです。
+
+Olo couldn’t restore the previous settings for {}. Check the display settings.
+Olo は {} の設定を元に戻せませんでした。ディスプレイの設定を確認してください。
+
 {} is switched off.
 {}はオフです。
 
@@ -8829,6 +8838,9 @@ Kache
 
 Kache: Build Cache
 Kache：ビルドキャッシュ
+
+Keep
+維持
 
 Keep Both
 両方を残す

@@ -3071,6 +3071,15 @@ Ongeschreven gegevens in het geheugen begrenzen
 Caps Lock is another Control key
 Caps Lock als extra Control-toets gebruiken
 
+Turn on another display before switching off {}.
+Zet een ander beeldscherm aan voordat je {} uitzet.
+
+Olo couldn’t switch off {}. It’s still on.
+Olo kon {} niet uitzetten. Het scherm staat nog aan.
+
+Olo couldn’t restore the previous settings for {}. Check the display settings.
+Olo kon de vorige instellingen voor {} niet herstellen. Controleer de beeldscherminstellingen.
+
 {} is switched off.
 {} staat uit.
 
@@ -8877,6 +8886,9 @@ Kache
 
 Kache: Build Cache
 Kache: buildcache
+
+Keep
+Behouden
 
 Keep Both
 Beide behouden

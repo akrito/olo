@@ -1,4 +1,4 @@
-//! A private software display for swipe, visibility and Overview tests.
+//! Private software displays for Wayland tests.
 
 use std::{
     fs::File,
@@ -42,11 +42,16 @@ impl Drop for Server {
 }
 
 impl Server {
+    #[allow(dead_code)] // Some tests need several screens.
     pub fn start() -> Self {
         Self::start_with(&[])
     }
 
     pub fn start_with(env: &[(&str, &str)]) -> Self {
+        Self::with_screens("1280x800", env)
+    }
+
+    pub fn with_screens(screens: &str, env: &[(&str, &str)]) -> Self {
         let deadline = Instant::now() + HANG_GUARD;
         // Leave space for the socket names under the 107 byte Linux limit.
         let dir = test_dir::with_limit("ws.", 78);
@@ -60,7 +65,7 @@ impl Server {
         let log = dir.path().join("app_server.log");
         let mut log_file = File::create(&log).unwrap();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_olo-app-server"));
-        cmd.args(["--headless", "1280x800"])
+        cmd.args(["--headless", screens])
             .env_clear()
             .env("TMPDIR", dir.path())
             .env("XDG_CACHE_HOME", home.join(".cache"))

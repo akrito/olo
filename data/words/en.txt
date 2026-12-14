@@ -2940,6 +2940,7 @@ Just This Time
 Justify
 Kache
 Kache: Build Cache
+Keep
 Keep Both
 Keep HDR on for {}?
 Keep If Available
@@ -8043,6 +8044,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} is signed out of the Token Pool: sign in to it again ({}).
 {} is stopped by auto mode: a message won’t let it go on. Type the go-ahead in its terminal.
 {} is stopped, its files all still there. Try Again goes on from where it was; Go Back starts {} again as it was.
+Turn on another display before switching off {}.
+Olo couldn’t switch off {}. It’s still on.
+Olo couldn’t restore the previous settings for {}. Check the display settings.
 {} is switched off.
 {} is the host’s own address: it isn’t opened here.
 {} is there already.

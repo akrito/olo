@@ -3071,6 +3071,15 @@ Cap unwritten data in memory
 Caps Lock is another Control key
 Caps Lock को दूसरी Control कुंजी बनाएँ
 
+Turn on another display before switching off {}.
+{} को बंद करने से पहले दूसरा डिस्प्ले चालू करें।
+
+Olo couldn’t switch off {}. It’s still on.
+Olo, {} को बंद नहीं कर सका। यह अभी भी चालू है।
+
+Olo couldn’t restore the previous settings for {}. Check the display settings.
+Olo, {} की पिछली सेटिंग्स बहाल नहीं कर सका। डिस्प्ले की सेटिंग्स जाँचें।
+
 {} is switched off.
 {} बंद है।
 
@@ -8877,6 +8886,9 @@ Kache
 
 Kache: Build Cache
 Kache: बिल्ड कैश
+
+Keep
+रखें
 
 Keep Both
 दोनों रखें

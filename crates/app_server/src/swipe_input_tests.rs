@@ -123,6 +123,34 @@ impl Agent {
     }
 }
 
+#[test]
+fn only_a_display_that_went_away_loses_its_swipe() {
+    isolated("input_handler::swipe_input_tests::only_a_display_that_went_away_loses_its_swipe", || {
+        let mut rig = Rig::start();
+        rig.state.settings.display.scale = 1.0;
+        rig.state.displays_changed();
+        let panel = rig.panels[0].clone();
+        let mut pad = Pad::new();
+        let off = olo_protocol::OutputConfig { enabled: Some(false), ..Default::default() };
+        for refuse in [false, true] {
+            rig.state.pointer.set_location((100.0, 100.0).into());
+            pad.begin(&mut rig, 4);
+            pad.across(&mut rig, -0.75 * WORKSPACE_TRAVEL);
+            assert!(crate::swipe::slides(&panel));
+            if refuse {
+                rig.state.backend_data.refuses_vrr = true;
+                let rejected = olo_protocol::OutputConfig { vrr: Some(true), ..off.clone() };
+                assert!(rig.state.configure_output(&panel.name(), rejected).is_err());
+            } else {
+                rig.state.configure_output(&panel.name(), off.clone()).unwrap();
+                rig.state.configure_output(&panel.name(), olo_protocol::OutputConfig { enabled: Some(true), ..Default::default() }).unwrap();
+            }
+            pad.end(&mut rig, false);
+            assert_eq!(rig.state.showing(&panel), u32::from(refuse));
+        }
+    });
+}
+
 /// libinput calls a swipe off when its fingers lift one by one, the last
 /// more than 100 ms after the first, which people do all the time: past
 /// half, app_server's switches the workspace all the same, as on a lift.

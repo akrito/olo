@@ -3103,6 +3103,15 @@ Cap unwritten data in memory
 Caps Lock is another Control key
 Использовать Caps Lock как ещё одну клавишу Control
 
+Turn on another display before switching off {}.
+Прежде чем выключить {}, включите другой экран.
+
+Olo couldn’t switch off {}. It’s still on.
+Olo не удалось выключить {}. Экран по-прежнему включён.
+
+Olo couldn’t restore the previous settings for {}. Check the display settings.
+Olo не удалось восстановить прежние настройки для {}. Проверьте настройки экрана.
+
 {} is switched off.
 {} выключен.
 
@@ -8973,6 +8982,9 @@ Kache
 
 Kache: Build Cache
 Kache: кеш сборки
+
+Keep
+Сохранить
 
 Keep Both
 Сохранить оба

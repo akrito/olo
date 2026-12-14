@@ -17,6 +17,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *18:00* — Other Applications ▸ Office lists GNOME's Calendar as “Calendar (GNOME)”, because Olo's Calendar is installed under the same name. Olo's apps keep their names, and both still start their own programs (issue #74).
 
 ![Deskbar: another app named like one of Olo's says where it comes from](2026-12-14/180035-deskbar-another-app-named-like-one-of-olo-s-says.png)
+### Switch off one display
+
+*20:37* — In Preferences ▸ Display, choose Off under Use as. Olo moves your windows to a screen that stays on. Choose Extended desktop to bring the display and its windows back.
+
+![Switch off one display](2026-12-14/203757-switch-off-one-display.png)
 
 ### Find a named window in a Tab Bundle
 

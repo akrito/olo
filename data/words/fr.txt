@@ -3071,6 +3071,15 @@ Plafonner les données non écrites en mémoire
 Caps Lock is another Control key
 Utiliser Verr. Maj comme touche Contrôle
 
+Turn on another display before switching off {}.
+Allumez un autre écran avant d’éteindre {}.
+
+Olo couldn’t switch off {}. It’s still on.
+Olo n’a pas pu éteindre {}. L’écran reste allumé.
+
+Olo couldn’t restore the previous settings for {}. Check the display settings.
+Olo n’a pas pu rétablir les réglages précédents de {}. Vérifiez les réglages d’affichage.
+
 {} is switched off.
 {} est éteint.
 
@@ -8877,6 +8886,9 @@ Kache
 
 Kache: Build Cache
 Kache : cache de compilation
+
+Keep
+Conserver
 
 Keep Both
 Garder les deux

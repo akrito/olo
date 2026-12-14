@@ -3071,6 +3071,15 @@ Limitar dados não gravados na memória
 Caps Lock is another Control key
 Usar Caps Lock como outra tecla Control
 
+Turn on another display before switching off {}.
+Ligue outra tela antes de desligar {}.
+
+Olo couldn’t switch off {}. It’s still on.
+Olo não conseguiu desligar {}. A tela continua ligada.
+
+Olo couldn’t restore the previous settings for {}. Check the display settings.
+Olo não conseguiu restaurar as configurações anteriores de {}. Confira as configurações da tela.
+
 {} is switched off.
 {} está desligado.
 
@@ -8877,6 +8886,9 @@ Kache
 
 Kache: Build Cache
 Kache: cache de compilação
+
+Keep
+Manter
 
 Keep Both
 Manter ambos

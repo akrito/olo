@@ -3055,6 +3055,15 @@ Cap unwritten data in memory
 Caps Lock is another Control key
 將 Caps Lock 用作額外的 Control 鍵
 
+Turn on another display before switching off {}.
+請先開啟另一部顯示器，再關閉 {}。
+
+Olo couldn’t switch off {}. It’s still on.
+Olo 無法關閉 {}。顯示器仍處於開啟狀態。
+
+Olo couldn’t restore the previous settings for {}. Check the display settings.
+Olo 無法還原 {} 先前的設定。請檢查顯示器設定。
+
 {} is switched off.
 {} 已關閉。
 
@@ -8829,6 +8838,9 @@ Kache
 
 Kache: Build Cache
 Kache：建置快取
+
+Keep
+保留
 
 Keep Both
 保留兩者

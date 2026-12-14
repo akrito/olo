@@ -3071,6 +3071,15 @@ Limitar los datos pendientes de escritura en memoria
 Caps Lock is another Control key
 Bloq Mayús es otra tecla Control
 
+Turn on another display before switching off {}.
+Enciende otra pantalla antes de apagar {}.
+
+Olo couldn’t switch off {}. It’s still on.
+Olo no pudo apagar {}. Sigue encendida.
+
+Olo couldn’t restore the previous settings for {}. Check the display settings.
+Olo no pudo restaurar los ajustes anteriores de {}. Revisa los ajustes de pantalla.
+
 {} is switched off.
 {} está apagada.
 
@@ -8877,6 +8886,9 @@ Kache
 
 Kache: Build Cache
 Kache: caché de compilación
+
+Keep
+Conservar
 
 Keep Both
 Conservar ambos

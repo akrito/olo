@@ -10557,6 +10557,16 @@ lint at a time).
   else the connector; `OutputInfo::key`), so they follow a monitor to
   another port; always go through `DisplaySettings::config` /
   `config_mut`, which also read and migrate older connector entries.
+  In Preferences ▸ Display, “Use as” offers “Off” when another screen
+  can stay on. Send `ConfigureOutput` with `enabled: false` and an empty
+  mirror name to switch a screen off. Use `enabled: true` to bring it
+  back. `OutputInfo::off` tells which screens are off. List them in
+  Display so people can turn them on again. Use `in_desktop()` to find
+  screens that can take windows, a Deskbar or keyboard focus.
+  app_server keeps each screen’s position and the main display for its
+  return. It only removes a screen after the driver accepts the request.
+  If unplugging a monitor would leave every screen dark with the lid
+  open, Olo lights one until another comes back.
   Mirroring: `OutputConfig::mirror` names the source's key (`Some("")`
   means extend). `desktop::apply_mirroring` takes a mirror out of the
   Space into `State::mirrors` (so windows, the pointer and layers never

@@ -179,6 +179,18 @@ impl Refusal {
                 "no HDR metadata blob" => return olo_kit::tr!("Olo couldn’t set HDR on {}.", name),
                 _ => {}
             }
+            if reason.strip_suffix(" can't vary its refresh rate") == Some(name) {
+                return olo_kit::tr!("{} doesn’t support variable refresh rates.", name);
+            }
+            if reason.strip_suffix(" is the only display on, so it can't be switched off") == Some(name) {
+                return olo_kit::tr!("Turn on another display before switching off {}.", name);
+            }
+            if reason.strip_suffix(" couldn't be switched off, so it stays on") == Some(name) {
+                return olo_kit::tr!("Olo couldn’t switch off {}. It’s still on.", name);
+            }
+            if reason.starts_with("could not restore display settings: ") {
+                return olo_kit::tr!("Olo couldn’t restore the previous settings for {}. Check the display settings.", name);
+            }
             if reason.strip_prefix("no output named ") == Some(name) {
                 return olo_kit::tr!("Display {} is no longer available.", name);
             }
@@ -300,6 +312,7 @@ fn watch(proxy: Proxy, recorded: Recorded) {
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
 
+#[cfg(test)]
 #[test]
 fn only_a_closed_connection_repeats_a_change() {
     use std::{
@@ -341,6 +354,7 @@ fn only_a_closed_connection_repeats_a_change() {
             for line in BufReader::new(&stream).lines() {
                 let req: Request = serde_json::from_str(&line.unwrap()).unwrap();
                 let (what, reply) = match req {
+                    Request::ConfigureOutput { config, .. } if config.enabled == Some(false) => ("off", Reply::Error { message: "DP-1 couldn't be switched off, so it stays on".into() }),
                     Request::ConfigureOutput { .. } => ("display", Reply::Error { message: "no output named DP-1".into() }),
                     Request::SetPowerMode { .. } => ("power", Reply::Error { message: "This power mode is unavailable".into() }),
                     Request::IdentifyOutputs if !seen.iter().any(|(_, s)| *s == "identify") => {
@@ -373,14 +387,19 @@ fn only_a_closed_connection_repeats_a_change() {
     // With no pane left, the application must receive each warning once.
     let writer = Server::writer(proxy, Recorded::default());
     writer.configure_output("DP-1", OutputConfig::default());
+    writer.configure_output("DP-1", OutputConfig { enabled: Some(false), ..Default::default() });
     writer.set_mode(olo_protocol::power_mode::Mode::Performance);
     writer.identify_outputs();
     writer.start_screen_saver();
     writer.set_caffeinated(true);
     drop(writer);
-    assert_eq!(server.join().unwrap(), [(0, "display"), (0, "power"), (0, "identify"), (1, "identify"), (1, "saver"), (2, "done")]);
+    assert_eq!(server.join().unwrap(), [(0, "display"), (0, "off"), (0, "power"), (0, "identify"), (1, "identify"), (1, "saver"), (2, "done")]);
     assert_eq!(
         warnings.iter().collect::<Vec<_>>(),
-        [("Bildschirm DP-1 ist nicht mehr verfügbar.".into(), "no output named DP-1".into()), ("Dieser Energiemodus ist nicht verfügbar.".into(), "This power mode is unavailable".into()),]
+        [
+            ("Bildschirm DP-1 ist nicht mehr verfügbar.".into(), "no output named DP-1".into()),
+            ("Olo konnte DP-1 nicht ausschalten. Der Bildschirm ist noch an.".into(), "DP-1 couldn't be switched off, so it stays on".into()),
+            ("Dieser Energiemodus ist nicht verfügbar.".into(), "This power mode is unavailable".into()),
+        ]
     );
 }
