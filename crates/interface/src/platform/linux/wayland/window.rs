@@ -2353,7 +2353,7 @@ impl PlatformWindow for WaylandWindow {
         self.borrow_mut().renderer.begin_frame(damage)
     }
 
-    fn draw(&self, scene: &Scene) {
+    fn draw(&self, scene: &Scene) -> bool {
         // Olo: nothing may be attached before the surface's first configure
         // is acknowledged, whatever asked for the frame (the first draw at
         // a window's opening comes before the configure of a layer
@@ -2362,7 +2362,7 @@ impl PlatformWindow for WaylandWindow {
         // that ended it, 2026-11-01). The configure draws it.
         if self.0.frames.closed.get() || !self.0.state.borrow().acknowledged_first_configure {
             log::debug!("a frame before the first configure: not drawn");
-            return;
+            return false;
         }
         let mut state = self.borrow_mut();
         // Olo: the part of the buffer drawn in (all of it, or less while
@@ -2375,7 +2375,17 @@ impl PlatformWindow for WaylandWindow {
             viewport.set_source(0.0, 0.0, drawn.width.0 as f64, drawn.height.0 as f64);
             state.viewport_source = Some(drawn);
         }
-        state.renderer.draw(scene);
+        if !state.renderer.draw(scene) {
+            let retry = state.renderer.needs_reconfigure();
+            drop(state);
+            // Olo: present failed with `ERROR_OUT_OF_DATE_KHR`: schedule a
+            // redraw so the unpresented frame is re-rendered onto the
+            // reconfigured swapchain right away.
+            if retry {
+                self.0.frame_after(std::time::Duration::from_millis(16));
+            }
+            return false;
+        }
         self.0.frames.drawn.set(true);
         let big = state.renderer.image_bytes() >= REST_FROM_BYTES;
         drop(state);
@@ -2391,6 +2401,7 @@ impl PlatformWindow for WaylandWindow {
                 e.sub.set_desync();
             }
         }
+        true
     }
 
     fn completed_frame(&self) {

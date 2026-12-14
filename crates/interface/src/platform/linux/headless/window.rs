@@ -170,17 +170,18 @@ impl PlatformWindow for HeadlessWindow {
         self.state.borrow().suspended
     }
 
-    fn draw(&self, scene: &Scene) {
-        let Some(done) = self.capture.borrow_mut().take() else { return };
+    fn draw(&self, scene: &Scene) -> bool {
+        let Some(done) = self.capture.borrow_mut().take() else { return true };
         let Some(renderer) = &self.renderer else {
             done(Err("there is no display here to draw on: it was laid out, not drawn".into()));
-            return;
+            return true;
         };
         let (size, scale) = {
             let state = self.state.borrow();
             (state.size, state.scale)
         };
         renderer.borrow_mut().draw(scene, size.to_device_pixels(scale), done);
+        true
     }
 
     fn capture(&self, done: Box<dyn FnOnce(Result<crate::OffscreenPicture, String>) + Send>) {

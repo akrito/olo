@@ -352,7 +352,9 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn begin_frame(&self, _damage: Option<&[Bounds<crate::ScaledPixels>]>) -> FrameRegion {
         FrameRegion::All
     }
-    fn draw(&self, scene: &Scene);
+    /// Draws `scene` and presents it; returns `false` when no frame was
+    /// presented (surface lost or swapchain out of date).
+    fn draw(&self, scene: &Scene) -> bool;
     fn completed_frame(&self) {}
     /// Olo: the next frame drawn is read back and handed to `done`
     /// (from a worker: the display thread never waits for the GPU for

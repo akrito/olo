@@ -43,9 +43,11 @@ impl View for Counter {
     }
 }
 
-/// Counts `log::warn!` messages containing "Acquire failed because the surface is out of date".
+/// Counts `log::warn!` / `log::info!` messages for swapchain recovery assertions.
 struct WarnCounter;
 static OUT_OF_DATE_WARNS: AtomicUsize = AtomicUsize::new(0);
+static SWAPCHAIN_CREATE_FAILS: AtomicUsize = AtomicUsize::new(0);
+static SURFACE_REMADES: AtomicUsize = AtomicUsize::new(0);
 
 impl log::Log for WarnCounter {
     fn enabled(&self, meta: &log::Metadata) -> bool {
@@ -55,6 +57,12 @@ impl log::Log for WarnCounter {
         let msg = record.args().to_string();
         if record.level() <= log::Level::Warn && msg.contains("Acquire failed because the surface is out of date") {
             OUT_OF_DATE_WARNS.fetch_add(1, Ordering::SeqCst);
+        }
+        if record.level() <= log::Level::Warn && msg.contains("the surface's swapchain can't be made") {
+            SWAPCHAIN_CREATE_FAILS.fetch_add(1, Ordering::SeqCst);
+        }
+        if msg.contains("the window's surface was lost: made again") {
+            SURFACE_REMADES.fetch_add(1, Ordering::SeqCst);
         }
         eprintln!("[{}] {}: {}", record.level(), record.target(), msg);
     }
@@ -175,6 +183,9 @@ struct CapturedFeedback {
     object_id: u32,
     tranche_target_device: Vec<u8>,
     tranche_formats: Vec<u8>,
+    /// One alternate non-linear `XRGB8888`/`ARGB8888` modifier index from `format_table`
+    /// that Mutter's EGL/Cogl can import, excluding the swapchain's initial preferred modifier.
+    alt_bgra_indices: Vec<u16>,
 }
 
 struct ProxyState {
@@ -188,12 +199,12 @@ struct ProxyState {
 }
 
 impl ProxyState {
-    fn inject_scanout_feedback(&self) -> bool {
+    fn inject_scanout_feedback(&self, include_linear_bgra: bool) -> bool {
         let Some(fb) = self.latest_feedback.lock().unwrap().clone() else {
             return false;
         };
         // Build a valid zwp_linux_dmabuf_feedback_v1 update with a scanout tranche
-        // whose format/modifier subset excludes the swapchain's current modifier
+        // whose format/modifier subset excludes the swapchain's current tiled modifier
         // (matching what Mutter sends when a fullscreen window enters direct scanout
         // on a physical KMS plane with stricter scanout modifier support).
         let mut payload = Vec::new();
@@ -202,15 +213,32 @@ impl ProxyState {
         payload.extend_from_slice(&fb.object_id.to_ne_bytes());
         payload.extend_from_slice(&((12u32 << 16) | 6u32).to_ne_bytes());
         payload.extend_from_slice(&1u32.to_ne_bytes());
-        // Event 5: tranche_formats(array) — only 1 index (2 bytes, padded to 4 -> 16-byte msg)
-        // using the last format index in the original tranche (linear/fallback), not the tiled one.
-        let orig_len = u32::from_ne_bytes(fb.tranche_formats[8..12].try_into().unwrap()) as usize;
-        let last_idx = if orig_len >= 4 { &fb.tranche_formats[12 + orig_len - 4..12 + orig_len - 2] } else { &[0u8, 0u8] };
-        payload.extend_from_slice(&fb.object_id.to_ne_bytes());
-        payload.extend_from_slice(&((16u32 << 16) | 5u32).to_ne_bytes());
-        payload.extend_from_slice(&2u32.to_ne_bytes());
-        payload.extend_from_slice(last_idx);
-        payload.extend_from_slice(&[0u8, 0u8]);
+        // Event 5: tranche_formats(array)
+        if include_linear_bgra && !fb.alt_bgra_indices.is_empty() {
+            // Valid scanout tranche offering an alternate tiled XRGB8888/ARGB8888 modifier
+            // (excludes the swapchain's current modifier -> triggers VK_ERROR_OUT_OF_DATE_KHR,
+            // while letting vkCreateSwapchainKHR succeed in-place and Mutter import the dmabuf).
+            let raw_len = fb.alt_bgra_indices.len() * 2;
+            let padded_len = (raw_len + 3) & !3;
+            let msg_size = (12 + padded_len) as u32;
+            payload.extend_from_slice(&fb.object_id.to_ne_bytes());
+            payload.extend_from_slice(&((msg_size << 16) | 5u32).to_ne_bytes());
+            payload.extend_from_slice(&(raw_len as u32).to_ne_bytes());
+            for idx in &fb.alt_bgra_indices {
+                payload.extend_from_slice(&idx.to_ne_bytes());
+            }
+            payload.resize(payload.len() + (padded_len - raw_len), 0);
+        } else {
+            // Incompatible single-format tranche: causes vkCreateSwapchainKHR to fail while
+            // retiring `old_swapchain`, exercising retired-swapchain cleanup + remake_surface.
+            let orig_len = u32::from_ne_bytes(fb.tranche_formats[8..12].try_into().unwrap()) as usize;
+            let last_idx = if orig_len >= 4 { &fb.tranche_formats[12 + orig_len - 4..12 + orig_len - 2] } else { &[0u8, 0u8] };
+            payload.extend_from_slice(&fb.object_id.to_ne_bytes());
+            payload.extend_from_slice(&((16u32 << 16) | 5u32).to_ne_bytes());
+            payload.extend_from_slice(&2u32.to_ne_bytes());
+            payload.extend_from_slice(last_idx);
+            payload.extend_from_slice(&[0u8, 0u8]);
+        }
         // Event 3: tranche_done()
         payload.extend_from_slice(&fb.object_id.to_ne_bytes());
         payload.extend_from_slice(&((8u32 << 16) | 3u32).to_ne_bytes());
@@ -222,12 +250,13 @@ impl ProxyState {
     }
 }
 
-/// Scans Wayland server->client messages for the `zwp_linux_dmabuf_feedback_v1` tranche sequence:
-/// opcode 4 (`tranche_target_device`), opcode 6 (`tranche_flags`), opcode 5 (`tranche_formats`),
-/// opcode 3 (`tranche_done`), opcode 0 (`done`) on the same object id.
+/// Scans Wayland server->client messages for the `zwp_linux_dmabuf_feedback_v1` sequence:
+/// opcode 1 (`format_table`), opcode 4 (`tranche_target_device`), opcode 6 (`tranche_flags`),
+/// opcode 5 (`tranche_formats`), opcode 3 (`tranche_done`), opcode 0 (`done`).
 struct FeedbackSniffer {
     pending: Vec<u8>,
     cur_id: u32,
+    alt_bgra_indices: Vec<u16>,
     target_device: Option<Vec<u8>>,
     saw_flags: bool,
     formats: Option<Vec<u8>>,
@@ -236,10 +265,49 @@ struct FeedbackSniffer {
 
 impl FeedbackSniffer {
     fn new() -> Self {
-        Self { pending: Vec::new(), cur_id: 0, target_device: None, saw_flags: false, formats: None, saw_tranche_done: false }
+        Self { pending: Vec::new(), cur_id: 0, alt_bgra_indices: Vec::new(), target_device: None, saw_flags: false, formats: None, saw_tranche_done: false }
     }
 
-    fn feed(&mut self, bytes: &[u8], client_fd: RawFd, state: &ProxyState) {
+    fn read_alt_bgra_indices(fd: RawFd, size: usize) -> Vec<u16> {
+        const DRM_FORMAT_XRGB8888: u32 = 0x34325258; // 'XR24'
+        const DRM_FORMAT_ARGB8888: u32 = 0x34325241; // 'AR24'
+        const DRM_FORMAT_MOD_LINEAR: u64 = 0;
+        const DRM_FORMAT_MOD_INVALID: u64 = 0x00ff_ffff_ffff_ffff;
+        let mut table = vec![0u8; size];
+        let mut read = 0usize;
+        while read < size {
+            let n = unsafe { libc::pread(fd, table[read..].as_mut_ptr().cast(), size - read, read as libc::off_t) };
+            if n <= 0 {
+                break;
+            }
+            read += n as usize;
+        }
+        let mut xrgb = Vec::new();
+        let mut argb = Vec::new();
+        for (i, entry) in table[..read].chunks_exact(16).enumerate() {
+            let fmt = u32::from_ne_bytes(entry[0..4].try_into().unwrap());
+            let modifier = u64::from_ne_bytes(entry[8..16].try_into().unwrap());
+            if modifier == DRM_FORMAT_MOD_LINEAR || modifier == DRM_FORMAT_MOD_INVALID {
+                continue;
+            }
+            if fmt == DRM_FORMAT_XRGB8888 {
+                xrgb.push(i as u16);
+            } else if fmt == DRM_FORMAT_ARGB8888 {
+                argb.push(i as u16);
+            }
+        }
+        // Pick the last tiled modifier for each format (different from the initial preferred one).
+        let mut indices = Vec::new();
+        if let Some(&i) = xrgb.last() {
+            indices.push(i);
+        }
+        if let Some(&i) = argb.last() {
+            indices.push(i);
+        }
+        indices
+    }
+
+    fn feed(&mut self, bytes: &[u8], fds: &[OwnedFd], client_fd: RawFd, state: &ProxyState) {
         self.pending.extend_from_slice(bytes);
         while self.pending.len() >= 8 {
             let obj_id = u32::from_ne_bytes(self.pending[0..4].try_into().unwrap());
@@ -256,7 +324,19 @@ impl FeedbackSniffer {
             let msg = self.pending[..size].to_vec();
             self.pending.drain(..size);
 
-            if opcode == 4 && size == 20 && u32::from_ne_bytes(msg[8..12].try_into().unwrap()) == 8 {
+            if opcode == 1 && size == 12 && !fds.is_empty() {
+                // format_table(fd, size) — each entry is 16 bytes
+                let table_size = u32::from_ne_bytes(msg[8..12].try_into().unwrap()) as usize;
+                if table_size >= 16 && table_size % 16 == 0 && table_size <= 1 << 20 {
+                    for fd in fds {
+                        let found = Self::read_alt_bgra_indices(fd.as_raw_fd(), table_size);
+                        if !found.is_empty() {
+                            self.alt_bgra_indices = found;
+                            break;
+                        }
+                    }
+                }
+            } else if opcode == 4 && size == 20 && u32::from_ne_bytes(msg[8..12].try_into().unwrap()) == 8 {
                 // tranche_target_device(array[8])
                 self.cur_id = obj_id;
                 self.target_device = Some(msg);
@@ -280,6 +360,7 @@ impl FeedbackSniffer {
                         object_id: obj_id,
                         tranche_target_device: td,
                         tranche_formats: fmts,
+                        alt_bgra_indices: self.alt_bgra_indices.clone(),
                     });
                 }
                 self.saw_flags = false;
@@ -351,7 +432,7 @@ fn start_wayland_proxy(proxy_socket: PathBuf, real_socket: PathBuf) -> Arc<Proxy
                                 match recv_with_fds(s_fd, &mut buf) {
                                     Ok((0, _)) | Err(_) => break,
                                     Ok((n, fds)) => {
-                                        sniffer.feed(&buf[..n], c_fd, &st_s2c);
+                                        sniffer.feed(&buf[..n], &fds, c_fd, &st_s2c);
                                         if send_with_fds(c_fd, &buf[..n], &fds).is_err() {
                                             break;
                                         }
@@ -377,6 +458,8 @@ fn fullscreen_window_recovers_after_dmabuf_feedback_out_of_date() {
     let _ = log::set_logger(&WarnCounter);
     log::set_max_level(log::LevelFilter::Info);
     OUT_OF_DATE_WARNS.store(0, Ordering::SeqCst);
+    SWAPCHAIN_CREATE_FAILS.store(0, Ordering::SeqCst);
+    SURFACE_REMADES.store(0, Ordering::SeqCst);
 
     let (_mutter, runtime_dir, real_socket) = start_headless_mutter();
     let proxy_display = "olo-proxy-0";
@@ -405,17 +488,14 @@ fn fullscreen_window_recovers_after_dmabuf_feedback_out_of_date() {
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(OUT_OF_DATE_WARNS.load(Ordering::SeqCst), 0, "no out-of-date before feedback update");
 
-    // Inject the exact scanout tranche feedback update Mutter sends on a physical KMS display.
-    assert!(proxy.inject_scanout_feedback(), "should have captured NVIDIA's live zwp_linux_dmabuf_feedback_v1 object");
+    // Phase 1: realistic Mutter KMS feedback (scanout tranche + fallback compositing tranche).
+    // Swapchain should recover in place via `reconfigure_surface` without failing creation
+    // or having to destroy/remake the VkSurfaceKHR.
+    assert!(proxy.inject_scanout_feedback(true), "should have captured NVIDIA's live zwp_linux_dmabuf_feedback_v1 object");
     std::thread::sleep(Duration::from_millis(200));
 
-    // Now drive several UI redraws (simulating clicking/interacting with the installer).
-    // With the bug: every redraw hits VK_ERROR_OUT_OF_DATE_KHR forever, never presents,
-    // and sends nothing further to the compositor.
-    // Once fixed: at most the first acquire triggers a swapchain reconfigure, and all
-    // subsequent frames acquire and present cleanly.
     let mut bytes_after_first = 0usize;
-    for i in 1..=5u32 {
+    for i in 1..=3u32 {
         window.update(move |v, cx| {
             v.step = i;
             cx.invalidate();
@@ -426,18 +506,53 @@ fn fullscreen_window_recovers_after_dmabuf_feedback_out_of_date() {
         }
     }
 
-    let warns = OUT_OF_DATE_WARNS.load(Ordering::SeqCst);
-    let bytes_after_all = proxy.client_to_server_bytes.load(Ordering::SeqCst);
+    let phase1_warns = OUT_OF_DATE_WARNS.load(Ordering::SeqCst);
+    let phase1_bytes = proxy.client_to_server_bytes.load(Ordering::SeqCst);
+    let phase1_create_fails = SWAPCHAIN_CREATE_FAILS.load(Ordering::SeqCst);
+    let phase1_remades = SURFACE_REMADES.load(Ordering::SeqCst);
+
+    // Phase 2: feedback with no compatible BGRA fallback tranche, causing
+    // `vkCreateSwapchainKHR` to fail while retiring `old_swapchain`.
+    // Must destroy the retired swapchain cleanly (no SIGSEGV per
+    // VUID-VkSwapchainCreateInfoKHR-oldSwapchain-01933) and recover via `remake_surface`.
+    OUT_OF_DATE_WARNS.store(0, Ordering::SeqCst);
+    assert!(proxy.inject_scanout_feedback(false), "should still have feedback object for phase 2");
+    std::thread::sleep(Duration::from_millis(200));
+
+    let mut phase2_bytes_after_first = 0usize;
+    for i in 4..=6u32 {
+        window.update(move |v, cx| {
+            v.step = i;
+            cx.invalidate();
+        });
+        std::thread::sleep(Duration::from_millis(1200));
+        if i == 4 {
+            phase2_bytes_after_first = proxy.client_to_server_bytes.load(Ordering::SeqCst);
+        }
+    }
+
+    let phase2_warns = OUT_OF_DATE_WARNS.load(Ordering::SeqCst);
+    let phase2_bytes = proxy.client_to_server_bytes.load(Ordering::SeqCst);
     window.close();
     std::thread::sleep(Duration::from_millis(200));
     proxy.stop.store(true, Ordering::Relaxed);
 
+    assert_eq!(
+        phase1_warns, 1,
+        "phase 1: expected 1 out-of-date warning followed by clean in-place recovery, got {phase1_warns}"
+    );
+    assert_eq!(phase1_create_fails, 0, "phase 1: in-place reconfigure_surface should succeed with linear BGRA scanout tranche");
+    assert_eq!(phase1_remades, 0, "phase 1: in-place reconfigure_surface should not need remake_surface");
     assert!(
-        warns <= 1,
-        "swapchain never recovered after zwp_linux_dmabuf_feedback_v1 update: logged `Acquire failed because the surface is out of date` {warns} times across 5 redraws"
+        phase1_bytes > bytes_after_first,
+        "phase 1: no Wayland commits were sent on subsequent redraws after recovery ({bytes_after_first} -> {phase1_bytes} bytes)"
     );
     assert!(
-        bytes_after_all > bytes_after_first,
-        "no Wayland commits were sent on subsequent redraws after recovery ({bytes_after_first} -> {bytes_after_all} bytes)"
+        phase2_warns <= 1,
+        "phase 2: swapchain never recovered after failed swapchain recreation: logged `Acquire failed because the surface is out of date` {phase2_warns} times across 3 redraws"
+    );
+    assert!(
+        phase2_bytes > phase2_bytes_after_first,
+        "phase 2: no Wayland commits were sent after remake_surface recovery ({phase2_bytes_after_first} -> {phase2_bytes} bytes)"
     );
 }

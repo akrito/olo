@@ -42,6 +42,7 @@ impl super::Surface {
                 internal: super::InternalFrame::default(),
                 swapchain: self.swapchain,
                 image_index: None,
+                status: super::FrameStatus::Lost,
             };
         }
         let acquire_semaphore = self.next_semaphore;
@@ -53,7 +54,7 @@ impl super::Surface {
                 vk::Fence::null(),
             )
         } {
-            Ok((index, _suboptimal)) => {
+            Ok((index, suboptimal)) => {
                 self.next_semaphore = mem::replace(
                     &mut self.frames[index as usize].acquire_semaphore,
                     acquire_semaphore,
@@ -62,14 +63,20 @@ impl super::Surface {
                     internal: self.frames[index as usize],
                     swapchain: self.swapchain,
                     image_index: Some(index),
+                    status: if suboptimal {
+                        super::FrameStatus::Suboptimal
+                    } else {
+                        super::FrameStatus::Ok
+                    },
                 }
             }
             Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
                 log::warn!("Acquire failed because the surface is out of date");
                 super::Frame {
-                    internal: self.frames.first().copied().unwrap_or_default(),
+                    internal: super::InternalFrame::default(),
                     swapchain: self.swapchain,
                     image_index: None,
+                    status: super::FrameStatus::OutOfDate,
                 }
             }
             // Olo: the window's surface is gone (its compositor went away
@@ -82,6 +89,7 @@ impl super::Surface {
                     internal: super::InternalFrame::default(),
                     swapchain: self.swapchain,
                     image_index: None,
+                    status: super::FrameStatus::Lost,
                 }
             }
             // Olo: lost (a driver reset): no frame, and the program
@@ -89,9 +97,10 @@ impl super::Surface {
             Err(vk::Result::ERROR_DEVICE_LOST) => {
                 crate::lose_device();
                 super::Frame {
-                    internal: self.frames.first().copied().unwrap_or_default(),
+                    internal: super::InternalFrame::default(),
                     swapchain: self.swapchain,
                     image_index: None,
+                    status: super::FrameStatus::Lost,
                 }
             }
             // Olo: no image within a second: the compositor holds them all
@@ -107,6 +116,7 @@ impl super::Surface {
                     internal: super::InternalFrame::default(),
                     swapchain: self.swapchain,
                     image_index: None,
+                    status: super::FrameStatus::Lost,
                 }
             }
             // Olo: no frame rather than a panic, whatever it is.
@@ -116,6 +126,7 @@ impl super::Surface {
                     internal: super::InternalFrame::default(),
                     swapchain: self.swapchain,
                     image_index: None,
+                    status: super::FrameStatus::Lost,
                 }
             }
         }
@@ -518,18 +529,21 @@ impl super::Context {
                 config.allow_exclusive_full_screen
             );
         }
-        // (Failing, the old swapchain stays as it was.)
-        let raw_swapchain = match unsafe { surface.device.create_swapchain(&create_info, None) } {
+        // Olo: per Vulkan spec (VUID-VkSwapchainCreateInfoKHR-oldSwapchain-01933),
+        // `old_swapchain` is retired by `vkCreateSwapchainKHR` even when creation
+        // fails; passing a retired swapchain again is UB (SIGSEGV on NVIDIA).
+        // Always destroy it before returning.
+        let created = unsafe { surface.device.create_swapchain(&create_info, None) };
+        unsafe {
+            surface.deinit_swapchain(&self.device.core);
+        }
+        let raw_swapchain = match created {
             Ok(s) => s,
             Err(e) => {
                 log::warn!("the surface's swapchain can't be made ({e:?}): its window or compositor is gone");
                 return;
             }
         };
-
-        unsafe {
-            surface.deinit_swapchain(&self.device.core);
-        }
 
         let images = match unsafe { surface.device.get_swapchain_images(raw_swapchain) } {
             Ok(i) => i,

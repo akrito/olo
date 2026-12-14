@@ -110,6 +110,17 @@ pub fn lose_device() {
     }
 }
 
+/// Olo: what `vkQueuePresentKHR` reported about the swapchain on the last
+/// submission (`CommandEncoder::take_present_status`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PresentStatus {
+    #[default]
+    Ok,
+    Suboptimal,
+    OutOfDate,
+    SurfaceLost,
+}
+
 use std::{fmt, num::NonZeroU32};
 
 #[derive(Clone, Debug, Default)]
