@@ -1093,11 +1093,11 @@ impl<B: Backend + 'static> AnvilState<B> {
     pub fn displays_changed(&mut self) {
         // The last display can leave while a share is still open.
         self.sight_changed = true;
-        // A display sliding under a swipe that has gone, or is another
-        // monitor now: its slide ends.
-        self.swipe_displays_changed();
         self.sync_lid_layout();
         self.sync_lid_panel();
+        // A display sliding under a swipe that is gone, hidden by the lid
+        // or not as it was: its slide ends.
+        self.swipe_displays_changed();
         self.follow_sensors();
         self.refresh_touch_outputs();
         self.discover_brightness();

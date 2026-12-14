@@ -1452,7 +1452,8 @@ impl<B: Backend + 'static> AnvilState<B> {
                     // window that has gone wasn't, and kept, it was down on
                     // the list with nothing down on the seat.)
                     let what = e.clone();
-                    if self.synthetic_input(e) {
+                    let hand = self.hand_of(conn);
+                    if self.synthetic_input_by(e, hand) {
                         self.ipc.put_down.made(conn, &what);
                     }
                 }

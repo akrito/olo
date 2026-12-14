@@ -20,27 +20,41 @@
 //! As on a Mac, fingers still moving as they lift carry on: where a
 //! swipe lands is where they would have come to rest gliding as momentum
 //! scrolling does (`momentum::flick`, `momentum::coast`), so a short
-//! flick switches as well as a long, slow swipe. A swipe libinput calls
-//! off is a lift too (`on_gesture_swipe_end`): it does that when the
-//! fingers lift one by one (the last more than 100 ms after the first),
-//! which people do all the time, and taking it back then undid swipes
-//! that had plainly gone far enough. While they lift one by one libinput
-//! sends no moves ([`HELD`]), so a lift that soon after the last move is
-//! judged as if it came right after it: on a tester's MacBook Pro, flicks
-//! lifted 56 and 64 ms after libinput's last move otherwise sprang back.
+//! flick switches as well as a long, slow swipe.
 //!
-//! A swipe called off for real (an agent's `SwipeEnd` with `cancelled`,
-//! or the connection that began it gone, `ipc::HeldInput::Swipe`) puts
-//! back what it held as it was when it began, with no flick: the
-//! workspace springs back, the Overview goes back out or away, and a
-//! window's swipe is sent as called off. What takes the pointer or the
-//! screen while app_server holds a swipe takes it the same way, and the
+//! libinput calls a swipe off when its count of fingers changes for more
+//! than 100 ms (`DEFAULT_GESTURE_SWITCH_TIMEOUT`): fingers lifting one by
+//! one, the last that long after the first, which people do all the
+//! time, and a finger put down or lifted to make a swipe of another
+//! count. One of app_server's own it calls off is a lift
+//! (`on_gesture_swipe_end`), as GNOME Shell's swipe tracker takes one
+//! (its `TouchpadGesturePhase.CANCEL` ends a swipe as `END` does): taking
+//! it back undid swipes that had plainly gone far enough. A window's
+//! stays called off, so the swipe of three fingers that a fourth turned
+//! into another makes no Back or Forward. While the fingers lift one by
+//! one libinput sends no moves ([`HELD`]), so a lift that soon after the
+//! last move is judged as if it came right after it: on a tester's
+//! MacBook Pro, flicks lifted 56 and 64 ms after libinput's last move
+//! otherwise sprang back.
+//!
+//! A swipe is its [`Hand`]'s: the touchpad's, a connection's that owns
+//! its input, or the one hand every other connection shares (as their
+//! keys and buttons are). Only that hand moves it and ends it, and a move
+//! or a lift that comes late from another (one whose swipe was taken
+//! from it by a newer begin) does nothing. A swipe called off by its hand
+//! (an agent's `SwipeEnd` with `cancelled`, or the connection that began
+//! it gone, `ipc::HeldInput::Swipe`) puts back what it held as it was
+//! when it began, with no flick: the workspace springs back, the
+//! Overview goes back out or away, and a window's swipe is sent as
+//! called off. What takes the pointer or the screen while a swipe is
+//! app_server's or still being decided takes it the same way, and the
 //! rest of the gesture does nothing until the fingers lift
 //! ([`AnvilState::swipe_interrupted`]): the lock screen, a press or a
 //! finger on the touch screen, a grab of the pointer or of the touch
-//! screen (a window moved, a drag), Twitcher, the session paused, and
-//! the display sliding gone or another monitor in its place on the same
-//! connector ([`AnvilState::swipe_displays_changed`]).
+//! screen (a window moved, a drag), a window of the Overview held down
+//! on, Twitcher, the session paused, and the display sliding not as it
+//! was ([`AnvilState::swipe_displays_changed`]). A swipe that begins
+//! over one of those is the window's from the start, as it comes.
 //!
 //! What a swipe is for is decided once its fingers have moved [`DECIDE`]
 //! points one way at least twice as far as the other ([`LEADS`]), or
@@ -71,6 +85,7 @@
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
+    rc::{Rc, Weak},
     time::{Duration, Instant},
 };
 
@@ -83,7 +98,7 @@ use smithay::{
         },
     },
     input::pointer::{GestureSwipeBeginEvent, GestureSwipeEndEvent, GestureSwipeUpdateEvent},
-    output::Output,
+    output::{Output, WeakOutput},
     utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER as SCOUNTER, Serial},
 };
 
@@ -137,6 +152,30 @@ const PULL: f64 = 0.12;
 /// once (`ms` 0) are bounded too.
 const MOVES_KEPT: usize = 64;
 
+/// Whose fingers a swipe's are: only the hand that began a swipe moves
+/// it and lifts or calls it off.
+#[derive(Clone, Debug)]
+pub enum Hand {
+    /// The touchpad's (libinput's).
+    Touchpad,
+    /// A connection's that owns its input (`Request::OwnInput`).
+    Owner(Weak<crate::ipc::Conn>),
+    /// Every other connection's, and app_server's own synthetic input:
+    /// one hand, as their keys and buttons are (`tsession` sends each step
+    /// of a swipe on a connection of its own).
+    Anyone,
+}
+
+impl PartialEq for Hand {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Owner(a), Self::Owner(b)) => a.ptr_eq(b),
+            (Self::Touchpad, Self::Touchpad) | (Self::Anyone, Self::Anyone) => true,
+            _ => false,
+        }
+    }
+}
+
 /// What the swipe going on is for.
 #[derive(Debug)]
 pub enum Swipe {
@@ -159,10 +198,12 @@ pub enum Swipe {
 /// A display's workspaces sliding under the fingers, or settling after.
 struct Slide {
     output: String,
-    /// The monitor's identity (`display_key`) and the workspace it showed
-    /// as the slide began: another monitor in its place on the connector,
-    /// or another workspace, ends the slide and switches nothing.
-    key: String,
+    /// The display it began on (smithay's: another monitor on the
+    /// connector, or the same one plugged in again, is another), where it
+    /// was, and the workspace it showed: any of them changed ends the
+    /// slide and switches nothing ([`AnvilState::slide_display`]).
+    display: WeakOutput,
+    geometry: Rectangle<i32, Logical>,
     showing: u32,
     /// The display's width (points): the workspace beside is this far
     /// from the one showing.
@@ -387,20 +428,34 @@ fn slide_mut<T>(output: &str, f: impl FnOnce(&mut Slide) -> T) -> Option<T> {
 }
 
 impl<B: Backend + 'static> AnvilState<B> {
-    /// Fingers put down on the touchpad to swipe (`fingers` of them).
-    pub fn swipe_begin(&mut self, fingers: u32, time: InputTime) {
+    /// `fingers` put down to swipe, by `hand`. One still going on,
+    /// another hand's (a touchpad never sends two, but an agent can), is
+    /// called off and its hand's moves and lift do nothing more. Over what
+    /// holds the pointer or the screen ([`Self::swipe_taken`]) the swipe
+    /// is the window's from the start, as it comes.
+    pub fn swipe_begin(&mut self, fingers: u32, time: InputTime, hand: Hand) {
         self.stop_glide();
-        // (One left going: a touchpad never sends two, but an agent can.
-        // Called off, as the begin of another's is.)
         if self.swipe.is_some() {
             self.call_off_swipe(time);
         }
+        self.swipe_hand = Some(hand);
         self.swipe_moves.begin(time);
-        self.swipe = Some(Swipe::Deciding { fingers, serial: SCOUNTER.next_serial(), time, dx: 0.0, dy: 0.0 });
+        let serial = SCOUNTER.next_serial();
+        self.swipe = Some(if self.swipe_taken() {
+            let pointer = self.pointer.clone();
+            pointer.gesture_swipe_begin(self, &GestureSwipeBeginEvent { serial, time, fingers });
+            Swipe::Window
+        } else {
+            Swipe::Deciding { fingers, serial, time, dx: 0.0, dy: 0.0 }
+        });
     }
 
-    /// The swipe's fingers moved by `dx`, `dy` points.
-    pub fn swipe_update(&mut self, dx: f64, dy: f64, time: InputTime) {
+    /// The swipe's fingers moved by `dx`, `dy` points (nothing if the
+    /// swipe going on isn't `hand`'s).
+    pub fn swipe_update(&mut self, dx: f64, dy: f64, time: InputTime, hand: Hand) {
+        if self.swipe_hand.as_ref() != Some(&hand) {
+            return;
+        }
         if self.swipe_taken() {
             self.swipe_gives_way();
         }
@@ -431,14 +486,19 @@ impl<B: Backend + 'static> AnvilState<B> {
         };
     }
 
-    /// The swipe's fingers lifted, or (`cancelled`) the swipe was called
-    /// off: an agent's, or the connection that began it gone. Lifted,
-    /// what app_server holds lands where the fingers took it, flicked;
-    /// called off, it goes back as it was when the swipe began. A window's
-    /// is sent as it ended. (A touchpad's own call-off is a lift:
-    /// `on_gesture_swipe_end`.)
-    pub fn swipe_end(&mut self, cancelled: bool, time: InputTime) {
-        if cancelled {
+    /// The swipe's fingers lifted, or (`cancelled`) `hand` called the
+    /// swipe off (nothing if it isn't `hand`'s). Lifted, what app_server
+    /// holds lands where the fingers took it, flicked; called off, it goes
+    /// back as it was when the swipe began. A window's is sent as it
+    /// ended. The touchpad's call-off of app_server's own swipe is a lift
+    /// (the module's doc says why); of a window's, it stays called off.
+    pub fn swipe_end(&mut self, cancelled: bool, time: InputTime, hand: Hand) {
+        if self.swipe_hand.as_ref() != Some(&hand) {
+            return;
+        }
+        self.swipe_hand = None;
+        let ours = matches!(self.swipe, Some(Swipe::Workspaces { .. } | Swipe::Overview { .. }));
+        if cancelled && !(hand == Hand::Touchpad && ours) {
             self.call_off_swipe(time);
             return;
         }
@@ -464,6 +524,30 @@ impl<B: Backend + 'static> AnvilState<B> {
                 let at = from + (up - carry_y) / OVERVIEW_TRAVEL;
                 self.let_go_overview(at >= 0.5);
             }
+        }
+    }
+
+    /// The hand of synthetic input from `connection`: its own if it owns
+    /// its input, else the one every other connection shares.
+    pub fn hand_of(&self, connection: &Rc<crate::ipc::Conn>) -> Hand {
+        if self.ipc.owned_input.iter().any(|(who, _)| Rc::ptr_eq(who, connection)) { Hand::Owner(Rc::downgrade(connection)) } else { Hand::Anyone }
+    }
+
+    /// An agent's or a test's swipe (`SyntheticEvent::Swipe`, a whole one,
+    /// or `SwipeBegin`, `SwipeMove` and `SwipeEnd`) by `hand`, each move
+    /// and the lift on the swipe's own clock ([`Moves::after`]).
+    pub fn synthetic_swipe(&mut self, event: olo_protocol::SyntheticEvent, hand: Hand) {
+        use olo_protocol::SyntheticEvent as S;
+        match event {
+            S::Swipe { fingers, dx, dy } => {
+                self.swipe_begin(fingers, InputTime::now(), hand.clone());
+                self.swipe_update(dx, dy, self.swipe_moves.after(None), hand.clone());
+                self.swipe_end(false, self.swipe_moves.after(None), hand);
+            }
+            S::SwipeBegin { fingers } => self.swipe_begin(fingers, InputTime::now(), hand),
+            S::SwipeMove { dx, dy, ms } => self.swipe_update(dx, dy, self.swipe_moves.after(ms), hand),
+            S::SwipeEnd { cancelled, ms } => self.swipe_end(cancelled, self.swipe_moves.after(ms), hand),
+            _ => {}
         }
     }
 
@@ -501,34 +585,30 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     /// A swipe app_server holds (a workspace sliding, the Overview held)
-    /// gives way to a press or a finger on the touch screen
-    /// (`pointer_button`, `touch_down`), and to what has taken the pointer
-    /// or the screen since it began, at its next move or lift
-    /// ([`Self::swipe_taken`]): [`Self::swipe_interrupted`]. A window's
-    /// swipe goes on as the window's grabs have it.
+    /// or one still being decided gives way to a press or a finger on the
+    /// touch screen (`pointer_button`, `touch_down`), and to what has
+    /// taken the pointer or the screen since it began, at its next move or
+    /// lift ([`Self::swipe_taken`]): [`Self::swipe_interrupted`]. So one
+    /// still being decided never becomes app_server's once the grab has
+    /// ended. A window's swipe goes on as the window's grabs have it.
     pub fn swipe_gives_way(&mut self) {
-        if matches!(self.swipe, Some(Swipe::Workspaces { .. } | Swipe::Overview { .. })) {
+        if matches!(self.swipe, Some(Swipe::Deciding { .. } | Swipe::Workspaces { .. } | Swipe::Overview { .. })) {
             self.swipe_interrupted();
         }
     }
 
     /// Whether something holds the pointer or the screen that a swipe
-    /// leaves alone: the lock screen, Twitcher, a grab of the pointer (a
-    /// window being moved, a menu, a button held) or of the touch screen
-    /// (a finger down on a window that takes touch, a window moved or a
-    /// drag by touch).
+    /// leaves alone: the lock screen, Twitcher, a window of the Overview
+    /// held down on (no grab: `overview_button` takes the button), a grab
+    /// of the pointer (a window being moved, a menu, a button held) or of
+    /// the touch screen (a finger down on a window that takes touch, a
+    /// window moved or a drag by touch).
     fn swipe_taken(&self) -> bool {
-        self.lock.locked() || self.twitch.is_some() || self.pointer.is_grabbed() || self.seat.get_touch().is_some_and(|t| t.is_grabbed())
+        self.lock.locked() || self.twitch.is_some() || self.overview_held() || self.pointer.is_grabbed() || self.seat.get_touch().is_some_and(|t| t.is_grabbed())
     }
 
     /// What a swipe of `fingers` that has gone `x`, `y` is for.
     fn swipe_for(&mut self, fingers: u32, x: f64, y: f64) -> Swipe {
-        // (Not over what holds the pointer: a window being moved, a menu,
-        // a drag on the touch screen, Twitcher, the lock screen. Each
-        // takes the swipe as it did.)
-        if self.swipe_taken() {
-            return Swipe::Window;
-        }
         // (Going away counts as away: fingers up take it back from there.)
         let out = self.overview.as_ref().is_some_and(|o| !o.leaving());
         if y.abs() > x.abs() {
@@ -536,6 +616,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 return Swipe::Window;
             }
             return match (y < 0.0, out) {
+                // (Not in Olo Rescue, whose workspace is its own and where
+                // the Overview's shortcut isn't taken either: kept, so it
+                // reaches no window.)
+                (true, false) if self.rescue.is_some() => Swipe::Kept,
                 (true, false) | (false, true) => Swipe::Overview { from: self.overview_out(), up: 0.0 },
                 // (Up with it out, or down with it away: nothing to do, and
                 // nothing to a window behind the Overview.)
@@ -590,7 +674,8 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// last swipe is still settling: what a swipe does depends on its own
     /// fingers alone, the same however soon it comes.)
     fn start_slide(&mut self, output: &Output) {
-        let Some(width) = self.space.output_geometry(output).map(|g| f64::from(g.size.w)) else { return };
+        let Some(geometry) = self.space.output_geometry(output) else { return };
+        let width = f64::from(geometry.size.w);
         let desk = self.capture_desk(output);
         let beside = |index: u32| -> Beside {
             let windows = desk.parked.iter().rev().filter(|(_, ws)| *ws == index).map(|(w, _)| (w.clone(), w.meta().saved_location.get())).collect();
@@ -599,24 +684,26 @@ impl<B: Backend + 'static> AnvilState<B> {
         };
         let (showing, last) = (desk.showing, desk.last);
         let (before, after) = (showing.checked_sub(1).map(beside), (showing < last).then(|| beside(showing + 1)));
-        let slide = Slide { output: output.name(), key: crate::desktop::display_key(output), showing, width, offset: 0.0, settling: None, before, after };
+        let slide = Slide { output: output.name(), display: output.downgrade(), geometry, showing, width, offset: 0.0, settling: None, before, after };
         SLIDE.with(|s| *s.borrow_mut() = Some(slide));
     }
 
-    /// The display slide `name` began on, as it was: the same monitor on
-    /// that connector, as wide, showing the workspace it showed. None
-    /// once it has gone, another monitor is in its place, it changed size
-    /// or another workspace shows there.
+    /// The display slide `name` began on, as it was: the same display,
+    /// still laid out, where it was and as big, showing the workspace it
+    /// showed. None once it has gone (unplugged, a mirror now, hidden by
+    /// the lid), another is in its place or the same one came back, it
+    /// moved or changed size, or another workspace shows there.
     fn slide_display(&self, name: &str) -> Option<Output> {
-        let (key, width, showing) = slide_mut(name, |s| (s.key.clone(), s.width, s.showing))?;
-        let output = self.space.outputs().find(|o| o.name() == name)?;
-        let same = crate::desktop::display_key(output) == key && self.space.output_geometry(output).is_some_and(|g| f64::from(g.size.w) == width) && self.showing(output) == showing;
-        same.then(|| output.clone())
+        let (display, geometry, showing) = slide_mut(name, |s| (s.display.clone(), s.geometry, s.showing))?;
+        let output = display.upgrade()?;
+        let same = self.space.output_geometry(&output) == Some(geometry) && self.showing(&output) == showing;
+        same.then_some(output)
     }
 
-    /// The displays changed (one gone or come, moved, of another size or
-    /// scale): a slide whose display isn't as it began ends at once, and
-    /// its swipe's fingers do nothing more ([`Self::slide_display`]).
+    /// The displays changed (one gone or come, mirrored, hidden by the
+    /// lid, moved, of another size or scale): a slide whose display isn't
+    /// as it began ends at once, and its swipe's fingers do nothing more
+    /// ([`Self::slide_display`]).
     pub fn swipe_displays_changed(&mut self) {
         let Some(name) = SLIDE.with(|s| s.borrow().as_ref().map(|s| s.output.clone())) else { return };
         if self.slide_display(&name).is_some() {

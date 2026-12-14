@@ -2723,6 +2723,8 @@ impl<B: Backend + 'static> AnvilState<B> {
         if self.mirrors.contains(&output) || entry_mirrors(&self.settings.display, &output) {
             self.apply_mirroring();
             self.follow_sensors();
+            // (A slide on a display that mirrors now ends.)
+            self.swipe_displays_changed();
             save_settings(&self.settings);
             self.ipc.broadcast(Event::OutputsChanged { outputs: self.output_infos() });
             self.tell_usable_areas();

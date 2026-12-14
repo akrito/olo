@@ -852,6 +852,12 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
+    /// Whether a window of it is held down on (`overview_button` takes the
+    /// button, so the pointer has no grab): a swipe leaves it alone.
+    pub fn overview_held(&self) -> bool {
+        self.overview.as_ref().is_some_and(|o| o.drag.is_some())
+    }
+
     /// How far out it is now, going away too (0 when it isn't).
     pub fn overview_out(&self) -> f64 {
         self.overview.as_ref().map_or(0.0, |o| o.progress(Instant::now()))

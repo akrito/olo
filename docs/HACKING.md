@@ -12965,8 +12965,12 @@ flicks exactly, however fast its requests arrive. `SwipeEnd { cancelled:
 true }` calls a swipe off: what it held goes back as it was when it
 began, with no flick, and a window's is sent as called off. A connection
 that owns its input and ends mid-swipe calls its swipe off the same way
-(`ipc::HeldInput::Swipe`), but only its own: a swipe another connection
-or the touchpad began since is taken from it. app_server keeps the swipes it uses
+(`ipc::HeldInput::Swipe`), but only its own. A swipe is its hand's
+(`swipe::Hand`): the touchpad's, a connection's that owns its input, or
+the one hand every other connection shares, as their keys and buttons
+are (`tsession` sends each step on a connection of its own). Only that
+hand moves the swipe and ends it, and a move or lift that comes late
+from a hand whose swipe a newer begin took over does nothing. app_server keeps the swipes it uses
 (workspaces and the Overview, below, "The touchpad") and the window
 under the pointer gets the rest: a kit window takes one of three fingers
 or more, sideways, as the mouse's Back or Forward.
@@ -15885,12 +15889,17 @@ Mac. Their speed is measured as momentum scrolling measures a scroll's
 (`momentum::flick`, on the events' own times) and the swipe lands
 where a glide from it would come to rest (`momentum::coast`), so a
 short flick does what a long swipe does; a flick back stops where the
-swipe began. A swipe the touchpad calls off is a lift
-(`on_gesture_swipe_end`): libinput calls one off when the fingers lift
-one by one, the last more than 100 ms after the first
-(`DEFAULT_GESTURE_SWITCH_TIMEOUT` in its
-`evdev-mt-touchpad-gestures.c`), and taking those back, as the first
-try did, undid swipes that had plainly gone far enough. While
+swipe began. One of app_server's own swipes that the touchpad calls off
+is a lift (`on_gesture_swipe_end`), as GNOME Shell's swipe tracker
+takes one (`TouchpadGesturePhase.CANCEL` ends a swipe there as `END`
+does). libinput calls a swipe off when its count of fingers changes for
+more than 100 ms (`DEFAULT_GESTURE_SWITCH_TIMEOUT` in its
+`evdev-mt-touchpad-gestures.c`): fingers lifting one by one, which
+people do all the time, or a finger put down or lifted for a swipe of
+another count. Taking those back, as the first try did, undid swipes
+that had plainly gone far enough. A window's swipe that libinput calls
+off reaches the window called off, so three fingers that a fourth joins
+make no Back or Forward before the four switch workspaces. While
 they lift libinput sends no moves, so a lift less than those 100 ms
 after the last move is judged as if it came right after it (`HELD`;
 flicks lifted 56 and 64 ms after it sprang back on a MacBook Pro). With
@@ -15900,16 +15909,23 @@ the workspaces go the other way, fingers to the right bringing in the
 next one (`swipe_way`), and the kit turns Back and Forward round to
 match; a window's swipe reaches it as the fingers went, and three
 fingers up open the Overview either way.
-What takes the pointer or the screen while app_server holds a swipe
-calls it off (`swipe_interrupted`): the lock screen, a press, a finger
-on the touch screen, a grab of the pointer or of the touch screen (a
-window moved, a drag), Twitcher, the session paused. The workspace
-springs back, the Overview goes back as it was, and the fingers do
-nothing more until they lift, so nothing switches behind the lock. A
-slide is kept by its display's identity and the workspace it began on
-as well as the connector (`display_key`): the display going, or
-another monitor coming in its place, ends it at once
-(`swipe_displays_changed`), and a lift then switches nothing.
+What takes the pointer or the screen while app_server holds a swipe,
+or is still deciding one, calls it off (`swipe_interrupted`): the lock
+screen (in `cover_screen`, which Olo's lock screen and a lock client
+both go through), a press, a finger on the touch screen, a grab of the
+pointer or of the touch screen (a window moved, a drag), a window of
+the Overview held down on (`overview_held`: the Overview takes the
+button, so there is no grab), Twitcher, the session paused. The
+workspace springs back, the Overview goes back as it was, and the
+fingers do nothing more until they lift, so nothing switches behind the
+lock. A swipe that begins over one of those is the window's from the
+start. Three fingers up open no Overview in Olo Rescue, as its shortcut
+doesn't. A slide is kept by its display (smithay's `Output`, so another
+monitor on the connector, or the same one plugged in again, is
+another), the display's place and size, and the workspace it began on:
+any of them changed (the display unplugged, mirrored, hidden by the
+lid, moved or resized) ends it at once (`swipe_displays_changed`, once
+the lid's layout is synced), and a lift then switches nothing.
 The slide is drawn by `render::space_elements` from a thread-local
 (`swipe::drawn`), so the many paths that draw a display need no new
 argument; the full-screen shortcut is skipped while a display slides.
@@ -15933,9 +15949,11 @@ Back button (fingers to the right) or Forward (to the left), as pages
 turn on a Mac; the other way round with natural swiping off
 (`TouchpadSettings::natural_swipe`, which the kit hands
 `olo_interface::set_natural_swiping` as it does the tips' wait). One the compositor calls off goes nowhere: smithay
-calls a swipe off as the pointer leaves the window mid-swipe. libinput's
-own call-off, as the fingers lift one by one, reaches the window as a
-lift, because app_server takes it as one. So every window that takes those
+calls a swipe off as the pointer leaves the window mid-swipe, and
+libinput's call-off reaches the window called off too. A finger put
+down or lifted for a swipe of another count turns no page, and neither
+do fingers lifted one by one, the last more than 100 ms after the
+first: libinput's events can't tell the two apart. So every window that takes those
 buttons (the kit's history: `olo_kit::history`, Tracker's folders,
 Passwords) takes the swipe with no code of its own; two fingers stay a
 scroll.

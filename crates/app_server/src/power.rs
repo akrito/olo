@@ -1288,7 +1288,7 @@ impl<B: Backend> AnvilState<B> {
             info!(held = held.len(), "a connection that owned its input ended with it down: let go");
         }
         for what in held.into_iter().rev() {
-            self.synthetic_input(what.release());
+            self.synthetic_input_by(what.release(), crate::swipe::Hand::Owner(std::rc::Rc::downgrade(conn)));
         }
     }
 

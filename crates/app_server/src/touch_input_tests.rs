@@ -13,7 +13,10 @@ use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
     protocol::{wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, wl_touch},
 };
-use wayland_protocols::ext::session_lock::v1::client::{ext_session_lock_manager_v1::ExtSessionLockManagerV1, ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, ext_session_lock_v1::ExtSessionLockV1};
+use wayland_protocols::ext::session_lock::v1::client::{
+    ext_session_lock_manager_v1::ExtSessionLockManagerV1, ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, ext_session_lock_v1::ExtSessionLockV1,
+};
+use wayland_protocols::wp::pointer_gestures::zv1::client::{zwp_pointer_gesture_swipe_v1 as swipe, zwp_pointer_gestures_v1::ZwpPointerGesturesV1};
 use wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_protocols::xdg::toplevel_icon::v1::client::{xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1, xdg_toplevel_icon_v1::XdgToplevelIconV1};
@@ -118,6 +121,12 @@ struct Client {
     decoration: Option<ZxdgToplevelDecorationV1>,
     touch: Option<wl_touch::WlTouch>,
     pointer: Option<wl_pointer::WlPointer>,
+    gestures: Option<ZwpPointerGesturesV1>,
+    swipe: Option<swipe::ZwpPointerGestureSwipeV1>,
+    /// The swipe going on (fingers, how far across) and those that ended
+    /// (fingers, how far across, whether called off).
+    swiping: Option<(u32, f64)>,
+    swipes: Vec<(u32, f64, bool)>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     keys: Vec<u32>,
     modifiers: Vec<u32>,
@@ -148,6 +157,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
                 "xdg_wm_base" => c.shell = Some(registry.bind(name, 1, qh, ())),
                 "zxdg_decoration_manager_v1" if c.frame => c.manager = Some(registry.bind(name, 1, qh, ())),
                 "wl_seat" => c.seat = Some(registry.bind(name, version.min(5), qh, ())),
+                "zwp_pointer_gestures_v1" => c.gestures = Some(registry.bind(name, 1, qh, ())),
                 _ => {}
             }
         }
@@ -188,7 +198,9 @@ impl Dispatch<wl_seat::WlSeat, ()> for Client {
                 c.touch = Some(seat.get_touch(qh, ()));
             }
             if !c.wants_touch && c.pointer.is_none() && caps.contains(wl_seat::Capability::Pointer) {
-                c.pointer = Some(seat.get_pointer(qh, ()));
+                let pointer = seat.get_pointer(qh, ());
+                c.swipe = c.gestures.as_ref().map(|g| g.get_swipe_gesture(&pointer, qh, ()));
+                c.pointer = Some(pointer);
             }
         }
     }
@@ -225,6 +237,26 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Client {
         }
     }
 }
+
+impl Dispatch<swipe::ZwpPointerGestureSwipeV1, ()> for Client {
+    fn event(c: &mut Self, _: &swipe::ZwpPointerGestureSwipeV1, event: swipe::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            swipe::Event::Begin { fingers, .. } => c.swiping = Some((fingers, 0.0)),
+            swipe::Event::Update { dx, .. } => {
+                if let Some((_, across)) = &mut c.swiping {
+                    *across += dx;
+                }
+            }
+            swipe::Event::End { cancelled, .. } => {
+                let (fingers, across) = c.swiping.take().expect("a swipe ended that never began");
+                c.swipes.push((fingers, across, cancelled != 0));
+            }
+            _ => {}
+        }
+    }
+}
+
+delegate_noop!(Client: ignore ZwpPointerGesturesV1);
 
 impl Dispatch<wl_callback::WlCallback, ()> for Client {
     fn event(c: &mut Self, _: &wl_callback::WlCallback, _: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
@@ -286,7 +318,7 @@ pub(super) struct Window {
 }
 
 impl Window {
-    fn on_panel(rig: &mut Rig, n: i32, wants_touch: bool) -> Self {
+    pub(super) fn on_panel(rig: &mut Rig, n: i32, wants_touch: bool) -> Self {
         Self::open(rig, n, wants_touch, false)
     }
 
@@ -393,6 +425,13 @@ impl Window {
     pub(super) fn take_modifiers(&mut self, rig: &mut Rig) -> Vec<u32> {
         self.sync(rig);
         std::mem::take(&mut self.client.modifiers)
+    }
+
+    /// The swipes that reached it and ended: fingers, how far across,
+    /// and whether called off.
+    pub(super) fn take_swipes(&mut self, rig: &mut Rig) -> Vec<(u32, f64, bool)> {
+        self.sync(rig);
+        std::mem::take(&mut self.client.swipes)
     }
 
     pub(super) fn take_buttons(&mut self, rig: &mut Rig) -> Vec<wl_pointer::ButtonState> {

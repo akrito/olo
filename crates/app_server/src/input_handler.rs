@@ -993,21 +993,20 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         for (_, held) in &mut self.ipc.owned_input {
             held.retain(|h| *h != crate::ipc::HeldInput::Swipe);
         }
-        self.swipe_begin(evt.fingers(), evt.time());
+        self.swipe_begin(evt.fingers(), evt.time(), crate::swipe::Hand::Touchpad);
     }
 
     fn on_gesture_swipe_update<B: InputBackend>(&mut self, evt: B::GestureSwipeUpdateEvent) {
         let delta = evt.delta();
-        self.swipe_update(delta.x, delta.y, evt.time());
+        self.swipe_update(delta.x, delta.y, evt.time(), crate::swipe::Hand::Touchpad);
     }
 
-    /// libinput calls a swipe off when its fingers lift one by one (the
-    /// last more than 100 ms after the first), which people do all the
-    /// time: a lift here, for app_server's swipes and a window's alike.
-    /// What calls one off for real (the lock, the session paused) has
-    /// taken it before (`swipe_interrupted`).
+    /// libinput calls a swipe off when its count of fingers changes for
+    /// more than 100 ms: fingers lifting one by one, or one put down or
+    /// lifted for a swipe of another count. app_server's own lands as on
+    /// a lift; a window's stays called off (`swipe.rs` says why).
     fn on_gesture_swipe_end<B: InputBackend>(&mut self, evt: B::GestureSwipeEndEvent) {
-        self.swipe_end(false, evt.time());
+        self.swipe_end(evt.cancelled(), evt.time(), crate::swipe::Hand::Touchpad);
     }
 
     /// A pinch reaches the window under the pointer only with
@@ -2108,6 +2107,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// it names, a window to move or put a finger down by, is gone): not
     /// kept as made (`ipc::PutDown`).
     pub fn synthetic_input(&mut self, event: olo_protocol::SyntheticEvent) -> bool {
+        self.synthetic_input_by(event, crate::swipe::Hand::Anyone)
+    }
+
+    /// [`Self::synthetic_input`] by `hand`: a swipe it begins is its own,
+    /// which another hand's moves and lift leave alone (`swipe::Hand`).
+    pub fn synthetic_input_by(&mut self, event: olo_protocol::SyntheticEvent, hand: crate::swipe::Hand) -> bool {
         use olo_protocol::SyntheticEvent as S;
         // (A sensor's reading, not input: nothing wakes for it.)
         if let S::Presence { present, attentive } = event {
@@ -2131,7 +2136,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if let Some(what) = counted {
             self.input_counts.note(what, std::time::Instant::now());
         }
-        self.synthetic_input_inner(event);
+        if matches!(event, S::Swipe { .. } | S::SwipeBegin { .. } | S::SwipeMove { .. } | S::SwipeEnd { .. }) {
+            self.power_activity();
+            self.synthetic_swipe(event, hand);
+        } else {
+            self.synthetic_input_inner(event);
+        }
         if pointing {
             self.wake_under_pointer(before);
         } else {
@@ -2162,17 +2172,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             // (Where the pointer is over `window`: `Request::Synthetic`
             // looked before it came here.)
             S::ButtonOn { button, pressed, .. } => self.synthetic_input_inner(S::Button { button, pressed }),
-            // A whole swipe, as a touchpad's would come, and one a part at
-            // a time (`swipe.rs`).
-            S::Swipe { fingers, dx, dy } => {
-                self.swipe_begin(fingers, time);
-                self.swipe_update(dx, dy, self.swipe_moves.after(None));
-                self.swipe_end(false, self.swipe_moves.after(None));
-            }
-            S::SwipeBegin { fingers } => self.swipe_begin(fingers, time),
-            // (On the swipe's own clock: `swipe::Moves::after`.)
-            S::SwipeMove { dx, dy, ms } => self.swipe_update(dx, dy, self.swipe_moves.after(ms)),
-            S::SwipeEnd { cancelled, ms } => self.swipe_end(cancelled, self.swipe_moves.after(ms)),
+            // (Taken in `synthetic_input_by`, with whose they are:
+            // `swipe::synthetic_swipe`.)
+            S::Swipe { .. } | S::SwipeBegin { .. } | S::SwipeMove { .. } | S::SwipeEnd { .. } => {}
             S::Keysym { keysym, pressed } => {
                 let _ = (serial, time, pointer);
                 self.keysym_input(keysym, pressed);

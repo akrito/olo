@@ -407,7 +407,9 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// Start olo-rescue, unless it's running. It asks rtkit for Rescue's
     /// priority itself as it starts (`RESCUE_NICE`), before its threads.
     pub fn start_rescue_app(&mut self) {
-        if CHILD.load(Ordering::Relaxed) != 0 {
+        // (Never in this crate's own tests, whose app_server is in the test
+        // binary: `find_program` looks beside it before PATH.)
+        if cfg!(test) || CHILD.load(Ordering::Relaxed) != 0 {
             return;
         }
         let program = olo_protocol::rescue::PROGRAM;

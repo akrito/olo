@@ -31,6 +31,8 @@ pub(crate) struct TestBackend {
 }
 
 impl Backend for TestBackend {
+    // (As udev's: a touchpad's swipes reach windows that take them.)
+    const HAS_GESTURES: bool = true;
     fn seat_name(&self) -> String {
         "panels".into()
     }
