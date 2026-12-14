@@ -611,6 +611,7 @@ fn a_password_error_takes_precedence_over_the_reader_hint_until_typing() {
         face_last: None,
         unlocking: false,
         screens: Vec::new(),
+        desktop: Vec::new(),
     };
     lock.message(Msg::Finger(fingerprint::Event::Ready { swipe: true }));
     lock.message(Msg::Password(Err(auth::AuthError::Unavailable("EIO".into()))));
