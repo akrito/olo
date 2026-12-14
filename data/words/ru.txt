@@ -30510,3 +30510,21 @@ Edit that account on the IMAP tab, or type another address.
 
 Olo couldn’t remove the account. {}
 Olo не удалось удалить учётную запись. {}
+
+The account was changed elsewhere while you edited it.
+Учётная запись была изменена в другом месте, пока вы её редактировали.
+
+Close this window and edit the account again.
+Закройте это окно и измените учётную запись снова.
+
+The account was changed elsewhere, so Olo didn’t remove it.
+Учётная запись была изменена в другом месте, поэтому Olo её не удалил.
+
+The account is removed, but Olo couldn’t take its password out of the keyring. {}
+Учётная запись удалена, но Olo не удалось убрать её пароль из связки ключей. {}
+
+the account was moved to another server since it was sent
+после отправки учётная запись перенесена на другой сервер
+
+A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
+Отправленное сообщение не удалось положить в «Отправленные»: после отправки учётная запись перенесена на другой сервер.

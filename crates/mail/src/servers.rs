@@ -133,6 +133,11 @@ pub struct ImapAccount {
     /// A new one for each password typed ([`save_imap_account`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secret: Option<String>,
+    /// Which save this is: new at each one ([`save_imap_account`]), so an
+    /// edit begun from an older one, or from an account removed and made
+    /// again since, is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
 }
 
 impl ImapAccount {
@@ -182,6 +187,9 @@ pub fn save_imap_accounts(accounts: &[ImapAccount]) -> io::Result<()> {
     io::Write::write_all(&mut tmp, &bytes)?;
     tmp.as_file().sync_all()?;
     tmp.persist(&path).map_err(|e| e.error)?;
+    // (The rename itself on disk too, before anything that relies on the
+    // new list, a password let go of, is done.)
+    std::fs::File::open(&dir)?.sync_all()?;
     Ok(())
 }
 
@@ -190,17 +198,50 @@ pub fn save_imap_accounts(accounts: &[ImapAccount]) -> io::Result<()> {
 pub enum Saving {
     /// Another account of the list has that address.
     Taken(String),
-    /// The list or the keyring couldn't be read or written: what was
-    /// done, and what couldn't be undone, said.
+    /// The account was saved again, or removed, since the edit began:
+    /// nothing written.
+    Stale,
+    /// No password typed, and the servers, user names or trust differ
+    /// from those the saved password was kept for: nothing written.
+    Again,
+    /// The list or the keyring couldn't be read or written, nothing
+    /// changed: what was done, and what couldn't be undone, said.
     Failed(String),
+    /// The account is off the list, but its password couldn't be taken
+    /// out of the keyring.
+    Leftover(String),
 }
 
 impl std::fmt::Display for Saving {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Saving::Taken(address) => write!(f, "{address} is set up already"),
-            Saving::Failed(why) => f.write_str(why),
+            Saving::Stale => f.write_str("the account was changed or removed elsewhere"),
+            Saving::Again => f.write_str("the servers changed, and no password was typed"),
+            Saving::Failed(why) | Saving::Leftover(why) => f.write_str(why),
         }
+    }
+}
+
+/// The saved account an edit began from: its id, and the save it read
+/// ([`ImapAccount::revision`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Edited<'a> {
+    pub id: &'a str,
+    pub revision: Option<&'a str>,
+}
+
+impl Servers {
+    /// Whether a password kept for `self` may go to `other`: the same
+    /// hosts, ports, security, certificates trusted and user names.
+    pub fn same_sign_in(&self, other: &Servers) -> bool {
+        let (a, b) = (self, other);
+        a.imap.host.eq_ignore_ascii_case(&b.imap.host)
+            && (a.imap.port, a.imap.security, &a.imap.pinned) == (b.imap.port, b.imap.security, &b.imap.pinned)
+            && a.smtp.host.eq_ignore_ascii_case(&b.smtp.host)
+            && (a.smtp.port, a.smtp.security, &a.smtp.pinned) == (b.smtp.port, b.smtp.security, &b.smtp.pinned)
+            && a.username == b.username
+            && a.smtp_user() == b.smtp_user()
     }
 }
 
@@ -220,32 +261,45 @@ fn changing<T>(change: impl FnOnce() -> Result<T, Saving>) -> Result<T, Saving> 
     out
 }
 
+/// 64 random bits, as hex: a new password name's or a save's.
+fn token() -> Result<String, Saving> {
+    let mut bytes = [0u8; 8];
+    getrandom::fill(&mut bytes).map_err(|e| Saving::Failed(e.to_string()))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
 /// A new name in the keyring for a version of `id`'s password: the id
 /// and 64 random bits, never one used before.
 fn new_secret(id: &str) -> Result<String, Saving> {
-    let mut bytes = [0u8; 8];
-    getrandom::fill(&mut bytes).map_err(|e| Saving::Failed(e.to_string()))?;
-    Ok(format!("{id}#{}", bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()))
+    Ok(format!("{id}#{}", token()?))
 }
 
-/// `account` saved: added, or in place of `was` (the id of the account
-/// being changed). With `password`, a password typed: kept under a new
-/// name first, then the list written in one step with the account naming
-/// it, and only then the last version's password let go of; the list not
-/// written, the new password is let go of again and the old one stays.
-/// Without, the account keeps `was`'s password (the caller sends that
-/// only to the servers it was saved for). Refused, nothing written, where
-/// another account of the list has the address. Blocking.
-pub fn save_imap_account(was: Option<&str>, mut account: ImapAccount, password: Option<&str>) -> Result<(), Saving> {
+/// `account` saved: added (`was` None), or in place of the saved
+/// account the edit began from (`was`), only while that is still the
+/// save it read ([`Saving::Stale`] otherwise: saved again, or removed and
+/// made again, since). With `password`, a password typed: kept under a
+/// new name first, then the list written and synced in one step with the
+/// account naming it, and only then the last version's password let go
+/// of; the list not written, the new password is let go of again and the
+/// old one stays. Without, the account keeps the saved password only
+/// where its servers, user names and trust are the saved ones
+/// ([`Saving::Again`] otherwise). Refused, nothing written, where another
+/// account of the list has the address. Blocking.
+pub fn save_imap_account(was: Option<Edited>, mut account: ImapAccount, password: Option<&str>) -> Result<(), Saving> {
     changing(|| {
         let mut all = read_imap_accounts().map_err(|e| Saving::Failed(e.to_string()))?;
         let id = account.account().id();
-        if all.iter().any(|a| a.account().is(&id)) && was.is_none_or(|w| !w.eq_ignore_ascii_case(&id)) {
+        if all.iter().any(|a| a.account().is(&id)) && was.is_none_or(|w| !w.id.eq_ignore_ascii_case(&id)) {
             return Err(Saving::Taken(account.address.clone()));
         }
-        let old = was.and_then(|w| all.iter().find(|a| a.account().is(w)).cloned());
-        if was.is_some() && old.is_none() {
-            return Err(Saving::Failed(format!("{} isn’t set up any more", account.address)));
+        let at = was.map(|w| all.iter().position(|a| a.account().is(w.id)));
+        let old = match (was, at) {
+            (None, _) => None,
+            (Some(w), Some(Some(i))) if all[i].revision.as_deref() == w.revision => Some(all[i].clone()),
+            _ => return Err(Saving::Stale),
+        };
+        if password.is_none() && old.as_ref().is_some_and(|o| o.secret.is_some() && !o.servers.same_sign_in(&account.servers)) {
+            return Err(Saving::Again);
         }
         let staged = match password {
             Some(p) => {
@@ -256,10 +310,9 @@ pub fn save_imap_account(was: Option<&str>, mut account: ImapAccount, password: 
             None => None,
         };
         account.secret = staged.clone().or_else(|| old.as_ref().and_then(|o| o.secret.clone()));
-        let at = was.and_then(|w| all.iter().position(|a| a.account().is(w)));
-        all.retain(|a| was.is_none_or(|w| !a.account().is(w)));
-        match at {
-            Some(i) => all.insert(i.min(all.len()), account),
+        account.revision = Some(token()?);
+        match at.flatten() {
+            Some(i) => all[i] = account,
             None => all.push(account),
         }
         if let Err(e) = save_imap_accounts(&all) {
@@ -271,7 +324,10 @@ pub fn save_imap_account(was: Option<&str>, mut account: ImapAccount, password: 
             }
             return Err(Saving::Failed(why));
         }
-        // (The list names the new password now: the last one let go of.)
+        // (The list names the new password now, on disk: the last one let
+        // go of. Where that fails, the account is saved all the same, and
+        // the old password stays unused under its own name: said in the
+        // log.)
         if staged.is_some()
             && let Some(key) = old.and_then(|o| o.secret)
             && let Err(e) = crate::forget_secret(&key)
@@ -282,26 +338,29 @@ pub fn save_imap_account(was: Option<&str>, mut account: ImapAccount, password: 
     })
 }
 
-/// `account` added, or put in place of the one of its id, with no
-/// password of its own (a test's, whose sign-in is its stand-in's).
+/// `account` added, or put in place of the one of its id as saved now,
+/// with no password of its own (a test's, whose sign-in is its
+/// stand-in's).
 pub fn keep_imap_account(account: ImapAccount) -> io::Result<()> {
     let id = account.account().id();
-    let was = imap_accounts().iter().any(|a| a.account().is(&id)).then_some(id);
-    save_imap_account(was.as_deref(), account, None).map_err(|e| io::Error::other(e.to_string()))
+    let now = read_imap_accounts()?.into_iter().find(|a| a.account().is(&id));
+    let was = now.as_ref().map(|a| Edited { id: &id, revision: a.revision.as_deref() });
+    save_imap_account(was, account, None).map_err(|e| io::Error::other(e.to_string()))
 }
 
-/// The account of `id` off the list, then its password out of the
-/// keyring. Err, and the account still listed, where the list couldn't
-/// be written; Err too where the password couldn't be taken out after
-/// (the account is off the list then). Blocking.
-pub fn remove_imap_account(id: &str) -> Result<(), Saving> {
+/// The account `was` off the list, only while it is the save the person
+/// saw ([`Saving::Stale`] otherwise), then its password out of the
+/// keyring. [`Saving::Failed`], and the account still listed, where the
+/// list couldn't be written; [`Saving::Leftover`] where the list was
+/// written but the password couldn't be taken out. Blocking.
+pub fn remove_imap_account(was: Edited) -> Result<(), Saving> {
     changing(|| {
         let mut all = read_imap_accounts().map_err(|e| Saving::Failed(e.to_string()))?;
-        let gone: Vec<ImapAccount> = all.iter().filter(|a| a.account().is(id)).cloned().collect();
-        all.retain(|a| !a.account().is(id));
+        let Some(i) = all.iter().position(|a| a.account().is(was.id) && a.revision.as_deref() == was.revision) else { return Err(Saving::Stale) };
+        let gone = all.remove(i);
         save_imap_accounts(&all).map_err(|e| Saving::Failed(format!("the list of accounts couldn’t be saved ({e})")))?;
-        for key in gone.into_iter().filter_map(|a| a.secret) {
-            crate::forget_secret(&key).map_err(|e| Saving::Failed(format!("the account is removed, but its password couldn’t be taken out of the keyring ({e})")))?;
+        if let Some(key) = gone.secret {
+            crate::forget_secret(&key).map_err(|e| Saving::Leftover(format!("its password couldn’t be taken out of the keyring ({e})")))?;
         }
         Ok(())
     })

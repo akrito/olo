@@ -651,20 +651,17 @@ impl ImapDialog {
 
     /// The password to sign in to `servers` with: the one typed, or,
     /// changing an account and none typed, the one kept, only where the
-    /// address, the servers and the user names are the ones it was kept
-    /// for (a saved password is never sent anywhere new).
+    /// address, the servers, the certificates trusted and the user names
+    /// are the ones it was kept for (a saved password is never sent
+    /// anywhere new; saving checks it again, under the list's lock).
     fn password_of(&self, servers: &Servers, address: &str, cx: &Cx<Self>) -> Result<Pass, NoPass> {
         let typed = self.password.read(cx).text().to_owned();
         if !typed.is_empty() {
             return Ok(Pass::Typed(typed));
         }
         let (Some(_), Some(kept)) = (&self.editing, &self.kept) else { return Err(NoPass::Missing) };
-        let (was, now) = (&kept.servers, servers);
-        let same_imap = was.imap.host.eq_ignore_ascii_case(&now.imap.host) && was.imap.port == now.imap.port && was.imap.security == now.imap.security;
-        let same_smtp = was.smtp.host.eq_ignore_ascii_case(&now.smtp.host) && was.smtp.port == now.smtp.port && was.smtp.security == now.smtp.security;
-        let same_users = was.username == now.username && was.smtp_user() == now.smtp_user();
         let Some(secret) = kept.secret.clone() else { return Err(NoPass::Missing) };
-        if kept.address.eq_ignore_ascii_case(address) && same_imap && same_smtp && same_users { Ok(Pass::Kept(secret)) } else { Err(NoPass::Again) }
+        if kept.address.eq_ignore_ascii_case(address) && kept.servers.same_sign_in(servers) { Ok(Pass::Kept(secret)) } else { Err(NoPass::Again) }
     }
 
     /// No password to sign in with, said.
@@ -738,8 +735,10 @@ impl ImapDialog {
             Ok(p) => p,
             Err(why) => return self.no_password(why),
         };
-        let account = ImapAccount { name, address, servers, secret: None };
-        let was = self.editing.clone();
+        let account = ImapAccount { name, address, servers, secret: None, revision: None };
+        // (The save this edit began from: refused where it isn't the
+        // saved one any more.)
+        let was = self.editing.clone().map(|id| (id, self.kept.as_ref().and_then(|k| k.revision.clone())));
         self.stage = Stage::Saving;
         self.enable(cx);
         cx.work(
@@ -749,7 +748,7 @@ impl ImapDialog {
                     // (The one kept, for these very servers.)
                     Pass::Kept(_) => None,
                 };
-                servers::save_imap_account(was.as_deref(), account, typed)
+                servers::save_imap_account(was.as_ref().map(|(id, revision)| servers::Edited { id, revision: revision.as_deref() }), account, typed)
             },
             DialogMsg::Kept,
         );
@@ -887,7 +886,19 @@ impl View for ImapDialog {
                 self.status = std::mem::take(&mut self.before);
                 self.problem(Some(Field::Address), olo_kit::tr!("{} is set up already.", address), words::tr("Edit that account on the IMAP tab, or type another address."));
             }
-            DialogMsg::Kept(Err(servers::Saving::Failed(e))) => {
+            DialogMsg::Kept(Err(servers::Saving::Stale)) => {
+                self.stage = Stage::Ready;
+                self.enable(cx);
+                self.status = std::mem::take(&mut self.before);
+                self.problem(None, words::tr("The account was changed elsewhere while you edited it."), words::tr("Close this window and edit the account again."));
+            }
+            DialogMsg::Kept(Err(servers::Saving::Again)) => {
+                self.stage = Stage::Ready;
+                self.enable(cx);
+                self.status = std::mem::take(&mut self.before);
+                self.no_password(NoPass::Again);
+            }
+            DialogMsg::Kept(Err(servers::Saving::Failed(e) | servers::Saving::Leftover(e))) => {
                 self.stage = Stage::Ready;
                 self.enable(cx);
                 self.status = std::mem::take(&mut self.before);

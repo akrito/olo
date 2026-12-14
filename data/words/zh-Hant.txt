@@ -29673,3 +29673,21 @@ Edit that account on the IMAP tab, or type another address.
 
 Olo couldn’t remove the account. {}
 Olo 無法移除該帳號。{}
+
+The account was changed elsewhere while you edited it.
+你編輯時，該帳號已在別處被變更。
+
+Close this window and edit the account again.
+請關閉此視窗，然後重新編輯該帳號。
+
+The account was changed elsewhere, so Olo didn’t remove it.
+該帳號已在別處被變更，因此 Olo 沒有移除它。
+
+The account is removed, but Olo couldn’t take its password out of the keyring. {}
+帳號已移除，但 Olo 無法從鑰匙圈中刪除其密碼。{}
+
+the account was moved to another server since it was sent
+寄出後該帳號已移至另一台伺服器
+
+A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
+已寄出的郵件無法放入「寄件備份」：寄出後該帳號已移至另一台伺服器。

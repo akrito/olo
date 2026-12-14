@@ -29954,3 +29954,21 @@ Edit that account on the IMAP tab, or type another address.
 
 Olo couldn’t remove the account. {}
 Olo खाता हटा नहीं सका। {}
+
+The account was changed elsewhere while you edited it.
+जब आप खाता संपादित कर रहे थे, तब इसे कहीं और बदला गया।
+
+Close this window and edit the account again.
+यह विंडो बंद करें और खाते को फिर से संपादित करें।
+
+The account was changed elsewhere, so Olo didn’t remove it.
+खाता कहीं और बदला गया, इसलिए Olo ने इसे नहीं हटाया।
+
+The account is removed, but Olo couldn’t take its password out of the keyring. {}
+खाता हटा दिया गया है, लेकिन Olo इसका पासवर्ड कीरिंग से नहीं निकाल सका। {}
+
+the account was moved to another server since it was sent
+भेजने के बाद खाता किसी दूसरे सर्वर पर ले जाया गया
+
+A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
+भेजा गया संदेश Sent में नहीं रखा जा सका: भेजने के बाद खाता किसी दूसरे सर्वर पर ले जाया गया।

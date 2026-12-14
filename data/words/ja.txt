@@ -29673,3 +29673,21 @@ IMAP タブでそのアカウントを編集するか、別のアドレスを入
 
 Olo couldn’t remove the account. {}
 Oloはアカウントを削除できませんでした。{}
+
+The account was changed elsewhere while you edited it.
+編集中に、このアカウントが別の場所で変更されました。
+
+Close this window and edit the account again.
+このウインドウを閉じて、もう一度アカウントを編集してください。
+
+The account was changed elsewhere, so Olo didn’t remove it.
+アカウントが別の場所で変更されたため、Oloは削除しませんでした。
+
+The account is removed, but Olo couldn’t take its password out of the keyring. {}
+アカウントは削除されましたが、Oloはそのパスワードをキーリングから削除できませんでした。{}
+
+the account was moved to another server since it was sent
+送信後にアカウントが別のサーバーに移されました
+
+A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
+送信したメッセージを送信済みに入れられませんでした：送信後にアカウントが別のサーバーに移されました。

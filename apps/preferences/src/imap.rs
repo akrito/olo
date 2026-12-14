@@ -168,6 +168,7 @@ impl State {
                     sent_copy: olo_mail::SentCopy::Detect,
                 },
                 secret: None,
+                revision: None,
             };
             *st.accounts.lock().unwrap() = Some(ordered(vec![
                 (made_up("mailbox.org", "ada@lovelace.example", "mailbox.org"), Stands::Connected(14)),
@@ -210,13 +211,19 @@ impl State {
         self.picked = None;
         self.removing = None;
         *self.unremoved.lock().unwrap() = None;
+        // (The save shown: one changed since isn't removed unseen.)
+        let revision = self.accounts.lock().unwrap().as_ref().and_then(|l| l.iter().find(|(a, _)| a.account().is(&id)).and_then(|(a, _)| a.revision.clone()));
         let (unremoved, proxy) = (self.unremoved.clone(), self.proxy.clone());
         std::thread::spawn(move || {
-            if let Err(e) = servers::remove_imap_account(&id) {
-                tracing::warn!("mail accounts: couldn’t remove {id} ({e})");
-                *unremoved.lock().unwrap() = Some(crate::integrations::sentence(&e.to_string()));
-                proxy.send(Msg::Redraw);
-            }
+            let said = match servers::remove_imap_account(servers::Edited { id: &id, revision: revision.as_deref() }) {
+                Ok(()) => return,
+                Err(servers::Saving::Stale) => olo_kit::words::tr("The account was changed elsewhere, so Olo didn’t remove it.").into(),
+                Err(servers::Saving::Leftover(e)) => olo_kit::tr!("The account is removed, but Olo couldn’t take its password out of the keyring. {}", crate::integrations::sentence(&e)),
+                Err(e) => olo_kit::tr!("Olo couldn’t remove the account. {}", crate::integrations::sentence(&e.to_string())),
+            };
+            tracing::warn!("mail accounts: couldn’t remove {id}: {said}");
+            *unremoved.lock().unwrap() = Some(said);
+            proxy.send(Msg::Redraw);
         });
     }
 }
@@ -379,7 +386,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         .child(StringView::new(checked.map(|t| olo_kit::tr!("Checked {}", t)).unwrap_or_default()).dim(true))
         .child(Button::new("Check Again").id("imap-check").enabled(!checking && !list.is_empty()).on_click(act(ui, |st, _| st.check())));
     if let Some(why) = st.unremoved.lock().unwrap().clone() {
-        items.push(StringView::new(olo_kit::tr!("Olo couldn’t remove the account. {}", why)).wrap(true).color(style::c(theme::palette().failure)).into_element());
+        items.push(StringView::new(why).wrap(true).color(style::c(theme::palette().failure)).into_element());
     }
     items.push(footer.into_element());
     ui.add(BBox::new("IMAP").children(items));

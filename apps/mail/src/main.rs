@@ -2906,7 +2906,14 @@ impl View for Mail {
                         // silence: Neon's review.)
                         // (Each counted as a message being sent till it's
                         // done: Quit and upgrades wait for it.)
-                        if let (Some(raw), Some(w)) = (filing.sent, self.workers.get(&filing.account)) {
+                        // (Only where the account still reaches the server it
+                        // was sent through: never filed on one it moved to.
+                        // Never sent again, whatever happens here.)
+                        let moved = filing.reach.is_some() && self.reaches.get(&filing.account) != Some(&filing.reach);
+                        if moved && filing.sent.is_some() {
+                            self.say(olo_kit::words::tr("A message sent couldn’t be put in Sent: the account was moved to another server since it was sent."), cx);
+                        }
+                        if let (false, Some(raw), Some(w)) = (moved, filing.sent, self.workers.get(&filing.account)) {
                             let send = cx.messenger();
                             let held = composer::Held::new(&composer::SENDING);
                             w.ask(Job::Append {

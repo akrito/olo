@@ -211,6 +211,12 @@ pub struct Filing {
     /// Its draft here, to let go of (sent: kept, it would be sent again:
     /// Astra's review).
     pub local: Option<String>,
+    /// The saved version of the account it was sent through (its
+    /// password's name in the keyring, [`olo_mail::Auth::Saved`]) and what
+    /// that reached ([`olo_mail::servers::reach`]): it's put in Sent only
+    /// on that version's server, never on one the account moved to since.
+    pub secret: Option<String>,
+    pub reach: Option<String>,
 }
 
 /// What the composer is told.
@@ -520,6 +526,11 @@ impl Composer {
                 }
                 let o = Composer::outgoing(&d, &account, &store, true)?;
                 let auth = olo_mail::auth_of(&account)?;
+                // (The version it goes through, and where that reaches,
+                // kept for filing it: smtp::send refuses it too where the
+                // account was saved again meanwhile.)
+                let secret = if let olo_mail::Auth::Saved(key, _) = &auth { Some(key.clone()) } else { None };
+                let reach = olo_mail::servers::servers_for(&account, &auth).ok().and_then(|s| olo_mail::servers::reach_of(&account, &s));
                 let raw = compose::message(&o);
                 olo_mail::smtp::send(&account, &auth, &account.address, &o.recipients(), &raw)?;
                 // Sent: the draft let go of here at once (it can't be sent
@@ -528,7 +539,7 @@ impl Composer {
                 // Sent made, then a draft's not let go of, made a second
                 // copy in Sent: Astra's and Neon's reviews) is done by the
                 // accounts' connections after.
-                let mut filing = Filing { account: account.id(), sent: (!account.provider.keeps_sent()).then_some(raw), draft: d.server.clone(), left: d.left.clone(), local: None };
+                let mut filing = Filing { account: account.id(), sent: (!account.provider.keeps_sent()).then_some(raw), draft: d.server.clone(), left: d.left.clone(), local: None, secret, reach };
                 if let Err(e) = store.remove_draft(&d.id) {
                     filing.local = Some(d.id.clone());
                     return Ok(Some((filing, olo_kit::tr!("its draft here couldn’t be let go of ({})", e))));
@@ -695,6 +706,13 @@ pub fn file(f: &mut Filing, store: &Store) -> Result<(), String> {
     if let Some(raw) = &f.sent {
         let account = account_of(&f.account).ok_or_else(|| olo_kit::words::tr("the account isn’t set up any more").to_owned())?;
         let auth = olo_mail::auth_of(&account)?;
+        // (Only through the version it was sent through: Session::open
+        // reaches that version's servers alone.)
+        if let (Some(want), olo_mail::Auth::Saved(key, _)) = (&f.secret, &auth)
+            && want != key
+        {
+            return Err(olo_kit::words::tr("the account was moved to another server since it was sent").to_owned());
+        }
         let mut s = olo_mail::Session::open(&account, &auth)?;
         let r = olo_mail::sync::append_in(&mut s, &account, store, Role::Sent, raw, &["\\Seen"], None);
         s.close();
@@ -996,15 +1014,17 @@ impl View for Composer {
         // and below its lines is the well's, not in what scrolls: a line scrolled up past
         // the top left its feet showing in it.)
         let focused = self.text.read(cx).is_focused();
-        col = col.child(div().flex_1().min_h(px(80.0)).child(ScrollView::new(&self.text_scroll).auto_hide(true).focused(focused).background(p.document_background).margin(m::TIGHT / 2.0, m::TIGHT / 2.0).child(
-            div().min_h_full().flex().flex_col().px(px(m::TIGHT)).child(&self.text).child(div().flex_1().on_mouse_down(
-                olo_kit::MouseButton::Left,
-                cx.listener(|v: &mut Composer, _: &olo_kit::MouseDownEvent, cx| {
-                    v.text.focus(cx);
-                    v.text.update(cx, |f, cx| f.caret_to_end(cx));
-                }),
-            )),
-        )));
+        col = col.child(div().flex_1().min_h(px(80.0)).child(
+            ScrollView::new(&self.text_scroll).auto_hide(true).focused(focused).background(p.document_background).margin(m::TIGHT / 2.0, m::TIGHT / 2.0).child(
+                div().min_h_full().flex().flex_col().px(px(m::TIGHT)).child(&self.text).child(div().flex_1().on_mouse_down(
+                    olo_kit::MouseButton::Left,
+                    cx.listener(|v: &mut Composer, _: &olo_kit::MouseDownEvent, cx| {
+                        v.text.focus(cx);
+                        v.text.update(cx, |f, cx| f.caret_to_end(cx));
+                    }),
+                )),
+            ),
+        ));
         // Its files (their sizes read when they were attached).
         if !self.attachments.is_empty() || !self.forwarded.is_empty() {
             let mut files = div().w_full().flex().flex_row().flex_wrap().gap(px(m::TIGHT)).items_center();

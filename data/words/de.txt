@@ -29951,3 +29951,21 @@ Bearbeite das Konto im Tab IMAP oder gib eine andere Adresse ein.
 
 Olo couldn’t remove the account. {}
 Olo konnte das Konto nicht entfernen. {}
+
+The account was changed elsewhere while you edited it.
+Das Konto wurde woanders geändert, während du es bearbeitet hast.
+
+Close this window and edit the account again.
+Schließe dieses Fenster und bearbeite das Konto erneut.
+
+The account was changed elsewhere, so Olo didn’t remove it.
+Das Konto wurde woanders geändert, deshalb hat Olo es nicht entfernt.
+
+The account is removed, but Olo couldn’t take its password out of the keyring. {}
+Das Konto ist entfernt, aber Olo konnte sein Passwort nicht aus dem Schlüsselbund nehmen. {}
+
+the account was moved to another server since it was sent
+das Konto wurde seit dem Senden auf einen anderen Server umgestellt
+
+A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
+Eine gesendete Nachricht konnte nicht in „Gesendet“ abgelegt werden: Das Konto wurde seit dem Senden auf einen anderen Server umgestellt.

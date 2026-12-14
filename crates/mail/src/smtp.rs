@@ -115,7 +115,14 @@ impl Conn {
                 return Err("the mail server said too much to read".into());
             }
             let line = line.trim_end();
-            let code: u16 = line.get(..3).and_then(|c| c.parse().ok()).ok_or_else(|| format!("the mail server said something unexpected: {line}"))?;
+            // (Three digits, the first 2 to 5, then a space, a hyphen or
+            // nothing: anything else is no reply, and none of its words
+            // are kept, as they may echo what was sent.)
+            let code: u16 = line
+                .get(..3)
+                .filter(|c| c.bytes().all(|b| b.is_ascii_digit()) && (b'2'..=b'5').contains(&c.as_bytes()[0]) && matches!(line.as_bytes().get(3), None | Some(b' ' | b'-')))
+                .and_then(|c| c.parse().ok())
+                .ok_or_else(|| "the mail server said something unexpected".to_owned())?;
             if !said.is_empty() {
                 said.push('\n');
             }
@@ -351,10 +358,12 @@ fn greeted(at: &Submission, mut c: Conn) -> Result<Conn, Failed> {
 /// Signed in, the way the server offers (EHLO's `AUTH`). Err: why,
 /// nothing sent.
 fn signed_in(signer: &Signer, c: &mut Conn) -> Result<(), Failed> {
-    // (Refused: only the codes of its reply kept, never its words, which
-    // may echo what was sent.)
+    // (Answered with anything but the go-ahead wanted: said by the codes
+    // of its reply alone, never its words, which may echo what was sent.
+    // Every reply reaches here as "CODE words" (`ask`); anything else is
+    // this side's own error, the connection lost.)
     let refused = |e: String| -> Failed {
-        if e.starts_with('5') || e.starts_with('4') {
+        if e.get(..3).is_some_and(|c| c.bytes().all(|b| b.is_ascii_digit())) {
             Failed::new(Trouble::SignIn, &signer.who, format!("{} didn’t take the account’s sign-in for sending{}", signer.who, Failed::code_said(&crate::auth_code(&e)))).coded(&e)
         } else {
             Failed::from(e)
@@ -448,6 +457,22 @@ fn told(at: &Submission, from: &str, to: &[&str], size: usize, c: &mut Conn) -> 
 mod tests {
     use super::*;
     use crate::standin;
+
+    /// A sign-in for sending refused in any way a server can (a code
+    /// whose enhanced class isn't its own, an unexpected go-ahead, a
+    /// reply that's no reply): said by valid codes alone, never the
+    /// server's words, which may echo the password.
+    #[test]
+    fn a_refusal_keeps_no_server_words() {
+        for (answer, code) in [("535 5.7.8 SENTINEL-7Q", "535 5.7.8"), ("535 4.7.8 SENTINEL-7Q", "535"), ("334 SENTINEL-7Q", "334"), ("5x5 SENTINEL-7Q", ""), ("SENTINEL-7Q", "")] {
+            let at = standin::scripted("220 ready\r\n", move |line| if line.starts_with("EHLO") { "250-hello\r\n250 AUTH PLAIN\r\n".to_owned() } else { format!("{answer}\r\n") });
+            let f = check_at(&Submission::Plain(at), "me", &Auth::Password("SENTINEL-7Q".into()), "Example").unwrap_err();
+            assert!(!format!("{f:?}").contains("SENTINEL"), "the server's words kept: {f:?}");
+            if !code.is_empty() {
+                assert_eq!((f.trouble, f.said.as_str()), (Trouble::SignIn, code), "{answer}");
+            }
+        }
+    }
 
     #[test]
     fn dots_and_lines() {

@@ -602,6 +602,10 @@ pub struct Session {
     socket: TcpStream,
     /// What it reaches, as opened ([`Session::reach`]).
     reach: Option<String>,
+    /// The last command's tagged answer where it wasn't OK, the server's
+    /// own words: kept apart from this side's errors, so a sign-in
+    /// refused is said by its codes alone ([`Session::refusal`]).
+    refused: Option<String>,
     tag: u32,
     /// The UID the next message to come will have: what's new is from
     /// here (moved on as messages are read).
@@ -775,6 +779,11 @@ impl Failed {
     }
 }
 
+/// Whether a tagged IMAP answer is OK (in any case, RFC 3501 9).
+fn said_ok(rest: &str) -> bool {
+    rest.get(..2).is_some_and(|w| w.eq_ignore_ascii_case("OK")) && rest[2..].chars().next().is_none_or(|c| c == ' ')
+}
+
 /// The codes in a server's refusal of a sign-in, and nothing else of its
 /// words: IMAP's response code (`AUTHENTICATIONFAILED`, RFC 5530), SMTP's
 /// reply code and enhanced status (`535 5.7.8`). Empty where it has none.
@@ -796,11 +805,18 @@ pub fn auth_code(said: &str) -> String {
     }
     // (SMTP: "535 5.7.8 …"; a reply code, then an enhanced one.)
     let mut words = said.split_whitespace();
-    if let Some(reply) = words.next().filter(|w| w.len() == 3 && w.chars().all(|c| c.is_ascii_digit()) && matches!(w.as_bytes()[0], b'4' | b'5')) {
+    // (A reply code is three digits, the first 2 to 5 (RFC 5321 4.2); an
+    // enhanced one is class.subject.detail, its class the reply's own and
+    // 2, 4 or 5 (RFC 3463 2).)
+    if let Some(reply) = words.next().filter(|w| w.len() == 3 && w.bytes().all(|c| c.is_ascii_digit()) && (b'2'..=b'5').contains(&w.as_bytes()[0])) {
         out.push(reply.to_owned());
         if let Some(enhanced) = words.next().filter(|w| {
             let parts: Vec<&str> = w.split('.').collect();
-            parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.len() <= 3 && p.chars().all(|c| c.is_ascii_digit()))
+            parts.len() == 3
+                && parts[0].len() == 1
+                && parts[0].as_bytes()[0] == reply.as_bytes()[0]
+                && reply.as_bytes()[0] != b'3'
+                && parts.iter().all(|p| !p.is_empty() && p.len() <= 3 && p.bytes().all(|c| c.is_ascii_digit()))
         }) {
             out.push(enhanced.to_owned());
         }
@@ -937,29 +953,21 @@ impl Session {
             Auth::Password(pass) | Auth::Saved(_, pass) => {
                 // (Gmail's and Fastmail's take an app password, made for Olo.)
                 let what = if matches!(who, "Gmail" | "Fastmail") { "address and app password" } else { "user name and password" };
-                // (Refused: only the codes of its reply kept, never its
-                // words, which may echo what was sent.)
-                let refused = |e: String| {
-                    if e.starts_with("NO") || e.starts_with("BAD") {
-                        Failed::new(Trouble::SignIn, who, format!("{who} didn’t take the {what}{}", Failed::code_said(&auth_code(&e)))).coded(&e)
-                    } else {
-                        Failed::from(e)
-                    }
-                };
+                let no = |code: &str| format!("{who} didn’t take the {what}{code}");
                 if s.can("AUTH=PLAIN") {
                     use base64::Engine as _;
                     let said = base64::engine::general_purpose::STANDARD.encode(format!("\0{user}\0{pass}"));
                     // (In one line where the server takes it, SASL-IR;
                     // else after its go-ahead.)
                     if s.can("SASL-IR") {
-                        s.command(&format!("AUTHENTICATE PLAIN {said}")).map_err(refused)?;
+                        s.command(&format!("AUTHENTICATE PLAIN {said}")).map_err(|e| s.refusal(e, who, no))?;
                     } else {
-                        s.authenticate("PLAIN", &said).map_err(refused)?;
+                        s.authenticate("PLAIN", &said).map_err(|e| s.refusal(e, who, no))?;
                     }
                 } else if s.can("LOGINDISABLED") {
                     return Err(Failed::new(Trouble::Other, who, format!("{who} doesn’t take a password over this connection (it says LOGINDISABLED and offers no other way)")));
                 } else {
-                    s.command(&format!("LOGIN {} {}", quoted(user), quoted(&pass))).map_err(refused)?;
+                    s.command(&format!("LOGIN {} {}", quoted(user), quoted(&pass))).map_err(|e| s.refusal(e, who, no))?;
                 }
             }
             // (RFC 7628's forerunner, as Google has it: the address and
@@ -969,21 +977,22 @@ impl Session {
             Auth::Token(token) => {
                 use base64::Engine as _;
                 let said = base64::engine::general_purpose::STANDARD.encode(format!("user={user}\x01auth=Bearer {token}\x01\x01"));
-                s.command(&format!("AUTHENTICATE XOAUTH2 {said}")).map_err(|e| {
-                    if e.starts_with("NO") || e.starts_with("BAD") {
-                        Failed::new(
-                            Trouble::SignIn,
-                            who,
-                            format!("{who} didn’t take the account’s sign-in{}: is Mail allowed for it, and IMAP turned on in its Gmail settings?", Failed::code_said(&auth_code(&e))),
-                        )
-                        .coded(&e)
-                    } else {
-                        Failed::from(e)
-                    }
-                })?;
+                let no = |code: &str| format!("{who} didn’t take the account’s sign-in{code}: is Mail allowed for it, and IMAP turned on in its Gmail settings?");
+                s.command(&format!("AUTHENTICATE XOAUTH2 {said}")).map_err(|e| s.refusal(e, who, no))?;
             }
         }
         Ok(())
+    }
+
+    /// A sign-in that failed, as said: where the server answered it (any
+    /// tagged answer but OK, in any case), by the codes in that answer
+    /// alone ([`auth_code`]), never its words, which may echo what was
+    /// sent; else this side's own error `e` (the connection lost).
+    fn refusal(&mut self, e: String, who: &str, no: impl FnOnce(&str) -> String) -> Failed {
+        match self.refused.take() {
+            Some(reply) => Failed::new(Trouble::SignIn, who, no(&Failed::code_said(&auth_code(&reply)))).coded(&reply),
+            None => Failed::from(e),
+        }
     }
 
     /// What the server says it can do, read (CAPABILITY).
@@ -998,6 +1007,7 @@ impl Session {
     /// `AUTHENTICATE mechanism`, its one answer sent after the server's
     /// go-ahead (a server without SASL-IR).
     fn authenticate(&mut self, mechanism: &str, answer: &str) -> Result<(), String> {
+        self.refused = None;
         self.tag += 1;
         let tag = format!("o{}", self.tag);
         self.send(&format!("{tag} AUTHENTICATE {mechanism}"))?;
@@ -1007,7 +1017,11 @@ impl Session {
             let line = self.line().map_err(lost)?;
             if let Some(rest) = line.strip_prefix(&format!("{tag} ")) {
                 let rest = rest.trim_end();
-                return if rest.starts_with("OK") { Ok(()) } else { Err(rest.to_owned()) };
+                if said_ok(rest) {
+                    return Ok(());
+                }
+                self.refused = Some(rest.to_owned());
+                return Err(rest.to_owned());
             }
             if line.starts_with('+') {
                 // (A second go-ahead: refused, why said. An empty line
@@ -1142,6 +1156,7 @@ impl Session {
             stream: BufReader::new(raw),
             socket,
             reach: None,
+            refused: None,
             tag: 0,
             uid_next: 0,
             exists: 0,
@@ -1271,13 +1286,17 @@ impl Session {
     /// one that found nothing.
     pub fn search(&mut self, criteria: &str) -> Result<Vec<u32>, String> {
         let found = self.command(&format!("UID SEARCH {criteria}"))?;
-        let lines: Vec<&str> = found.iter().filter_map(|a| a.text.get(..8).filter(|h| h.eq_ignore_ascii_case("* SEARCH")).map(|_| &a.text[8..])).collect();
+        // ("* SEARCH" as a whole word, in any case, then UIDs: each a
+        // number from 1, nothing else.)
+        let lines: Vec<&str> =
+            found.iter().filter_map(|a| a.text.get(..8).filter(|h| h.eq_ignore_ascii_case("* SEARCH")).map(|_| &a.text[8..]).filter(|rest| rest.is_empty() || rest.starts_with(' '))).collect();
         if lines.is_empty() {
             return Err("the server’s answer to SEARCH had no SEARCH line".into());
         }
         let mut uids: Vec<u32> = Vec::new();
         for word in lines.iter().flat_map(|r| r.split_whitespace()) {
-            uids.push(word.parse::<u32>().map_err(|_| format!("the server’s answer to SEARCH had “{}” in it", tamed(word)))?);
+            let uid = word.parse::<u32>().ok().filter(|&u| u > 0 && word.bytes().all(|b| b.is_ascii_digit()));
+            uids.push(uid.ok_or_else(|| format!("the server’s answer to SEARCH had “{}” in it", tamed(word)))?);
         }
         uids.sort_unstable();
         uids.dedup();
@@ -1422,6 +1441,7 @@ impl Session {
     }
 
     fn read_command(&mut self, cmd: &str, summary: bool) -> Result<(Vec<Untagged>, String), String> {
+        self.refused = None;
         self.tag += 1;
         let tag = format!("o{}", self.tag);
         self.send(&format!("{tag} {cmd}"))?;
@@ -1447,9 +1467,10 @@ impl Session {
             }
             if let Some(rest) = line.strip_prefix(&format!("{tag} ")) {
                 let rest = rest.trim_end().to_owned();
-                if rest.starts_with("OK") {
+                if said_ok(&rest) {
                     return Ok((answers, rest));
                 }
+                self.refused = Some(rest.clone());
                 return Err(rest);
             }
             let mut one = Untagged::default();
@@ -1916,6 +1937,42 @@ mod tests {
         assert!(server.said().iter().any(|c| c == "EXAMINE \"Entw&APw-rfe\""), "{:?}", server.said());
         assert_eq!(s.elsewhere(Provider::Imap).unwrap(), ["Spamverdacht"]);
         s.close();
+    }
+
+    /// A sign-in refused in any way a server can (in another case, with
+    /// a code Olo doesn't know, with no code, garbled): said by known
+    /// codes alone, never the server's words, which may echo the password.
+    #[test]
+    fn a_refusal_keeps_no_server_words() {
+        for (answer, code) in [("no [AUTHENTICATIONFAILED] SENTINEL-7Q", "AUTHENTICATIONFAILED"), ("No [SENTINEL-7Q] wrong", ""), ("BAD SENTINEL-7Q", ""), ("WHAT SENTINEL-7Q", "")] {
+            let at = standin::scripted("* OK ready\r\n", move |line| {
+                let tag = line.split(' ').next().unwrap_or_default();
+                if line.contains("CAPABILITY") { format!("* CAPABILITY IMAP4rev1 AUTH=PLAIN SASL-IR\r\n{tag} OK done\r\n") } else { format!("{tag} {answer}\r\n") }
+            });
+            let f = Session::signed_in(&Server::Plain(at), "me", Auth::Password("SENTINEL-7Q".into()), "Example").err().unwrap();
+            assert_eq!((f.trouble, f.said.as_str()), (Trouble::SignIn, code), "{answer}");
+            assert!(!format!("{f:?}").contains("SENTINEL"), "the server's words kept: {f:?}");
+        }
+    }
+
+    /// A SEARCH answer is a whole SEARCH word and UIDs from 1: anything
+    /// else is an error, not "none found".
+    #[test]
+    fn a_search_answer_is_read_strictly() {
+        for (answer, ok) in [("* search 4 2", Some(vec![2, 4])), ("* SEARCH", Some(vec![])), ("* SEARCHED 4", None), ("* SEARCH 0", None), ("* SEARCH +4", None), ("", None)] {
+            let at = standin::scripted("* OK ready\r\n", move |line| {
+                let tag = line.split(' ').next().unwrap_or_default();
+                if line.contains("CAPABILITY") {
+                    format!("* CAPABILITY IMAP4rev1\r\n{tag} OK done\r\n")
+                } else if line.contains("SEARCH") {
+                    format!("{answer}{}{tag} OK done\r\n", if answer.is_empty() { "" } else { "\r\n" })
+                } else {
+                    format!("{tag} OK done\r\n")
+                }
+            });
+            let mut s = Session::signed_in(&Server::Plain(at), "me", Auth::Password("pw".into()), "Example").unwrap();
+            assert_eq!(s.search("ALL").ok(), ok, "{answer:?}");
+        }
     }
 
     /// A wrong password, said plainly.

@@ -1380,6 +1380,29 @@ fn serve_smtp(stream: TcpStream, state: &Mutex<SmtpState>) {
     }
 }
 
+/// A peer that greets with `greeting` and answers each line it's sent
+/// with `answer(line)` (its whole reply, line ends included), for one
+/// connection: a test's own server, saying what no real one should.
+pub fn scripted(greeting: &str, answer: impl Fn(&str) -> String + Send + 'static) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let at = listener.local_addr().expect("its address").to_string();
+    let greeting = greeting.to_owned();
+    std::thread::spawn(move || {
+        let Ok((socket, _)) = listener.accept() else { return };
+        let Ok(mut out) = socket.try_clone() else { return };
+        if out.write_all(greeting.as_bytes()).is_err() {
+            return;
+        }
+        for line in BufReader::new(socket).lines() {
+            let Ok(line) = line else { break };
+            if out.write_all(answer(&line).as_bytes()).is_err() {
+                break;
+            }
+        }
+    });
+    at
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

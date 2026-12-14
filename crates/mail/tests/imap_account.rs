@@ -40,6 +40,7 @@ fn an_imap_account() {
             sent_copy: SentCopy::Detect,
         },
         secret: None,
+        revision: None,
     };
     servers::keep_imap_account(home.clone()).unwrap();
     let account = home.account();
@@ -48,14 +49,21 @@ fn an_imap_account() {
     // holding the last version's password is refused the next version's
     // servers, and the last password is let go of once the new one is
     // listed.
-    servers::save_imap_account(Some(&account.id()), home.clone(), Some("first password")).unwrap();
-    let first = servers::imap_account_of(&account).unwrap().secret.unwrap();
+    let id = account.id();
+    let edited = |a: &ImapAccount| a.revision.clone();
+    let saved = || servers::imap_account_of(&account).unwrap();
+    let r0 = edited(&saved());
+    servers::save_imap_account(Some(servers::Edited { id: &id, revision: r0.as_deref() }), home.clone(), Some("first password")).unwrap();
+    let first = saved().secret.unwrap();
     assert_eq!(olo_mail::password(&first).as_deref(), Some("first password"));
     let held = olo_mail::Auth::Saved(first.clone(), "first password".into());
     assert!(servers::servers_for(&account, &held).is_ok());
     let moved = ImapAccount { servers: Servers { imap: Endpoint { host: "imap.elsewhere.example".into(), ..home.servers.imap.clone() }, ..home.servers.clone() }, ..home.clone() };
-    servers::save_imap_account(Some(&account.id()), moved, Some("second password")).unwrap();
-    let second = servers::imap_account_of(&account).unwrap().secret.unwrap();
+    let r1 = edited(&saved());
+    // (An edit begun from the save before: refused, nothing written.)
+    assert!(matches!(servers::save_imap_account(Some(servers::Edited { id: &id, revision: r0.as_deref() }), moved.clone(), Some("x")), Err(servers::Saving::Stale)));
+    servers::save_imap_account(Some(servers::Edited { id: &id, revision: r1.as_deref() }), moved, Some("second password")).unwrap();
+    let second = saved().secret.unwrap();
     assert_ne!(first, second);
     assert!(servers::servers_for(&account, &held).is_err(), "the last version's password sent to the new server");
     assert_eq!((olo_mail::password(&first), olo_mail::password(&second).as_deref()), (None, Some("second password")));
@@ -64,7 +72,11 @@ fn an_imap_account() {
     let twin = ImapAccount { name: "Twin".into(), ..home.clone() };
     assert!(matches!(servers::save_imap_account(None, twin, Some("twin")), Err(servers::Saving::Taken(_))));
     assert_eq!(std::fs::read(servers::path()).unwrap(), before);
-    servers::save_imap_account(Some(&account.id()), home.clone(), None).unwrap();
+    // (The saved password kept, no password typed, for other servers than
+    // it was kept for: refused, so it never follows the account there.)
+    let r2 = edited(&saved());
+    assert!(matches!(servers::save_imap_account(Some(servers::Edited { id: &id, revision: r2.as_deref() }), home.clone(), None), Err(servers::Saving::Again)));
+    assert_eq!(std::fs::read(servers::path()).unwrap(), before);
     olo_mail::use_standins(imap.address(), smtp.address());
     assert_eq!(olo_mail::accounts(), std::slice::from_ref(&account), "listed with the others");
     assert_eq!(servers::name_of(&account), "mailbox.org");
@@ -149,10 +161,11 @@ fn an_imap_account() {
     let good = std::fs::read(&list).unwrap();
     std::fs::write(&list, b"{ not a list").unwrap();
     assert!(servers::keep_imap_account(home.clone()).is_err());
-    assert!(servers::remove_imap_account(&account.id()).is_err());
+    assert!(servers::remove_imap_account(servers::Edited { id: &id, revision: None }).is_err());
     assert_eq!(std::fs::read(&list).unwrap(), b"{ not a list");
     std::fs::write(&list, good).unwrap();
 
-    servers::remove_imap_account(&account.id()).unwrap();
+    let last = edited(&saved());
+    servers::remove_imap_account(servers::Edited { id: &id, revision: last.as_deref() }).unwrap();
     assert!(olo_mail::accounts().is_empty());
 }

@@ -462,6 +462,19 @@ impl Store {
         self.lock_file(account)
     }
 
+    /// The account's files held ([`Store::lock`]), and only while they're
+    /// kept as `reach`'s ([`Store::keep_reach`]): Err, nothing held, once
+    /// the account was moved to another server, so a reader of the last
+    /// one never writes into the new one's. None: no mark to check (a
+    /// provider's account, a test's stand-in).
+    pub fn lock_at(&self, account: &str, reach: Option<&str>) -> Result<Locked, String> {
+        let held = self.lock(account).map_err(|e| e.to_string())?;
+        match reach {
+            Some(r) if !self.reach_is(account, r) => Err(format!("{account} was moved to another server: what was read there isn’t kept")),
+            _ => Ok(held),
+        }
+    }
+
     /// The whole store's few files of its own (snoozes) held.
     pub fn lock_all(&self) -> io::Result<Locked> {
         self.lock_file("all")
@@ -604,7 +617,9 @@ impl Store {
     /// forgotten first, so an account moved to another server never shows
     /// the last one's mail as its own. Err where it couldn't be forgotten,
     /// or the mark not written: nothing is kept then.
+    /// Under the account's lock, as its writers write.
     pub fn keep_reach(&self, account: &str, reach: &str) -> Result<(), String> {
+        let _held = self.lock(account).map_err(|e| e.to_string())?;
         let file = self.dir(account).join("reach");
         match std::fs::read_to_string(&file) {
             Ok(was) if was == reach => return Ok(()),
@@ -642,17 +657,23 @@ impl Store {
     }
 
     /// Everything kept of `accounts`: each one's mailboxes, and each
-    /// mailbox's messages.
+    /// mailbox's messages. An IMAP account's only where they were kept
+    /// from the server it reaches now ([`crate::servers::reach`]): moved
+    /// to another, and that one not read yet, it shows none.
     pub fn load(&self, accounts: &[Account]) -> Vec<Kept> {
         accounts
             .iter()
             .map(|a| {
                 let id = a.id();
+                let reach = crate::servers::reach(a);
                 // (Under the account's lock, as its writers write: its
                 // mailboxes' numbers and their messages read as one, never
                 // one numbering's with another's: Astra's and Neon's
                 // reviews.)
                 let _held = self.lock(&id);
+                if reach.as_deref().is_some_and(|r| !self.reach_is(&id, r)) {
+                    return Kept { account: a.clone(), folders: Vec::new() };
+                }
                 let folders = self.folders(&id);
                 let boxes = folders.into_iter().map(|f| {
                     let messages = self.summaries(&id, &f.name);
@@ -896,13 +917,20 @@ mod tests {
         assert_eq!(s.change_snoozed(|all| all.retain(|x| x.ids != a.ids)).unwrap(), [b]);
         // (An account moved to another server: what was kept of the old
         // one is forgotten, never shown as the new one's; the same server
-        // keeps it.)
+        // keeps it. keep_reach holds the account itself.)
+        drop(_l);
         s.keep_reach(ada, "imap.one.example:993:Tls:ada").unwrap();
         s.keep_reach(ada, "imap.one.example:993:Tls:ada").unwrap();
         assert_eq!(s.folders(ada), folders);
         s.keep_reach(ada, "imap.two.example:993:Tls:ada").unwrap();
         assert!(s.folders(ada).is_empty());
         assert!(s.reach_is(ada, "imap.two.example:993:Tls:ada") && !s.reach_is(ada, "imap.one.example:993:Tls:ada"));
+        // (A reader of the server before writes nothing into the new one's.)
+        assert!(s.lock_at(ada, Some("imap.one.example:993:Tls:ada")).is_err());
+        // (Each hold let go of before the next: a second hold waits for
+        // the first, in this process too.)
+        drop(s.lock_at(ada, Some("imap.two.example:993:Tls:ada")).unwrap());
+        drop(s.lock_at(ada, None).unwrap());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -9959,8 +9959,12 @@ lint at a time).
   (`over_cell`). The reason is the refusal's kind in the person's
   language (`imap::said` of an `olo_mail::Failed`), with only the
   code of the server's reply for a refused sign-in (`auth_code`:
-  IMAP's `AUTHENTICATIONFAILED`, SMTP's `535 5.7.8`; its words may echo
-  what was sent). A row stays until its Remove is saved; where the list
+  IMAP's `AUTHENTICATIONFAILED` and the other codes of RFC 5530, SMTP's
+  reply code and an enhanced code of the same class, `535 5.7.8`; its
+  words may echo what was sent). Any answer to a sign-in but OK, in any
+  case, garbled or not, is kept by those codes alone
+  (`Session::refusal`; SMTP's `signed_in`), and this side's own
+  errors (a connection lost) are kept apart. A row stays until its Remove is saved; where the list
   or the keyring refuses, why is said under the list in error red. Below are Add an IMAP Account…,
   Edit Account…, Remove Account, `Checked HH:MM` and Check Again.
   Remove Account is confirmed under the list in a `widgets::alert_card`
@@ -31639,13 +31643,20 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   servers of any later version, so a reader that read the list before
   an edit never sends the old password to the new server.
   `save_imap_account` saves under a lock (a process mutex and
-  `File::lock` on `mail-imap.json.lock`): it refuses an address another
-  account has (`Saving::Taken`), keeps a typed password under a new
-  name, writes the list, and lets go of the last version's password
-  only then (the list not written, the new one is taken out again, and
-  either failure is said). `remove_imap_account` writes the list
-  without the account first, then takes its password out, and says if
-  that fails. Each endpoint has its `Security`: IMAP is TLS on 993,
+  `File::lock` on `mail-imap.json.lock`). Each save has a random
+  `ImapAccount::revision`, and an edit or a removal names the save it
+  began from (`Edited`): one saved again since, or removed and made
+  again, is refused (`Saving::Stale`). It refuses an address another
+  account has (`Saving::Taken`), and keeps the saved password with no
+  password typed only where the hosts, ports, security, trusted
+  certificates and user names are the saved ones
+  (`Servers::same_sign_in`, else `Saving::Again`). It keeps a typed
+  password under a new name, writes the list and syncs its folder, and
+  lets go of the last version's password only then (the list not
+  written, the new one is taken out again, and either failure is
+  said). `remove_imap_account` writes the list without the account
+  first, then takes its password out; `Saving::Leftover` says the
+  account is gone but its password is still in the keyring. Each endpoint has its `Security`: IMAP is TLS on 993,
   never STARTTLS (it has been attacked too often to be worth keeping);
   SMTP is TLS or STARTTLS. `Security::Plain` ("None, this computer
   only") is the person's explicit choice for a server on this computer
@@ -31659,10 +31670,18 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   beside the account's files (`Store::keep_reach`) and forgets what it
   kept when it changes, and the app and the service start the account's
   worker and watches again then. A session carries the reach it opened
-  (`Session::reach`): a sync keeps what it reads as that server's, and
-  stops when the store's mark has moved on (`Store::reach_is`). Each
-  watch's and worker's messages carry the reach they began with, and
-  the app and the service drop those of a reach no longer current. `try_servers` signs in to both and
+  (`Session::reach`): a sync checks it against the account's reach now
+  before it touches what's kept, and every write of a sync, an action,
+  a search, an append or a body goes through `Store::lock_at`, which
+  holds the account and refuses once the store's mark has moved on.
+  `Store::keep_reach` changes the mark under the same lock, and
+  `Store::load` shows an IMAP account's mail only where the mark is
+  its reach now. Each watch's messages carry the reach they began
+  with, and the app and the service drop those of a reach no longer
+  current; a worker is bound to the reach it began with, and answers
+  every job with an error once the account has moved. A message sent
+  is put in Sent only through the saved version it was sent through
+  (`Filing::secret`, `Filing::reach`), and never sent again. `try_servers` signs in to both and
   lists the mailboxes, nothing sent, and hears a stop flag between its
   steps (`Trouble::Stopped`); a refusal (`Refused`, which server)
   carries a `Failed`: what kind of trouble it was (`Trouble`: not

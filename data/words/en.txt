@@ -9889,3 +9889,9 @@ The address, a server or a user name changed, so Olo doesn’t send the saved pa
 {} is set up already.
 Edit that account on the IMAP tab, or type another address.
 Olo couldn’t remove the account. {}
+The account was changed elsewhere while you edited it.
+Close this window and edit the account again.
+The account was changed elsewhere, so Olo didn’t remove it.
+The account is removed, but Olo couldn’t take its password out of the keyring. {}
+the account was moved to another server since it was sent
+A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.

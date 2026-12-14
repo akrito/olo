@@ -29951,3 +29951,21 @@ Bewerk dat account op het tabblad IMAP, of typ een ander adres.
 
 Olo couldn’t remove the account. {}
 Olo kon het account niet verwijderen. {}
+
+The account was changed elsewhere while you edited it.
+Het account is elders gewijzigd terwijl je het bewerkte.
+
+Close this window and edit the account again.
+Sluit dit venster en bewerk het account opnieuw.
+
+The account was changed elsewhere, so Olo didn’t remove it.
+Het account is elders gewijzigd, dus Olo heeft het niet verwijderd.
+
+The account is removed, but Olo couldn’t take its password out of the keyring. {}
+Het account is verwijderd, maar Olo kon het wachtwoord niet uit de sleutelbos halen. {}
+
+the account was moved to another server since it was sent
+het account is na het versturen naar een andere server verplaatst
+
+A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
+Een verstuurd bericht kon niet in Verzonden worden gezet: het account is na het versturen naar een andere server verplaatst.
