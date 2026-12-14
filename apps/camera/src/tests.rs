@@ -69,6 +69,12 @@ fn the_chosen_camera_is_remembered_waits_and_comes_back() {
     window.update(|_, cx| cx.close_window());
     watch.until("both off", || !on(&cams, "a") && !on(&cams, "b"));
 
+    // The kit flushes pending saves on exit. Here both windows run in
+    // one process, and closing the camera can finish before the save.
+    olo_kit::store::flush();
+    let saved = olo_kit::store::load::<crate::view::Saved>(&store).expect("saved camera settings");
+    assert_eq!(saved.camera.as_deref(), Some("b"));
+
     let window = open(&cams, Some(store));
     watch.until("the second camera on again, as it was chosen", || on(&cams, "b"));
     watch.forget();
