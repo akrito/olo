@@ -2953,7 +2953,7 @@ mod deliverable_tests {
 
 #[cfg(all(test, feature = "udev"))]
 #[path = "touch_input_tests.rs"]
-mod touch_input_tests;
+pub(crate) mod touch_input_tests;
 
 #[cfg(all(test, feature = "udev"))]
 #[path = "bundle_input_tests.rs"]

@@ -43,14 +43,17 @@ const HANG_GUARD: Duration = Duration::from_secs(75);
 /// evdev key codes.
 const ESC: u32 = 1;
 const LEFTCTRL: u32 = 29;
+const ENTER: u32 = 28;
 const UP: u32 = 103;
+const RIGHT: u32 = 106;
 const DOWN: u32 = 108;
 /// evdev's left button.
 const LEFT: u32 = 0x110;
 
 struct Server {
     deadline: Instant,
-    child: Child,
+    /// Taken as it's reaped.
+    child: Option<Child>,
     log_writer: Option<JoinHandle<()>>,
     /// Sent once app_server's log has ended (its stdout closed).
     log_done: mpsc::Receiver<()>,
@@ -61,8 +64,17 @@ struct Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        // (Reaped within the hang guard: one a kill doesn't end, stuck in
+        // the kernel, is left to the system rather than hanging the run.)
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let (reaped, waited) = mpsc::channel();
+            thread::spawn(move || {
+                let _ = child.wait();
+                let _ = reaped.send(());
+            });
+            let _ = waited.recv_timeout(self.deadline.saturating_duration_since(Instant::now()));
+        }
         // (Joined once its log has ended, within the hang guard: a program
         // app_server started can keep its stdout open.)
         if let Some(writer) = self.log_writer.take()
@@ -126,7 +138,7 @@ impl Server {
             }
             let _ = ended.send(());
         });
-        let server = Server { deadline, child, log_writer: Some(log_writer), log_done, dir, wayland: runtime.join("wayland-1"), ipc: runtime.join("olo-wayland-1.sock") };
+        let server = Server { deadline, child: Some(child), log_writer: Some(log_writer), log_done, dir, wayland: runtime.join("wayland-1"), ipc: runtime.join("olo-wayland-1.sock") };
         listening.recv_timeout(deadline.saturating_duration_since(Instant::now())).unwrap_or_else(|error| {
             let reason = match error {
                 mpsc::RecvTimeoutError::Timeout => "hit the server hang guard waiting for the app_server IPC listener",
@@ -140,6 +152,14 @@ impl Server {
 
     fn request(&self, req: &Request) -> Reply {
         olo_protocol::Client::connect_to(&self.ipc).unwrap().answers_within(self.deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(1))).request(req).unwrap()
+    }
+
+    /// What app_server says as it refuses `req`.
+    fn refusal(&self, req: &Request) -> String {
+        match olo_protocol::Client::connect_to(&self.ipc).unwrap().answers_within(self.deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(1))).request(req) {
+            Err(olo_protocol::ClientError::Server(message)) => message,
+            other => panic!("{req:?} answered {other:?}"),
+        }
     }
 
     fn ask(&self, req: Request) {
@@ -555,15 +575,74 @@ fn the_app_overview_follows_its_windows_and_new_workspace_stays_empty() {
     changes.until("Ink 2 Moss's", |w| w.iter().any(|w| w.title == "Ink 2" && w.app_id == MOSS));
     let o = server.overview(None, None);
     assert_eq!((o.shown, titles(&o)), (true, vec!["Ink 1"]), "a window now Moss's stayed in Ink's overview");
+    app.set_app_id(1, INK);
+    changes.until("Ink 2 Ink's again", |w| w.iter().any(|w| w.title == "Ink 2" && w.app_id == INK));
+    let mut now = titles(&server.overview(None, None)).into_iter().map(str::to_owned).collect::<Vec<_>>();
+    now.sort();
+    assert_eq!(now, ["Ink 1", "Ink 2"], "a window now Ink's stayed out of Ink's overview");
+    app.close(3);
+    changes.until("Moss closed", |w| !w.iter().any(|w| w.title == "Moss"));
+    let o = server.overview(None, None);
+    assert_eq!(o.panes.iter().find(|p| p.new).map(|p| p.workspace), Some(1), "New Workspace stood for an empty workspace past the one Moss left");
     app.close(0);
-    changes.until("Ink 1 closed", |w| !w.iter().any(|w| w.title == "Ink 1"));
+    app.close(1);
+    changes.until("Ink 1 and 2 closed", |w| !w.iter().any(|w| w.title == "Ink 1" || w.title == "Ink 2"));
     assert!(!server.overview(None, None).shown, "the app Overview stayed out with none of Ink's windows left");
 }
 
+/// A window that leaves the app Overview leaves it a choice. Closed
+/// while the arrows had chosen it, the one left nearest it is chosen, so
+/// Return still picks a window. Closed while held down and dragged, it
+/// is let go of, and the pointer chooses the window it moves onto. An
+/// overview that kept a closed window chosen (Return then did nothing)
+/// or kept dragging it (the pointer then chose nothing) would fail here.
+#[test]
+#[ignore = "live: headless app_server with Wayland clients"]
+fn a_window_leaving_the_app_overview_leaves_it_a_choice() {
+    const TITLES: [&str; 3] = ["Ink 1", "Ink 2", "Ink 3"];
+    let server = Server::start();
+    let mut app = App::connect(&server);
+    for title in TITLES {
+        app.open(INK, title);
+    }
+    server.pointer_aside();
+    server.ask(Request::Activate { id: server.id("Ink 1") });
+    let chosen = |o: &OverviewInfo| o.windows.iter().find(|w| w.chosen).map(|w| w.title.clone());
+    let index = |title: &str| TITLES.iter().position(|t| *t == title).unwrap();
+    let mut changes = server.windows_changed();
+
+    server.overview(Some(true), Some(INK));
+    server.press(&[RIGHT]);
+    let first = chosen(&server.overview(None, None)).expect("the arrows chose a window");
+    app.close(index(&first));
+    changes.until("the chosen window closed", |w| !w.iter().any(|w| w.title == first));
+    let then = chosen(&server.overview(None, None)).expect("no window chosen once the arrows' one closed");
+    server.press(&[ENTER]);
+    assert!(!server.overview(None, None).shown, "Return picked nothing");
+    assert!(server.windows().iter().any(|w| w.title == then && w.focused), "Return didn't pick the window chosen");
+
+    let o = server.overview(Some(true), Some(INK));
+    let [held, other] = &o.windows[..] else { panic!("two windows left: {:?}", titles(&o)) };
+    let middle = |f: Frame| (f64::from(f.x) + f64::from(f.width) / 2.0, f64::from(f.y) + f64::from(f.height) / 2.0);
+    let (x, y) = middle(held.frame);
+    server.ask(Request::Synthetic { events: vec![SyntheticEvent::Move { x, y }, SyntheticEvent::Button { button: LEFT, pressed: true }, SyntheticEvent::Move { x: x + 40.0, y }] });
+    let gone = held.title.clone();
+    app.close(index(&gone));
+    changes.until("the held window closed", |w| !w.iter().any(|w| w.title == gone));
+    let o = server.overview(None, None);
+    let (x, y) = middle(o.windows.iter().find(|w| w.title == other.title).expect("the other window left").frame);
+    server.ask(Request::Synthetic { events: vec![SyntheticEvent::Move { x, y }] });
+    let o = server.overview(None, None);
+    server.ask(Request::Synthetic { events: vec![SyntheticEvent::Button { button: LEFT, pressed: false }] });
+    assert_eq!(chosen(&o), Some(other.title.clone()), "the pointer chose nothing after the window held down closed");
+}
+
 /// The app Overview is of the window the Palette or an agent names, not
-/// the one with the keyboard, and never opens where nothing could put it
-/// away or for no one app: over Olo Rescue, under a button held down on
-/// a window, or for windows with no app id. Each would fail here.
+/// the one with the keyboard, and of none if that window has gone. It
+/// never opens where nothing could put it away or for no one app: under
+/// a button held down on a window, or for windows with no app id. Each
+/// would fail here. (Olo Rescue's guard is `overview::tests`', on the
+/// rig, as asking for Rescue here could start a real `olo-rescue`.)
 #[test]
 #[ignore = "live: headless app_server with Wayland clients"]
 fn the_app_overview_opens_for_the_window_named_and_not_where_it_cannot() {
@@ -572,6 +651,7 @@ fn the_app_overview_opens_for_the_window_named_and_not_where_it_cannot() {
     app.open(INK, "Ink 1");
     app.open("", "Untagged");
     app.open(MOSS, "Moss");
+    app.open(INK, "Gone");
     server.pointer_aside();
     server.ask(Request::Activate { id: server.id("Moss") });
 
@@ -579,6 +659,13 @@ fn the_app_overview_opens_for_the_window_named_and_not_where_it_cannot() {
     let o = server.overview(None, None);
     assert_eq!((o.shown, o.app.as_deref()), (true, Some(INK)), "the shortcut went to the window with the keyboard");
     server.overview(Some(false), None);
+
+    let gone = server.id("Gone");
+    let mut changes = server.windows_changed();
+    app.close(3);
+    changes.until("Gone closed", |w| !w.iter().any(|w| w.id == gone));
+    assert_eq!(server.refusal(&Request::RunShortcut { id: "app-overview".into(), window: Some(gone), output: None }), "no such window");
+    assert!(!server.overview(None, None).shown, "a shortcut for a window that has gone went to the window with the keyboard");
 
     server.ask(Request::Activate { id: server.id("Untagged") });
     server.press(&[LEFTCTRL, DOWN]);
@@ -589,9 +676,4 @@ fn the_app_overview_opens_for_the_window_named_and_not_where_it_cannot() {
     server.ask(Request::Synthetic { events: vec![SyntheticEvent::MoveOn { window: ink, x: 40.0, y: 40.0 }, SyntheticEvent::Button { button: LEFT, pressed: true }] });
     assert!(!server.overview(Some(true), Some(INK)).shown, "the app Overview came out under a held button");
     server.ask(Request::Synthetic { events: vec![SyntheticEvent::Button { button: LEFT, pressed: false }] });
-
-    server.ask(Request::Rescue { on: true });
-    assert!(!server.overview(Some(true), Some(INK)).shown, "the app Overview came out over Olo Rescue");
-    server.ask(Request::Rescue { on: false });
-    assert!(server.overview(Some(true), Some(INK)).shown, "the app Overview stayed away after Rescue");
 }

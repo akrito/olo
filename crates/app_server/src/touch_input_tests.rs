@@ -270,7 +270,7 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Client {
     }
 }
 
-pub(super) struct Window {
+pub(crate) struct Window {
     connection: Connection,
     queue: EventQueue<Client>,
     client: Client,
@@ -284,7 +284,7 @@ impl Window {
         Self::open(rig, n, wants_touch, false)
     }
 
-    pub(super) fn framed(rig: &mut Rig, n: i32) -> Self {
+    pub(crate) fn framed(rig: &mut Rig, n: i32) -> Self {
         Self::open(rig, n, false, true)
     }
 

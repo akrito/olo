@@ -276,6 +276,22 @@ pub fn panes(area: Rect, n: usize, aspect: f64) -> Vec<Rect> {
         .collect()
 }
 
+/// [`places`]: each pane's display, workspace and whether it is New
+/// Workspace's; each window's id, display and workspace.
+type Places = (Vec<(String, u32, bool)>, Vec<(u64, String, u32)>);
+
+/// What an overview's layout puts where: each window on its display and
+/// workspace, and each pane (New Workspace's: the empty workspace it
+/// stands for). Two layouts with the same places differ only in where the
+/// pictures sit.
+fn places(panes: &[Pane], cells: &[Cell]) -> Places {
+    let mut p: Vec<_> = panes.iter().map(|p| (p.output.clone(), p.workspace, p.new)).collect();
+    let mut c: Vec<_> = cells.iter().map(|c| (c.window.id(), c.output.clone(), c.workspace)).collect();
+    p.sort();
+    c.sort();
+    (p, c)
+}
+
 /// Where each window (`frames`, where they are) goes in `pane`: all at
 /// one scale, at most `most`, in rows in the order they stand (top to
 /// bottom, then left to right), each row and the whole centred.
@@ -770,8 +786,30 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// (`dropped`: the one just let go, from where it was let go).
     fn overview_relayout(&mut self, dropped: Option<(u64, Rect)>) {
         let app = self.overview.as_ref().and_then(|o| o.app.clone());
-        let (panes, mut cells) = self.overview_layout(app.as_deref());
+        let layout = self.overview_layout(app.as_deref());
+        self.overview_laid_out(layout, dropped);
+    }
+
+    /// [`Self::overview_relayout`] with the layout made. The window the
+    /// arrows chose, gone, gives way to the one left nearest where it was,
+    /// so Return still picks one; a window held down on, gone, is let go
+    /// of, so the pointer chooses again.
+    fn overview_laid_out(&mut self, (panes, mut cells): (Vec<Pane>, Vec<Cell>), dropped: Option<(u64, Rect)>) {
         let Some(o) = self.overview.as_mut() else { return };
+        if let Some(id) = o.selected
+            && !cells.iter().any(|c| c.window.id() == id)
+        {
+            let middle = |r: Rect| (r.loc.x + r.size.w / 2.0, r.loc.y + r.size.h / 2.0);
+            let was = o.cells.iter().find(|c| c.window.id() == id).map(|c| middle(c.to));
+            let away = |c: &Cell, (x, y): (f64, f64)| {
+                let (cx, cy) = middle(c.to);
+                (cx - x).hypot(cy - y)
+            };
+            o.selected = was.and_then(|at| cells.iter().min_by(|a, b| away(a, at).total_cmp(&away(b, at)))).map(|c| c.window.id());
+        }
+        if o.drag.as_ref().is_some_and(|d| !cells.iter().any(|c| c.window.id() == d.id)) {
+            o.drag = None;
+        }
         for c in &mut cells {
             // (Out all the way: from the overview, not the desktop.)
             c.from = None;
@@ -791,8 +829,9 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// Follow the same changes as the window list. A moving picture
     /// doesn't need its title read or shaped again. The app Overview
     /// keeps to its app: a window of it closed, minimized or now another
-    /// app's (its `app_id`) lays it out again, and with none left it goes
-    /// away.
+    /// app's (its `app_id`), a window now its, or another app taking or
+    /// leaving a workspace (the empty one New Workspace stands for) lays
+    /// it out again, and with none of its windows left it goes away.
     pub(crate) fn overview_names_changed(&mut self) {
         let Some(o) = &mut self.overview else { return };
         for cell in &mut o.cells {
@@ -804,12 +843,17 @@ impl<B: Backend + 'static> AnvilState<B> {
                 }
             }
         }
-        let gone = |c: &Cell, app: &str| !c.window.alive() || c.window.meta().minimized.get() || c.window.app_id() != app;
-        if o.leaving() || !o.app.as_deref().is_some_and(|app| o.cells.iter().any(|c| gone(c, app))) {
+        let Some(app) = o.app.clone().filter(|_| !o.leaving()) else { return };
+        // (Laid out as it would be now; again only if that puts other
+        // windows or workspaces in it, not for a title.)
+        let layout = self.overview_layout(Some(&app));
+        let Some(o) = &self.overview else { return };
+        if places(&layout.0, &layout.1) == places(&o.panes, &o.cells) {
             return;
         }
-        self.overview_relayout(None);
-        if self.overview.as_ref().is_some_and(|o| o.cells.is_empty()) {
+        let none = layout.1.is_empty();
+        self.overview_laid_out(layout, None);
+        if none {
             self.close_overview(None);
         }
     }
@@ -1141,6 +1185,29 @@ mod tests {
             let reply = rig.state.handle_ipc(olo_protocol::Request::Overview { show: None, app: None }, &connection);
             assert!(matches!(reply, Some(olo_protocol::Reply::Overview { overview }) if overview.shown));
             assert!(rig.state.backend_data.woken.is_empty(), "reading the panes woke the displays");
+        });
+    }
+
+    /// The app Overview never comes out over Olo Rescue, whose workspace
+    /// is its own, and does again once Rescue is left. On the rig, whose
+    /// empty PATH starts no `olo-rescue`. An app Overview over Rescue
+    /// would fail here.
+    #[cfg(feature = "udev")]
+    #[test]
+    fn the_app_overview_stays_away_from_rescue() {
+        crate::test_panels::isolated("overview::tests::the_app_overview_stays_away_from_rescue", || {
+            let mut rig = crate::test_panels::Rig::start();
+            let _window = crate::input_handler::touch_input_tests::Window::framed(&mut rig, 0);
+            let (connection, _peer) = crate::ipc::Conn::test_pair();
+            let shown = |rig: &mut crate::test_panels::Rig| {
+                let ask = olo_protocol::Request::Overview { show: Some(true), app: Some("olo.test.touch-0".into()) };
+                let Some(olo_protocol::Reply::Overview { overview }) = rig.state.handle_ipc(ask, &connection) else { panic!("no overview") };
+                overview.shown
+            };
+            rig.state.enter_rescue();
+            assert!(!shown(&mut rig), "the app Overview came out over Olo Rescue");
+            rig.state.leave_rescue();
+            assert!(shown(&mut rig), "the app Overview stayed away after Rescue");
         });
     }
 

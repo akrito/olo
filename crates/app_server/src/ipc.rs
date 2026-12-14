@@ -1362,8 +1362,13 @@ impl<B: Backend + 'static> AnvilState<B> {
                             self.run_shortcut_at(info.action, None, Some(output));
                         }
                     } else {
-                        let target = window.and_then(|w| self.window_by_id(w));
-                        self.run_shortcut(info.action, target);
+                        match window.map(|w| self.window_by_id(w)) {
+                            // (The window named has gone: nothing, rather
+                            // than the shortcut on whichever window has
+                            // the keyboard now.)
+                            Some(None) => return Some(not_found()),
+                            target => self.run_shortcut(info.action, target.flatten()),
+                        }
                     }
                     Reply::Ok
                 }
