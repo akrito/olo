@@ -541,13 +541,19 @@ fn a_reload_while_off_gives_back_a_cut_down_window_its_size() {
         }
         let windows: Vec<_> = ["olo.test.touch-0", "olo.test.touch-1", "olo.test.touch-2"].map(|id| rig.state.space.elements().find(|w| w.app_id() == id).unwrap().clone()).into();
         // Restore on the panel, before its display returns: the frame
-        // saved for Restore, not the zoom's own. Then zoomed again.
-        rig.state.unzoom_window(&windows[2]);
+        // saved for Restore, not the zoom's own. Then zoomed again. (As a
+        // person does, by the zoom box's command.)
+        rig.request_ok(Request::ToggleZoom { id: windows[2].id() });
+        rig.state.glide_finish(&windows[2]);
         for c in &mut clients {
             c.follow_sizes(&mut rig);
         }
         assert_eq!(rig.state.space.element_geometry(&windows[2]), restore, "Restore after a reload");
-        rig.state.zoom_window(&windows[2]);
+        rig.request_ok(Request::ToggleZoom { id: windows[2].id() });
+        rig.state.glide_finish(&windows[2]);
+        for c in &mut clients {
+            c.follow_sizes(&mut rig);
+        }
         let spot = |rig: &Rig, w: &crate::shell::WindowElement| (rig.state.display_of(w).map(|o| o.name()), rig.state.space.element_location(w), rig.state.workspace_of(w));
         let moved = spot(&rig, &windows[1]);
 
@@ -559,7 +565,8 @@ fn a_reload_while_off_gives_back_a_cut_down_window_its_size() {
         assert_eq!(place(&rig, &windows[2]), was[2], "zoomed: zoomed again on its display");
         assert!(rig.state.is_zoomed(&windows[2]));
         // Restore: its own frame there, not a smaller screen's.
-        rig.state.unzoom_window(&windows[2]);
+        rig.request_ok(Request::ToggleZoom { id: windows[2].id() });
+        rig.state.glide_finish(&windows[2]);
         for c in &mut clients {
             c.follow_sizes(&mut rig);
         }
