@@ -1560,6 +1560,9 @@ fn the_watcher_drains_codexs_inbox_when_both_senders_found_the_writer_busy() {
         assert_eq!(receipt.kept_because, Some(KeptBecause::BehindKept), "{receipt:?}");
     }
     until("the watcher delivered both entries", HANG_GUARD_SECS, &|| rig.eng.given_at(&command.msg_id).is_some() && rig.eng.given_at(&next.msg_id).is_some());
+    // take_kept_of stamps each message before Return. Wait for the
+    // foreground program to show the second ID before counting keys.
+    until("the terminal took the second message", HANG_GUARD_SECS, &|| rig.visible(|s| s.contains(&next.msg_id)));
     let keys = rig.all_queued_bytes();
     let typed = String::from_utf8_lossy(&keys);
     assert_eq!(typed.matches("/status").count(), 1);
