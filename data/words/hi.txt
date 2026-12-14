@@ -2214,6 +2214,9 @@ At the time it's due
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 इस घनत्व पर, हिंटिंग अक्षरों के स्ट्रोक और आधार रेखा को पूरे पिक्सेल पर रखती है। इससे पाठ साफ़ रहता है और उसके किनारों पर रंग नहीं आते।
 
+At {}
+{} पर
+
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 {} पिक्सेल प्रति इंच पर ClearType की तरह हर पिक्सेल की लाल, हरी और नीली पट्टियाँ अलग-अलग बनाई जाती हैं। इससे क्षैतिज सटीकता एक तिहाई पिक्सेल तक पहुँचती है।
 
@@ -8410,6 +8413,9 @@ That camera isn’t connected.
 The Vault service and its passwords and keys stay on this host.
 तिजोरी सेवा, उसके पासवर्ड और कुंजियाँ इस होस्ट पर बने रहेंगे।
 
+The camera stopped as the video started.
+वीडियो शुरू होते ही कैमरा रुक गया।
+
 The photo couldn’t be saved: {}
 फ़ोटो सहेजी नहीं जा सकी: {}
 
@@ -8457,6 +8463,42 @@ Video
 
 Your account can’t read {}.
 आपका खाता {} नहीं पढ़ सकता।
+
+can't reach the sound server
+साउंड सर्वर तक पहुँचा नहीं जा सकता
+
+can't record
+रिकॉर्ड नहीं किया जा सकता
+
+the camera gave no picture before the video ended
+वीडियो ख़त्म होने से पहले कैमरे ने कोई तस्वीर नहीं दी
+
+the camera stopped before it gave the picture
+तस्वीर देने से पहले ही कैमरा रुक गया
+
+the microphone the person agreed to couldn't be opened
+जिस माइक्रोफ़ोन की मंज़ूरी दी गई थी, वह खुल नहीं सका
+
+the microphone the person agreed to isn't connected any more
+जिस माइक्रोफ़ोन की मंज़ूरी दी गई थी, वह अब जुड़ा नहीं है
+
+the microphone was disconnected
+माइक्रोफ़ोन का कनेक्शन हट गया
+
+the recorder stopped
+रिकॉर्डर रुक गया
+
+the sound server can't be asked about the microphone
+साउंड सर्वर से माइक्रोफ़ोन के बारे में पूछा नहीं जा सकता
+
+the sound server moved the recording to another microphone
+साउंड सर्वर ने रिकॉर्डिंग को दूसरे माइक्रोफ़ोन पर भेज दिया
+
+the sound server stopped
+साउंड सर्वर रुक गया
+
+there was no microphone
+कोई माइक्रोफ़ोन नहीं था
 
 {} from {} replaces {}, which is removed.
 {1} का {0} {2} की जगह लेता है, जिसे हटाया जाता है।
@@ -28008,9 +28050,6 @@ Apply {} {}
 
 Apply {}
 {} लागू करें
-
-At {}
-{} पर
 
 Sharing expired for Vault item {}.
 तिजोरी के आइटम {} को साझा करने की अवधि खत्म हो गई।

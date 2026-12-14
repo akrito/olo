@@ -2,10 +2,12 @@
 //! Capture::start_fixed`, how Camera records the microphone a person
 //! agreed to) against the stand-in sound server (`olo-fakesound`, with its
 //! second microphone). The stream stays on that microphone when the
-//! server is asked to move it. When the server moves it all the same, or
-//! the microphone is unplugged, its owner hears why once and gets no
-//! sound after that. Asking for a microphone the server doesn't have
-//! fails. One test: the server's address is the process's environment.
+//! server is asked to move it. When the server moves it all the same, the
+//! microphone is unplugged or the server stops, its owner hears why once
+//! and gets no sound after that. Asking for a microphone the server
+//! doesn't have fails, and so does a stream the server ends or moves as
+//! it opens, with why. One test: the server's address is the process's
+//! environment.
 
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
@@ -63,12 +65,16 @@ impl Server {
     fn tell(&mut self, command: &str) {
         writeln!(self.stdin, "{command}").unwrap();
     }
+
+    fn stop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        self.stop();
     }
 }
 
@@ -108,18 +114,21 @@ fn window(from: &Receiver<Heard>) -> Vec<f32> {
     got
 }
 
-/// What is left once the capture has been dropped: why the microphone
-/// was lost, each time it was said, and how many samples came after.
-fn rest(from: &Receiver<Heard>) -> (Vec<String>, usize) {
-    let (mut lost, mut after) = (Vec::new(), 0);
-    for heard in from.try_iter() {
-        match heard {
-            Heard::Lost(why) => lost.push(why),
-            Heard::Samples(s) if !lost.is_empty() => after += s.len(),
-            Heard::Samples(_) => {}
+/// What a capture hands over from now until its sink is gone (its
+/// stream deleted or refused, or its connection ended): how many samples
+/// came before the microphone was lost, why it was lost, each time that
+/// was said, and how many samples came after.
+fn rest(from: &Receiver<Heard>) -> (usize, Vec<String>, usize) {
+    let (mut before, mut lost, mut after) = (0, Vec::new(), 0);
+    loop {
+        match from.recv_timeout(HANG_GUARD) {
+            Ok(Heard::Lost(why)) => lost.push(why),
+            Ok(Heard::Samples(s)) if lost.is_empty() => before += s.len(),
+            Ok(Heard::Samples(s)) => after += s.len(),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return (before, lost, after),
+            Err(mpsc::RecvTimeoutError::Timeout) => panic!("the capture's sink was never let go"),
         }
     }
-    (lost, after)
 }
 
 /// How much of `hz` is in `x` (its correlation with a sine there).
@@ -157,6 +166,22 @@ fn a_fixed_microphone_stays_or_is_lost_and_never_swapped() {
     assert!(missing.is_err(), "a microphone the server doesn't have was recorded");
     server.until(|l| l.contains("refused a record stream from no-such-mic"));
 
+    // Ended or moved by the server straight after it opened, before
+    // `start_fixed` returned: it fails with why, `lost` doesn't hear of
+    // it, and no sound was handed over.
+    server.tell("kill-next fake-mic-2");
+    server.until(|l| l.contains("the next record stream of fake-mic-2 will be ended"));
+    let (early, from) = record("fake-mic-2");
+    server.until(|l| l.contains("ended straight after its reply"));
+    assert_eq!(early.err().as_deref(), Some("the microphone was disconnected"));
+    assert_eq!(rest(&from), (0, Vec::new(), 0), "what an ended start handed over");
+    server.tell("move-next fake-mic-2 fake-mic");
+    server.until(|l| l.contains("the next record stream of fake-mic-2 will be moved"));
+    let (early, from) = record("fake-mic-2");
+    server.until(|l| l.contains("moved from fake-mic-2 to fake-mic"));
+    assert_eq!(early.err().as_deref(), Some("the sound server moved the recording to another microphone"));
+    assert_eq!(rest(&from), (0, Vec::new(), 0), "what a moved start handed over");
+
     let (fixed, from) = record("fake-mic-2");
     let fixed = fixed.expect("recording fake-mic-2");
     second_mic(&window(&from), "at first");
@@ -172,11 +197,12 @@ fn a_fixed_microphone_stays_or_is_lost_and_never_swapped() {
     // and a block of fake-mic's sound sent after the move: the owner
     // hears why once, and none of fake-mic's sound reaches it. (Dropping
     // the capture deletes its stream, a round trip on the same socket, so
-    // whatever the server sent before has been handed over by then.)
+    // whatever the server sent before has been handed over by then, and
+    // its sink is let go.)
     server.tell("force-move fake-mic");
     server.until(|l| l.contains("moved from fake-mic-2 to fake-mic"));
     drop(fixed);
-    let (lost, after) = rest(&from);
+    let (_, lost, after) = rest(&from);
     assert_eq!(lost, ["the sound server moved the recording to another microphone"]);
     assert_eq!(after, 0, "samples after the move");
 
@@ -188,10 +214,21 @@ fn a_fixed_microphone_stays_or_is_lost_and_never_swapped() {
     let said = server.until(|l| l.contains("record stream") && l.contains("fake-mic-2"));
     assert!(said.contains("ended: fake-mic-2 was unplugged"), "{said}");
     drop(fixed);
-    let (lost, after) = rest(&from);
+    let (_, lost, after) = rest(&from);
     assert_eq!(lost, ["the microphone was disconnected"]);
     assert_eq!(after, 0, "samples after the microphone was unplugged");
 
     // And a microphone unplugged is one the server doesn't have.
     assert!(record("fake-mic-2").0.is_err(), "an unplugged microphone was recorded");
+
+    // The server gone while a fixed capture records, with no word of the
+    // stream ending: its owner hears so once, and nothing comes after.
+    let (fixed, from) = record("fake-mic");
+    let fixed = fixed.expect("recording fake-mic");
+    window(&from);
+    server.stop();
+    let (_, lost, after) = rest(&from);
+    assert_eq!(lost, ["the sound server stopped"]);
+    assert_eq!(after, 0, "samples after the server stopped");
+    drop(fixed);
 }

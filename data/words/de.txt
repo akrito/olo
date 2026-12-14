@@ -2214,6 +2214,9 @@ Bei Fälligkeit
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 Bei dieser Pixeldichte richtet Hinting die Buchstabenstriche und die Grundlinie an ganzen Pixeln aus. So bleibt die Schrift scharf und frei von Farbsäumen.
 
+At {}
+Um {}
+
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 Bei {} Pixeln pro Zoll werden die roten, grünen und blauen Streifen jedes Pixels wie bei ClearType einzeln gezeichnet. Horizontal wird die Schrift so auf ein Drittel eines Pixels genau dargestellt.
 
@@ -8410,6 +8413,9 @@ Diese Kamera ist nicht angeschlossen.
 The Vault service and its passwords and keys stay on this host.
 Der Tresordienst bleibt mit allen Passwörtern und Schlüsseln auf diesem Host erhalten.
 
+The camera stopped as the video started.
+Die Kamera hat aufgehört, als das Video begann.
+
 The photo couldn’t be saved: {}
 Das Foto konnte nicht gesichert werden: {}
 
@@ -8457,6 +8463,42 @@ Video
 
 Your account can’t read {}.
 Ihr Benutzerkonto kann {} nicht lesen.
+
+can't reach the sound server
+der Soundserver ist nicht erreichbar
+
+can't record
+Aufnahme nicht möglich
+
+the camera gave no picture before the video ended
+die Kamera hat kein Bild geliefert, bevor das Video endete
+
+the camera stopped before it gave the picture
+die Kamera hat aufgehört, bevor sie das Bild geliefert hat
+
+the microphone the person agreed to couldn't be opened
+das bestätigte Mikrofon konnte nicht geöffnet werden
+
+the microphone the person agreed to isn't connected any more
+das bestätigte Mikrofon ist nicht mehr angeschlossen
+
+the microphone was disconnected
+das Mikrofon wurde getrennt
+
+the recorder stopped
+die Aufnahme ist abgebrochen
+
+the sound server can't be asked about the microphone
+der Soundserver kann nicht nach dem Mikrofon gefragt werden
+
+the sound server moved the recording to another microphone
+der Soundserver hat die Aufnahme auf ein anderes Mikrofon verlegt
+
+the sound server stopped
+der Soundserver wurde beendet
+
+there was no microphone
+es gab kein Mikrofon
 
 {} from {} replaces {}, which is removed.
 {} aus {} ersetzt {}, das entfernt wird.
@@ -28005,9 +28047,6 @@ Apply {} {}
 
 Apply {}
 {} anwenden
-
-At {}
-Um {}
 
 Sharing expired for Vault item {}.
 Die Freigabe für den Tresoreintrag {} ist abgelaufen.

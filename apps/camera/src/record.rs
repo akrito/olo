@@ -42,6 +42,9 @@ impl Feed {
 /// Why a recording given up before it started has none.
 pub const CANCELLED: &str = "The video was cancelled before it started.";
 
+/// Why a video the camera sent no frame for isn't saved.
+const NO_PICTURE: &str = "the camera gave no picture before the video ended";
+
 /// A recording under way.
 pub struct Recording {
     /// Its file, named once the video is finished with a frame in it.
@@ -111,6 +114,11 @@ impl Recording {
                 Some(mic.as_str())
             }
         };
+        // (Asked again right before the microphone opens: asking the sound
+        // server about it can take a while.)
+        if cancelled.load(Ordering::SeqCst) {
+            return Err(CANCELLED.into());
+        }
         let (sound, silent) = match olo_video::sound::Sound::start_from(olo_video::sound::Which::Microphone, named, "Camera", started, &NEVER, trouble) {
             Ok(s) => (Some(s), None),
             Err(e) if named.is_some() => return Err(format!("the microphone the person agreed to couldn't be opened: {e}")),
@@ -147,12 +155,12 @@ impl Recording {
     /// names it: a video with no frame has none, and leaves nothing.
     pub fn finish(self) -> Result<Saved, String> {
         let Recording { file, frames, mirrored, worker, .. } = self;
-        let finished = worker.join().map_err(|_| "the recorder stopped".to_owned())?;
-        // (Said before the encoder's own complaint about an empty video.)
+        // (A failure before the first frame is said as it is; a video that
+        // simply had none isn't finished as a file.)
+        worker.join().map_err(|_| "the recorder stopped".to_owned())??;
         if frames.load(Ordering::Relaxed) == 0 {
-            return Err("the camera gave no picture before the video ended".into());
+            return Err(NO_PICTURE.into());
         }
-        finished?;
         let path = file.name()?;
         let seconds = olo_video::read::Video::open(&path).map(|v| v.seconds()).unwrap_or_default();
         Ok(Saved { path, seconds, mirrored })
@@ -205,6 +213,10 @@ fn encode(rx: Receiver<(Instant, Frame)>, mut encoder: olo_video::H264, mut mp4:
     }
     if let Some(s) = sound {
         s.finish();
+    }
+    // (No frame: nothing to finish, and the file is let go of unnamed.)
+    if frames.load(Ordering::Relaxed) == 0 {
+        return Ok(());
     }
     add_sound(&mut mp4)?;
     mp4.finish().map_err(|e| e.to_string())

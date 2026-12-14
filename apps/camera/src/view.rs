@@ -308,6 +308,8 @@ struct Starting {
     /// Set when the start is given up: the worker opens no microphone
     /// after it, and lets go of what it made.
     cancelled: Arc<AtomicBool>,
+    /// The sound lost before the recording was under way: why.
+    lost: Option<String>,
 }
 
 #[derive(Clone)]
@@ -392,6 +394,9 @@ pub struct Camera {
     recorded: u64,
     /// The recording's sound didn't start, or stopped: why.
     no_sound: Option<String>,
+    /// The camera the last capture was taken with, for its answer: the
+    /// camera may have stopped since.
+    captured: Option<Info>,
     /// A video being finished on a worker.
     saving: Option<Pending<Result<VideoSaved, String>>>,
     /// A photo, from the shutter until it is saved: the camera's next
@@ -485,6 +490,7 @@ impl Camera {
             recording: None,
             recorded: 0,
             no_sound: None,
+            captured: None,
             saving: None,
             photo_saving: None,
             closing: false,
@@ -677,17 +683,6 @@ impl Camera {
                     self.note = Some(tr!("{} was disconnected. The video was saved up to then.", camera_name(&e)).to_string());
                 }
                 self.stop_recording(cx);
-                if self.asked.is_some() {
-                    // (A video cut short is answered once it's finished.)
-                    if !recorded {
-                        self.end_request(e.to_string(), cx);
-                    }
-                    return;
-                }
-                // (A request of an agent's ends with its camera.)
-                if self.pending() {
-                    self.end_request(e.to_string(), cx);
-                }
                 self.frame = None;
                 self.countdown = None;
                 // (Kept, its thread ended, as the camera in use: the one the
@@ -696,7 +691,21 @@ impl Camera {
                     let key = s.opened.take().map(|(i, _)| i.key).or(s.asked.take());
                     s.asked = key;
                 }
+                let why = e.to_string();
                 self.problem = Some(e);
+                if self.asked.is_some() {
+                    // (A capture under way, a video cut short among them,
+                    // answers once it is saved or given up, so the answer
+                    // says what was saved.)
+                    if !self.saving_any() {
+                        self.end_request(why, cx);
+                    }
+                    return;
+                }
+                // (A request of an agent's ends with its camera.)
+                if self.pending() {
+                    self.end_request(why, cx);
+                }
                 if gone {
                     // (What's left, for the person to choose from.)
                     self.list(cx);
@@ -996,6 +1005,7 @@ impl Camera {
         self.note = None;
         self.sight = None;
         let sound = self.outside.as_ref().map_or(Microphone::Default, |o| o.sound.clone());
+        self.captured = self.opened().map(|(i, _)| i.clone());
         if let Some(o) = &mut self.outside {
             o.step = Step::Captured;
             if !o.cli {
@@ -1065,7 +1075,7 @@ impl Camera {
             },
             move |()| Msg::Started(number),
         );
-        self.starting = Some(Starting { number, stream, made, cancelled });
+        self.starting = Some(Starting { number, stream, made, cancelled, lost: None });
         cx.invalidate();
     }
 
@@ -1078,18 +1088,19 @@ impl Camera {
     }
 
     /// Recording `number` started, or couldn't: under way from now, its
-    /// first frame its thumbnail. One started as the window closes is
-    /// stopped and kept; one whose stream is no longer the one it was
-    /// started for (its camera stopped as it started) is let go of, with
-    /// nothing recorded.
+    /// first frame its thumbnail. One given up meanwhile (closing,
+    /// quitting), or whose stream is no longer the one it was started for
+    /// (its camera stopped as it started), is let go of before anything
+    /// reaches it, with nothing recorded.
     fn started(&mut self, number: u64, cx: &mut Cx<Self>) {
         let Some(starting) = self.starting.take_if(|s| s.number == number) else { return };
         let Some(started) = starting.made.take(Duration::ZERO) else { return };
         let n = starting.number;
         let streaming = self.stream.as_ref().filter(|s| s.number == starting.stream && s.opened.is_some() && self.problem.is_none());
         let started = match (started, streaming) {
+            (Ok(_), _) if starting.cancelled.load(Ordering::SeqCst) => Err(CANCELLED.to_owned()),
             (Ok(r), Some(_)) => Ok(r),
-            (Ok(_), None) => Err("The camera stopped as the video started.".to_owned()),
+            (Ok(_), None) => Err(STOPPED_AS_STARTED.to_owned()),
             (Err(e), _) => Err(e),
         };
         let (recording, feed) = match started {
@@ -1102,7 +1113,7 @@ impl Camera {
                 if self.asked.is_some() {
                     self.end_request(e, cx);
                 } else if e != CANCELLED {
-                    self.note = Some(tr!("The video couldn’t be started: {}", e).to_string());
+                    self.note = Some(tr!("The video couldn’t be started: {}", reason(&e)).to_string());
                 }
                 self.after_saving(cx);
                 return cx.invalidate();
@@ -1111,7 +1122,7 @@ impl Camera {
         let name = self.opened().map(|(i, _)| i.name.clone()).unwrap_or_default();
         if let Some(why) = &recording.silent {
             eprintln!("olo-camera: recording {name} without sound: {why}");
-            self.note = Some(tr!("Recording without sound: {}", why.clone()).to_string());
+            self.note = Some(tr!("Recording without sound: {}", reason(why)).to_string());
         }
         self.no_sound = recording.silent.clone();
         let Some(s) = &self.stream else { return };
@@ -1126,6 +1137,10 @@ impl Camera {
         self.last = Some(Last { path: None, square: None, thumb: None });
         self.recording = Some(recording);
         self.recorded = n;
+        // (The sound lost as the recording started.)
+        if let Some(why) = starting.lost {
+            self.sound_lost(why);
+        }
         if self.closing || self.quitting {
             return self.stop_recording(cx);
         }
@@ -1215,13 +1230,11 @@ impl Camera {
 
     /// A video's answer for the command line.
     fn video_answer(&self, saved: Result<VideoSaved, String>) -> serde_json::Value {
-        let camera = self.opened().map(|(i, _)| i.clone());
-        answer_json(saved.map(|s| (s.path, camera, Some(s.seconds), s.mirrored)))
+        answer_json(saved.map(|s| (s.path, self.captured.clone(), Some(s.seconds), s.mirrored)))
     }
 
     fn photo_answer(&self, taken: Result<Taken, String>) -> serde_json::Value {
-        let camera = self.opened().map(|(i, _)| i.clone());
-        answer_json(taken.map(|t| (t.path, camera, None, t.mirrored)))
+        answer_json(taken.map(|t| (t.path, self.captured.clone(), None, t.mirrored)))
     }
 
     fn menus(&self) -> Vec<Menu> {
@@ -1516,7 +1529,7 @@ impl Camera {
                 }
                 match taken {
                     Ok(t) => self.last = Some(Last { path: Some(t.path), square: t.square, thumb: None }),
-                    Err(e) => self.note = Some(tr!("The photo couldn’t be saved: {}", e).to_string()),
+                    Err(e) => self.note = Some(tr!("The photo couldn’t be saved: {}", reason(&e)).to_string()),
                 }
                 self.after_saving(cx);
             }
@@ -1534,7 +1547,7 @@ impl Camera {
                     Err(e) => {
                         // (No file: no thumbnail of it either.)
                         self.last = None;
-                        self.note = Some(tr!("The video couldn’t be saved: {}", e).to_string());
+                        self.note = Some(tr!("The video couldn’t be saved: {}", reason(&e)).to_string());
                     }
                 }
                 self.after_saving(cx);
@@ -1618,15 +1631,26 @@ impl Camera {
                 }
             }
             Msg::SoundTrouble(n, why) => {
-                if self.recording.is_some() && n == self.recorded {
-                    eprintln!("olo-camera: the sound stopped: {why}");
-                    self.note = Some(tr!("The sound stopped reaching the video: {}", why.clone()).to_string());
-                    self.no_sound = Some(why);
+                if let Some(starting) = self.starting.as_mut().filter(|s| s.number == n) {
+                    // (Said once the recording is under way.)
+                    starting.lost.get_or_insert(why);
+                } else if n == self.recorded && (self.recording.is_some() || self.saving.is_some()) {
+                    self.sound_lost(why);
                 }
             }
             // (Null: printed by the program before the restart.)
             Msg::Replay(said) if said.is_null() => olo_kit::quit(),
             Msg::Replay(said) => print_answer(said),
+        }
+    }
+
+    /// The recording's sound stopped reaching it: said in the window and
+    /// on the command line's error output.
+    fn sound_lost(&mut self, why: String) {
+        eprintln!("olo-camera: the sound stopped: {why}");
+        self.note = Some(tr!("The sound stopped reaching the video: {}", reason(&why)).to_string());
+        if self.recording.is_some() {
+            self.no_sound = Some(why);
         }
     }
 
@@ -2045,6 +2069,25 @@ fn answer_json(result: Result<(PathBuf, Option<Info>, Option<f64>, bool), String
             "camera": info.as_ref().map(|i| serde_json::json!({ "key": i.key, "name": i.name })),
         }),
         Err(e) => serde_json::json!({ "error": e }),
+    }
+}
+
+/// Why a recording was let go of: its camera stopped as it started.
+const STOPPED_AS_STARTED: &str = "The camera stopped as the video started.";
+
+/// A reason made in English (on a worker, by the sound server's client)
+/// in the person's language where the catalogs have it: whole, or each
+/// part of a chain of them (“the microphone … couldn't be opened: the
+/// microphone was disconnected”), what the catalogs don't have (the
+/// system's own error, a path) left as it is.
+fn reason(why: &str) -> String {
+    let whole = words::of_text(why);
+    if whole.as_ref() != why {
+        return whole.to_string();
+    }
+    match why.split_once(": ") {
+        Some((said, rest)) => tr!("{}: {}", words::of_text(said), reason(rest)).to_string(),
+        None => why.to_owned(),
     }
 }
 

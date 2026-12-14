@@ -57,6 +57,14 @@
 //!   with `no_move` is ended (`RecordStreamKilled`), and any other moves
 //!   to the default microphone, which becomes `fake-mic` if it was
 //!   SOURCE.
+//! - `kill-next SOURCE` ends the next record stream of microphone SOURCE
+//!   straight after its reply, before the server reads the client's next
+//!   request; `move-next SOURCE TO` moves it to microphone TO there,
+//!   `no_move` or not. Both test what a client does when its stream is
+//!   ended or moved as it opens.
+//!
+//! A record stream's latency is answered (all zero), and refused for a
+//! stream the server ended, as a server does.
 //!
 //! Stdin at its end, or never open, leaves the server running. A
 //! terminal's lines aren't read: a job in the background that read its
@@ -113,8 +121,17 @@ static SET: Mutex<Option<f64>> = Mutex::new(None);
 static DEFAULT_MIC: Mutex<Option<String>> = Mutex::new(None);
 /// The microphones a line on stdin unplugged.
 static UNPLUGGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// What lines on stdin armed for the next record stream of a microphone.
+static NEXT: Mutex<Vec<(String, Next)>> = Mutex::new(Vec::new());
 /// Every client, for the lines on stdin.
 static CLIENTS: Mutex<Vec<Weak<Mutex<Client>>>> = Mutex::new(Vec::new());
+
+/// What becomes of a record stream straight after its reply: it is ended,
+/// or moved to another microphone.
+enum Next {
+    End,
+    Move(String),
+}
 
 /// The default microphone's name: as a client set it, else the voice
 /// processing source with `FAKESOUND_VOICE`, else `fake-mic`.
@@ -422,9 +439,39 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
                 channel_map: p.channel_map,
                 buffer_attr: p.buffer_attr,
                 sink_index: index,
-                sink_name: CString::new(source).ok(),
+                sink_name: CString::new(source.as_str()).ok(),
                 ..Default::default()
             };
+            let replied = protocol::write_reply_message(&mut c.writer, seq, &reply, v);
+            // (Armed by a line on stdin: ended or moved straight after its
+            // reply, before the client's next request is read.)
+            let armed = {
+                let mut next = NEXT.lock().unwrap();
+                next.iter().position(|(of, _)| *of == source).map(|i| next.remove(i).1)
+            };
+            match armed {
+                Some(Next::End) => {
+                    c.streams.remove(&channel);
+                    eprintln!("fakesound: record stream {channel} ended straight after its reply");
+                    let _ = protocol::write_command_message(&mut c.writer, u32::MAX, &Command::RecordStreamKilled(channel), v);
+                }
+                Some(Next::Move(to)) => {
+                    if let Some((index, hz)) = mic(&to)
+                        && let Some(s) = c.streams.get_mut(&channel)
+                    {
+                        move_to(&mut c.writer, v, channel, s, &to, index, hz);
+                    }
+                }
+                None => {}
+            }
+            replied
+        }
+        Command::GetRecordLatency(p) => {
+            // (A stream the server ended is one it doesn't have.)
+            let Some(s) = c.streams.get(&p.channel) else {
+                return protocol::write_error(&mut c.writer, seq, &protocol::PulseError::NoEntity);
+            };
+            let reply = protocol::RecordLatency { sink_usec: 0, source_usec: 0, playing: !s.corked, local_time: p.now, remote_time: SystemTime::now(), write_offset: 0, read_offset: 0 };
             protocol::write_reply_message(&mut c.writer, seq, &reply, v)
         }
         Command::CorkRecordStream(p) => {
@@ -537,7 +584,8 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
 }
 
 /// A line on stdin: `move`, `force-move` or `unplug` a microphone, done
-/// to every client's record streams.
+/// to every client's record streams, or `kill-next` or `move-next`,
+/// armed for the next record stream of one.
 fn order(line: &str) {
     let (word, name) = line.split_once(' ').map_or((line, ""), |(w, n)| (w, n.trim()));
     match word {
@@ -561,6 +609,19 @@ fn order(line: &str) {
                     }
                 }
             }
+        }
+        "kill-next" | "move-next" => {
+            let (of, to) = name.split_once(' ').map_or((name, ""), |(of, to)| (of, to.trim()));
+            if mic(of).is_none() || (word == "move-next" && mic(to).is_none()) {
+                eprintln!("fakesound: can't arm {line}: there is no such microphone");
+                return;
+            }
+            let next = if word == "kill-next" { Next::End } else { Next::Move(to.to_owned()) };
+            match &next {
+                Next::End => eprintln!("fakesound: the next record stream of {of} will be ended straight after its reply"),
+                Next::Move(to) => eprintln!("fakesound: the next record stream of {of} will be moved to {to} straight after its reply"),
+            }
+            NEXT.lock().unwrap().push((of.to_owned(), next));
         }
         "unplug" => {
             if mic(name).is_none() {

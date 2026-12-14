@@ -108,11 +108,13 @@ impl Sound {
     /// [`Sound::start`] with the microphone the sound server names
     /// `microphone` (`Device::name`), not whichever is the default: the
     /// one a person agreed to. It fails if that microphone isn't there,
-    /// and the recording stays on it ([`Capture::start_fixed`]): if the
-    /// sound server moves it elsewhere or the microphone goes away, its
-    /// sound stops there (filled with silence beside the computer's, with
-    /// [`Which::Both`]) and `trouble` hears why, in words a person can
-    /// read.
+    /// or is lost before the recording has started, and the recording
+    /// stays on it ([`Capture::start_fixed`]): if the sound server then
+    /// moves it elsewhere, the microphone goes away or the server stops,
+    /// its sound stops there (filled with silence beside the computer's,
+    /// with [`Which::Both`]) and `trouble` hears why, in words a person
+    /// can read. (A loss that comes while the other streams start is kept
+    /// for the mixer, and told as soon as it runs.)
     pub fn start_from(which: Which, microphone: Option<&str>, what: &str, start: Instant, paused: &'static AtomicBool, trouble: impl Fn(String) + Send + 'static) -> Result<Sound, String> {
         let (computer, named) = (format!("{what}: the computer's sound"), format!("{what}: the microphone"));
         // (Each source, and whether it stays fixed: the microphone named.)

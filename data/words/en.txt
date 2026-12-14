@@ -2788,6 +2788,7 @@ Start Recording
 Take Photo
 That camera isn’t connected.
 The Vault service and its passwords and keys stay on this host.
+The camera stopped as the video started.
 The photo couldn’t be saved: {}
 The power modes can't set the fans
 The provider account selection will be cleared.
@@ -2804,6 +2805,18 @@ Timer
 Timer:
 Video
 Your account can’t read {}.
+can't reach the sound server
+can't record
+the camera gave no picture before the video ended
+the camera stopped before it gave the picture
+the microphone the person agreed to couldn't be opened
+the microphone the person agreed to isn't connected any more
+the microphone was disconnected
+the recorder stopped
+the sound server can't be asked about the microphone
+the sound server moved the recording to another microphone
+the sound server stopped
+there was no microphone
 {} from {} replaces {}, which is removed.
 Don’t Replace
 Remove {}?

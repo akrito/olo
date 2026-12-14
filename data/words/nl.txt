@@ -2214,6 +2214,9 @@ Op de vervaltijd
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 Bij deze pixeldichtheid lijnt hinting de letterstreken en de basislijn uit op hele pixels. Zo blijft de tekst scherp en zonder kleurranden.
 
+At {}
+Om {}
+
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 Bij {} pixels per inch worden de rode, groene en blauwe stroken van elke pixel apart getekend, zoals met ClearType. De horizontale nauwkeurigheid is een derde van een pixel.
 
@@ -8410,6 +8413,9 @@ Die camera is niet aangesloten.
 The Vault service and its passwords and keys stay on this host.
 De kluisdienst en de bijbehorende wachtwoorden en sleutels blijven op deze host staan.
 
+The camera stopped as the video started.
+De camera stopte toen de video begon.
+
 The photo couldn’t be saved: {}
 De foto kon niet worden bewaard: {}
 
@@ -8457,6 +8463,42 @@ Video
 
 Your account can’t read {}.
 Uw account kan {} niet lezen.
+
+can't reach the sound server
+de geluidsserver is niet bereikbaar
+
+can't record
+opnemen lukt niet
+
+the camera gave no picture before the video ended
+de camera gaf geen beeld voordat de video eindigde
+
+the camera stopped before it gave the picture
+de camera stopte voordat hij het beeld gaf
+
+the microphone the person agreed to couldn't be opened
+de goedgekeurde microfoon kon niet worden geopend
+
+the microphone the person agreed to isn't connected any more
+de goedgekeurde microfoon is niet meer aangesloten
+
+the microphone was disconnected
+de microfoon is losgekoppeld
+
+the recorder stopped
+de opname is gestopt
+
+the sound server can't be asked about the microphone
+de geluidsserver kan niet naar de microfoon worden gevraagd
+
+the sound server moved the recording to another microphone
+de geluidsserver zette de opname over naar een andere microfoon
+
+the sound server stopped
+de geluidsserver is gestopt
+
+there was no microphone
+er was geen microfoon
 
 {} from {} replaces {}, which is removed.
 {} uit {} vervangt {}, dat wordt verwijderd.
@@ -28005,9 +28047,6 @@ Apply {} {}
 
 Apply {}
 {} toepassen
-
-At {}
-Om {}
 
 Sharing expired for Vault item {}.
 Het delen van kluisitem {} is verlopen.

@@ -322,6 +322,10 @@ impl Reactor {
             Ok(_) => Ok(()),
             Err(err) => {
                 log::error!("Reactor error: {err}");
+                // Olo: the record streams still open are told the
+                // connection ended under them. (Every handle dropped is an
+                // `Ok` end: their owner let them go.)
+                reactor.disconnected();
                 Err(err)
             }
         });
@@ -416,6 +420,15 @@ impl Reactor {
                 }
 
                 self.read_buf.drain(..len);
+            }
+        }
+    }
+
+    // Olo: each open record stream's sink told that the connection ended.
+    fn disconnected(&mut self) {
+        if let Ok(mut state) = self.state.lock() {
+            for stream in state.record_streams.values_mut() {
+                stream.sink.disconnected();
             }
         }
     }

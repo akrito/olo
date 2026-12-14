@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-14
 
+### Camera: a failed capture's reason in the person's language
+
+*11:18* — A reason made on a worker or by the sound server's client (here a video the camera gave no picture for) is looked up in the word catalogs, so a German note is German throughout.
+
+![Camera: a failed capture's reason in the person's language](2026-12-14/111856-camera-a-failed-capture-s-reason-in-the-person-s.png)
+
 ### Camera: a video with no picture is not saved
 
 *10:24* — A video the camera sent no frame for leaves no file, and Camera says so. Photos and videos are written without a name and named only once whole, so a capture that fails or is given up leaves nothing.

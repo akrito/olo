@@ -13,11 +13,12 @@
 //! window the frame didn't draw isn't seen in it), and that is applied
 //! when the frame is presented: udev's at its vblank, headless's and
 //! winit's as they are drawn. A shown run stays with the display it was
-//! shown on: seen on another, it is lost as moved. The displays asleep
-//! or one switched off, the screen locked and the screen saver started
-//! end a shown run as each begins, not at the next tick, so a break
-//! shorter than a tick still counts. The tick ends watches whose surface
-//! has gone, and a shown run whose display was unplugged. While no watch
+//! shown on: a frame there after the window left it, or the window seen
+//! on another display, loses it as moved. The displays asleep or one
+//! switched off, the screen locked and the screen saver started end a
+//! shown run as each begins, not at the next tick, so a break shorter
+//! than a tick still counts. The tick ends watches whose surface has
+//! gone, and a shown run whose display was unplugged. While no watch
 //! exists, nothing is worked out.
 //!
 //! The global is offered on app_server's direct socket only: wlproxy
@@ -206,8 +207,9 @@ fn wire(why: Hidden) -> sight::Hidden {
 
 impl<B: Backend> AnvilState<B> {
     /// For a frame being drawn for `output` (not a mirror's): what it
-    /// shows of each watched window counted on that display. Empty, and
-    /// nothing worked out, while no watch is waiting or shown.
+    /// shows of each watched window counted on that display, and that a
+    /// window shown there has left it. Empty, and nothing worked out,
+    /// while no watch is waiting or shown.
     pub fn sight_drawn(&self, output: &Output) -> Drawn {
         let mut answers = Vec::new();
         for w in &self.sight_watches.list {
@@ -219,12 +221,16 @@ impl<B: Backend> AnvilState<B> {
             let Ok(surface) = w.surface.upgrade() else { continue };
             let window = self.window_of_surface(&surface);
             let (on, hidden) = self.sight_of(window.as_ref());
-            // (Counted on the display it's on; with no window, on the one
-            // it was shown on, or any before it was shown.)
-            let counted = match (&on, &w.run) {
-                (Some(on), _) => on == output,
-                (None, Run::Shown { on }) => on == output,
-                (None, _) => true,
+            // (Counted on the display it's on, and once shown, on the one
+            // it was shown on too: a frame there after it left is one
+            // without it, moved, even when it comes back before the other
+            // display draws. With no window, on the one it was shown on,
+            // or any before it was shown.)
+            let (counted, hidden) = match (&on, &w.run) {
+                (Some(now), Run::Shown { on }) if now != on && on == output => (true, Some(Hidden::Moved)),
+                (Some(now), _) => (now == output, hidden),
+                (None, Run::Shown { on }) => (on == output, hidden),
+                (None, _) => (true, hidden),
             };
             if counted {
                 let marked = after.is_some_and(|after| current_ticket(&surface) > after);

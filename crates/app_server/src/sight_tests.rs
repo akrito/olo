@@ -438,14 +438,29 @@ fn a_watch_is_shown_its_marked_commit_seen_and_loses_it_once_at_any_break() {
         frame(&mut rig, &panel, next());
         assert!(matches!(amber.heard(&mut rig)[..], [(_, Heard::Shown { .. })]));
 
-        // Shown on the panel, then moved to a monitor: a check says moved
-        // before any frame there, and the first frame there loses it.
+        // Shown on the panel, moved to a monitor and back before the
+        // monitor drew: the panel's frame without it in between loses it,
+        // and back on the panel it isn't shown again, nor seen at a check.
         let monitor = rig.attach("HDMI-A-1");
         let there = rig.state.space.output_geometry(&monitor).unwrap().loc;
-        rig.state.space.map_element(window.clone(), (there.x + 20, there.y + 20), false);
-        assert_eq!(amber.check(&mut rig, a, 90), not_seen(90, Hidden::Moved));
+        let on_monitor = (there.x + 20, there.y + 20);
+        rig.state.space.map_element(window.clone(), on_monitor, false);
+        frame(&mut rig, &panel, next());
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Lost(Hidden::Moved))]);
+        rig.state.space.map_element(window.clone(), home, false);
         frame(&mut rig, &panel, next());
         assert_eq!(amber.heard(&mut rig), []);
+        assert_eq!(amber.check(&mut rig, a, 89), not_seen(89, Hidden::Moved));
+
+        // Shown on the panel, then moved to the monitor: a check says
+        // moved before any frame there, and the first frame there loses
+        // it.
+        amber.mark(&mut rig, a);
+        amber.draw(&mut rig);
+        frame(&mut rig, &panel, next());
+        assert!(matches!(amber.heard(&mut rig)[..], [(_, Heard::Shown { .. })]));
+        rig.state.space.map_element(window.clone(), on_monitor, false);
+        assert_eq!(amber.check(&mut rig, a, 90), not_seen(90, Hidden::Moved));
         frame(&mut rig, &monitor, next());
         assert_eq!(amber.heard(&mut rig), [(a, Heard::Lost(Hidden::Moved))]);
 

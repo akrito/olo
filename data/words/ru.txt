@@ -2230,6 +2230,9 @@ At the time it's due
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 При такой плотности хинтинг выравнивает штрихи и базовую линию текста по целым пикселям. Текст остаётся чётким, без цветных ореолов.
 
+At {}
+В {}
+
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 При {} пикселях на дюйм красные, зелёные и синие полосы каждого пикселя рисуются отдельно, как в ClearType. Точность по горизонтали составляет треть пикселя.
 
@@ -8500,6 +8503,9 @@ That camera isn’t connected.
 The Vault service and its passwords and keys stay on this host.
 Служба сейфа, пароли и ключи останутся на этом хосте.
 
+The camera stopped as the video started.
+Камера остановилась в начале видео.
+
 The photo couldn’t be saved: {}
 Не удалось сохранить фото: {}
 
@@ -8547,6 +8553,42 @@ Video
 
 Your account can’t read {}.
 Ваша учётная запись не может прочитать {}.
+
+can't reach the sound server
+нет связи со звуковым сервером
+
+can't record
+запись невозможна
+
+the camera gave no picture before the video ended
+камера не дала ни одного кадра до конца видео
+
+the camera stopped before it gave the picture
+камера остановилась, не успев передать кадр
+
+the microphone the person agreed to couldn't be opened
+не удалось открыть подтверждённый микрофон
+
+the microphone the person agreed to isn't connected any more
+подтверждённый микрофон больше не подключён
+
+the microphone was disconnected
+микрофон отключён
+
+the recorder stopped
+запись прервалась
+
+the sound server can't be asked about the microphone
+не удаётся узнать у звукового сервера о микрофоне
+
+the sound server moved the recording to another microphone
+звуковой сервер переключил запись на другой микрофон
+
+the sound server stopped
+звуковой сервер остановился
+
+there was no microphone
+микрофона не было
 
 {} from {} replaces {}, which is removed.
 {} из {} заменяет {}, который будет удалён.
@@ -28530,9 +28572,6 @@ Apply {} {}
 
 Apply {}
 Применить {}
-
-At {}
-В {}
 
 Sharing expired for Vault item {}.
 Срок общего доступа к записи {} в Сейфе истёк.

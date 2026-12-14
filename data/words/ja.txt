@@ -2206,6 +2206,9 @@ At the time it's due
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 この画素密度ではヒンティングで文字の線とベースラインをピクセルの境界にそろえます。文字が鮮明になり、色にじみが出ません。
 
+At {}
+{}時点
+
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 1インチあたり{}ピクセルでは、ClearTypeと同じく、各ピクセルの赤、緑、青の縞を別々に描画します。横方向は3分の1ピクセルの精度になります。
 
@@ -8365,6 +8368,9 @@ That camera isn’t connected.
 The Vault service and its passwords and keys stay on this host.
 保管庫サービスと保管庫内のパスワードと鍵はこのホストに残ります。
 
+The camera stopped as the video started.
+ビデオの開始時にカメラが止まりました。
+
 The photo couldn’t be saved: {}
 写真を保存できませんでした: {}
 
@@ -8412,6 +8418,42 @@ Video
 
 Your account can’t read {}.
 お使いのアカウントは{}を読み取れません。
+
+can't reach the sound server
+サウンドサーバーに接続できません
+
+can't record
+録音できません
+
+the camera gave no picture before the video ended
+ビデオが終わるまでにカメラから画像が届きませんでした
+
+the camera stopped before it gave the picture
+カメラが画像を届ける前に止まりました
+
+the microphone the person agreed to couldn't be opened
+承認されたマイクを開けませんでした
+
+the microphone the person agreed to isn't connected any more
+承認されたマイクはもう接続されていません
+
+the microphone was disconnected
+マイクの接続が外れました
+
+the recorder stopped
+録画処理が止まりました
+
+the sound server can't be asked about the microphone
+マイクについてサウンドサーバーに問い合わせできません
+
+the sound server moved the recording to another microphone
+サウンドサーバーが録音を別のマイクに移しました
+
+the sound server stopped
+サウンドサーバーが停止しました
+
+there was no microphone
+マイクがありませんでした
 
 {} from {} replaces {}, which is removed.
 {1} の {0} が {2} を置き換えます。置き換えられるパッケージは削除されます。
@@ -27744,9 +27786,6 @@ Apply {} {}
 
 Apply {}
 {} 件の適用
-
-At {}
-{}時点
 
 Sharing expired for Vault item {}.
 保管庫の項目 {} の共有期限が切れました。

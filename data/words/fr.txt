@@ -2214,6 +2214,9 @@ At the time it's due
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 À cette densité, les traits et la ligne de base du texte sont alignés sur des pixels entiers. Le texte reste net et sans franges colorées.
 
+At {}
+À {}
+
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 À {} pixels par pouce, les bandes rouge, verte et bleue de chaque pixel sont dessinées séparément, comme avec ClearType. La précision horizontale atteint un tiers de pixel.
 
@@ -8410,6 +8413,9 @@ Cette caméra n’est pas branchée.
 The Vault service and its passwords and keys stay on this host.
 Le service du coffre, ses mots de passe et ses clés restent sur cet hôte.
 
+The camera stopped as the video started.
+La caméra s’est arrêtée au début de la vidéo.
+
 The photo couldn’t be saved: {}
 La photo n’a pas pu être enregistrée : {}
 
@@ -8457,6 +8463,42 @@ Vidéo
 
 Your account can’t read {}.
 Votre compte ne peut pas lire {}.
+
+can't reach the sound server
+impossible de joindre le serveur audio
+
+can't record
+impossible d’enregistrer
+
+the camera gave no picture before the video ended
+la caméra n’a donné aucune image avant la fin de la vidéo
+
+the camera stopped before it gave the picture
+la caméra s’est arrêtée avant de donner l’image
+
+the microphone the person agreed to couldn't be opened
+impossible d’ouvrir le micro accepté
+
+the microphone the person agreed to isn't connected any more
+le micro accepté n’est plus branché
+
+the microphone was disconnected
+le micro a été débranché
+
+the recorder stopped
+l’enregistreur s’est arrêté
+
+the sound server can't be asked about the microphone
+impossible d’interroger le serveur audio sur le micro
+
+the sound server moved the recording to another microphone
+le serveur audio a basculé l’enregistrement sur un autre micro
+
+the sound server stopped
+le serveur audio s’est arrêté
+
+there was no microphone
+il n’y avait pas de micro
 
 {} from {} replaces {}, which is removed.
 {} de {} remplace {}, qui est supprimé.
@@ -28009,9 +28051,6 @@ Appliquer {} {}
 
 Apply {}
 Appliquer {}
-
-At {}
-À {}
 
 Sharing expired for Vault item {}.
 Le partage de l’élément {} du Coffre a expiré.

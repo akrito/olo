@@ -2214,6 +2214,9 @@ Al vencer
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 A esta densidad, se ajustan los trazos y la línea base del texto a píxeles enteros. Así el texto queda nítido y sin bordes de color.
 
+At {}
+A las {}
+
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 A {} píxeles por pulgada, se dibujan por separado las franjas roja, verde y azul de cada píxel, como en ClearType. La precisión horizontal es de un tercio de píxel.
 
@@ -8410,6 +8413,9 @@ Esa cámara no está conectada.
 The Vault service and its passwords and keys stay on this host.
 El servicio de la bóveda, sus contraseñas y sus claves se conservarán en este host.
 
+The camera stopped as the video started.
+La cámara se detuvo cuando empezaba el vídeo.
+
 The photo couldn’t be saved: {}
 No se ha podido guardar la foto: {}
 
@@ -8457,6 +8463,42 @@ Vídeo
 
 Your account can’t read {}.
 Tu cuenta no puede leer {}.
+
+can't reach the sound server
+no se puede contactar con el servidor de sonido
+
+can't record
+no se puede grabar
+
+the camera gave no picture before the video ended
+la cámara no dio ninguna imagen antes de que terminara el vídeo
+
+the camera stopped before it gave the picture
+la cámara se detuvo antes de dar la imagen
+
+the microphone the person agreed to couldn't be opened
+no se pudo abrir el micrófono aceptado
+
+the microphone the person agreed to isn't connected any more
+el micrófono aceptado ya no está conectado
+
+the microphone was disconnected
+el micrófono se desconectó
+
+the recorder stopped
+la grabación se detuvo
+
+the sound server can't be asked about the microphone
+no se puede consultar el micrófono al servidor de sonido
+
+the sound server moved the recording to another microphone
+el servidor de sonido pasó la grabación a otro micrófono
+
+the sound server stopped
+el servidor de sonido se detuvo
+
+there was no microphone
+no había micrófono
 
 {} from {} replaces {}, which is removed.
 {} de {} reemplaza a {}, que se elimina.
@@ -28010,9 +28052,6 @@ Aplicar {} {}
 
 Apply {}
 Aplicar {}
-
-At {}
-A las {}
 
 Sharing expired for Vault item {}.
 Ha caducado el acceso compartido al elemento {} de la Bóveda.

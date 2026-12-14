@@ -411,6 +411,28 @@ fn a_photo_holds_its_camera_until_it_is_saved_or_the_camera_stops() {
     assert!(std::fs::read_dir(&pictures).unwrap().next().is_none(), "no photo, and nothing of one");
 }
 
+/// A camera that stops right after it gave the photo's picture doesn't
+/// cut the photo short: the command line's answer waits for the photo,
+/// and is the file saved.
+#[test]
+#[ignore = "live: Camera on a headless app_server, with app_server built"]
+fn a_photo_is_answered_as_saved_though_its_camera_stops_after_the_shutter() {
+    let rig = Rig::new();
+    let Some(desktop) = rig.desktop(None) else { return };
+    // (No picture until the shutter has gone; then one, and the camera
+    // is gone.)
+    std::fs::write(rig.path("cams/a"), "Test Camera\nrefuse: frames\n").unwrap();
+    let to = rig.path("out/photo.jpg");
+    std::fs::create_dir(rig.path("out")).unwrap();
+    let taking = rig.camera_on(&desktop, &["--photo", "--to", to.to_str().unwrap()]);
+    let pid = taking.pid();
+    rig.until_asked("the shutter", |rig| rig.shown(pid).iter().any(|(r, n, enabled)| r == "Button" && n == "Take Photo" && !enabled));
+    std::fs::write(rig.path("cams/.a.one"), "").unwrap();
+    let said = taking.answer();
+    assert_eq!(said["path"].as_str(), to.to_str(), "{said}");
+    assert!(std::fs::read(&to).is_ok_and(|b| b.starts_with(&[0xFF, 0xD8])), "the photo saved where its answer says");
+}
+
 /// A video the camera gave no picture for is no video: the command line
 /// says so, and nothing is left where it was asked for.
 #[test]
@@ -424,6 +446,30 @@ fn a_video_without_a_picture_leaves_no_file() {
     let said = rig.camera_on(&desktop, &["--video", "--seconds", "1", "--to", to.to_str().unwrap()]).answer();
     assert!(said["error"].as_str().is_some_and(|e| e.contains("no picture")), "{said}");
     assert!(std::fs::read_dir(rig.path("out")).unwrap().next().is_none(), "nothing left of the video");
+}
+
+/// The reason a capture failed is said in the person's language, as the
+/// rest of its note is: here a video the camera gave no picture for, in
+/// German.
+#[test]
+#[ignore = "live: Camera on a headless app_server, with app_server built"]
+fn a_notes_reason_is_in_the_persons_language() {
+    let rig = Rig::new();
+    let Some(desktop) = rig.desktop(None) else { return };
+    std::fs::write(rig.path("cams/a"), "Test Camera\nrefuse: frames\n").unwrap();
+    let cams = rig.path("cams");
+    let watch = rig.watch(&[&cams]);
+    let camera = rig.start(rig.on(&desktop, &[]).env("OLO_LANGUAGE", "de"));
+    let pid = camera.pid();
+    watch.until("the camera on", || on(&cams, "a"));
+    // (It counts down, then records: its status says so.)
+    assert_eq!(rig.ask(pid, serde_json::json!({ "invoke": "record" }))["ok"], true);
+    rig.until_asked("the recording", |rig| rig.shown(pid).iter().any(|(r, n, _)| r == "Status" && n.starts_with("Aufnahme ")));
+    rig.ask(pid, serde_json::json!({ "invoke": "record" }));
+    let said = "Das Video konnte nicht gesichert werden: die Kamera hat kein Bild geliefert, bevor das Video endete";
+    rig.until_asked("the note", |rig| rig.shown(pid).iter().any(|(_, n, _)| n == said));
+    rig.ask(pid, serde_json::json!({ "invoke": "close" }));
+    assert!(camera.ended().1.success());
 }
 
 /// The command line uses the camera chosen in Camera unless `--camera`

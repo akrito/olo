@@ -2214,6 +2214,9 @@ No vencimento
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 Nesta densidade, o hinting alinha os traços e a linha de base do texto a pixels inteiros. O texto fica nítido, sem franjas de cor.
 
+At {}
+Às {}
+
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 A {} pixels por polegada, as faixas vermelha, verde e azul de cada pixel são desenhadas separadamente, como no ClearType. A precisão horizontal é de um terço de pixel.
 
@@ -8410,6 +8413,9 @@ Essa câmera não está conectada.
 The Vault service and its passwords and keys stay on this host.
 O serviço do cofre, suas senhas e chaves permanecem neste host.
 
+The camera stopped as the video started.
+A câmera parou quando o vídeo começava.
+
 The photo couldn’t be saved: {}
 Não foi possível salvar a foto: {}
 
@@ -8457,6 +8463,42 @@ Vídeo
 
 Your account can’t read {}.
 Sua conta não consegue ler {}.
+
+can't reach the sound server
+não é possível acessar o servidor de som
+
+can't record
+não é possível gravar
+
+the camera gave no picture before the video ended
+a câmera não deu nenhuma imagem antes de o vídeo terminar
+
+the camera stopped before it gave the picture
+a câmera parou antes de dar a imagem
+
+the microphone the person agreed to couldn't be opened
+não foi possível abrir o microfone aprovado
+
+the microphone the person agreed to isn't connected any more
+o microfone aprovado não está mais conectado
+
+the microphone was disconnected
+o microfone foi desconectado
+
+the recorder stopped
+o gravador parou
+
+the sound server can't be asked about the microphone
+não é possível consultar o servidor de som sobre o microfone
+
+the sound server moved the recording to another microphone
+o servidor de som passou a gravação para outro microfone
+
+the sound server stopped
+o servidor de som parou
+
+there was no microphone
+não havia microfone
 
 {} from {} replaces {}, which is removed.
 {} de {} substitui {}, que é removido.
@@ -28010,9 +28052,6 @@ Aplicar {} {}
 
 Apply {}
 Aplicar {}
-
-At {}
-Às {}
 
 Sharing expired for Vault item {}.
 O compartilhamento do item {} do Cofre expirou.

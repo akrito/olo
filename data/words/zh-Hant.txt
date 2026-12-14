@@ -2206,6 +2206,9 @@ At the time it's due
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 在此像素密度下，字型微調會將筆畫和基線對齊到整像素位置。文字清晰，沒有彩邊。
 
+At {}
+{} 時的記錄
+
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 每英吋 {} 像素時，像 ClearType 一樣分別繪製每個像素的紅、綠、藍色條，橫向精度達到三分之一個像素。
 
@@ -8365,6 +8368,9 @@ That camera isn’t connected.
 The Vault service and its passwords and keys stay on this host.
 保險庫服務和其中的密碼及金鑰會保留在此主機上。
 
+The camera stopped as the video started.
+影片開始時相機停止了。
+
 The photo couldn’t be saved: {}
 無法儲存照片：{}
 
@@ -8412,6 +8418,42 @@ Video
 
 Your account can’t read {}.
 你的帳號無法讀取 {}。
+
+can't reach the sound server
+無法連線至聲音伺服器
+
+can't record
+無法錄製
+
+the camera gave no picture before the video ended
+影片結束前相機沒有給出畫面
+
+the camera stopped before it gave the picture
+相機在給出畫面之前停止了
+
+the microphone the person agreed to couldn't be opened
+無法開啟已同意的麥克風
+
+the microphone the person agreed to isn't connected any more
+已同意的麥克風已不再連接
+
+the microphone was disconnected
+麥克風已中斷連線
+
+the recorder stopped
+錄製程式停止了
+
+the sound server can't be asked about the microphone
+無法向聲音伺服器詢問麥克風
+
+the sound server moved the recording to another microphone
+聲音伺服器把錄音轉到了另一個麥克風
+
+the sound server stopped
+聲音伺服器停止了
+
+there was no microphone
+沒有麥克風
 
 {} from {} replaces {}, which is removed.
 來自 {1} 的 {0} 取代 {2}，被取代的套件將被移除。
@@ -27744,9 +27786,6 @@ Apply {} {}
 
 Apply {}
 套用 {} 項
-
-At {}
-{} 時的記錄
 
 Sharing expired for Vault item {}.
 保險庫項目 {} 的分享期限已過。

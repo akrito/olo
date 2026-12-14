@@ -2214,6 +2214,9 @@ All’ora della scadenza
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 A questa densità, l’hinting allinea i tratti e la linea di base del testo a pixel interi. Il testo rimane nitido e senza frange colorate.
 
+At {}
+Alle {}
+
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 A {} pixel per pollice, le strisce rossa, verde e blu di ogni pixel vengono disegnate separatamente, come con ClearType. La precisione orizzontale è di un terzo di pixel.
 
@@ -8410,6 +8413,9 @@ Quella fotocamera non è collegata.
 The Vault service and its passwords and keys stay on this host.
 Il servizio della cassaforte, le password e le chiavi restano su questo host.
 
+The camera stopped as the video started.
+La fotocamera si è fermata all’inizio del video.
+
 The photo couldn’t be saved: {}
 Impossibile salvare la foto: {}
 
@@ -8457,6 +8463,42 @@ Video
 
 Your account can’t read {}.
 Il tuo account non può leggere {}.
+
+can't reach the sound server
+impossibile raggiungere il server audio
+
+can't record
+impossibile registrare
+
+the camera gave no picture before the video ended
+la fotocamera non ha dato nessuna immagine prima della fine del video
+
+the camera stopped before it gave the picture
+la fotocamera si è fermata prima di dare l’immagine
+
+the microphone the person agreed to couldn't be opened
+impossibile aprire il microfono approvato
+
+the microphone the person agreed to isn't connected any more
+il microfono approvato non è più collegato
+
+the microphone was disconnected
+il microfono è stato scollegato
+
+the recorder stopped
+il registratore si è fermato
+
+the sound server can't be asked about the microphone
+impossibile chiedere al server audio del microfono
+
+the sound server moved the recording to another microphone
+il server audio ha spostato la registrazione su un altro microfono
+
+the sound server stopped
+il server audio si è fermato
+
+there was no microphone
+non c’era un microfono
 
 {} from {} replaces {}, which is removed.
 {} da {} sostituisce {}, che viene rimosso.
@@ -28010,9 +28052,6 @@ Applica {} {}
 
 Apply {}
 Applica {}
-
-At {}
-Alle {}
 
 Sharing expired for Vault item {}.
 La condivisione dell’elemento {} della Cassaforte è scaduta.

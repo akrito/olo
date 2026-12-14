@@ -244,7 +244,10 @@ in the workspace `Cargo.toml`. Drop each one once upstream has the fix.
   ends of a socket pair. A record stream's sink also hears when the
   server moves the stream to another source (`RecordSink::moved`) or
   ends it (`RecordSink::killed`), in order with its data; upstream
-  logged both and dropped them. `RecordStream::source_name` gives the
+  logged both and dropped them. It hears when the connection ends under
+  an open stream too (`RecordSink::disconnected`, from the reactor's
+  thread as it stops with an error); upstream said nothing to the
+  stream. `RecordStream::source_name` gives the
   source the server's reply says it opened. Camera keeps a video's
   microphone fixed with them (`olo_system::recording::Capture::
   start_fixed`), tested in `crates/fakesound/tests/fixed_source.rs`.

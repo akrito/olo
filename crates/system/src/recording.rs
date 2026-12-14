@@ -13,7 +13,7 @@ use std::{
     ffi::CString,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
@@ -162,43 +162,61 @@ fn open(source: Option<&str>, channels: u8, rate: u32, ms: u32, name: &str, no_m
     Ok((client, stream))
 }
 
-/// Where a fixed capture is: its source not yet checked, recorded, or
-/// lost (moved elsewhere or gone, or never the one asked for).
-const CHECKING: u8 = 0;
-const RECORDING: u8 = 1;
-const LOST: u8 = 2;
-
-/// A fixed capture's sink: its samples go to `got` only while it records
-/// the source asked for, and `lost` hears once when that ends.
-struct Fixed<G, L> {
-    got: G,
-    lost: Option<L>,
-    state: Arc<AtomicU8>,
+/// Where a fixed capture is.
+enum Fixed {
+    /// Opened, and not yet checked: its sound is dropped, and a loss is
+    /// kept here for [`Capture::start_fixed`] to fail with.
+    Checking(Option<String>),
+    /// Started: its sound goes to its owner, and a loss to `lost`.
+    Recording,
+    /// Lost after it started, or refused: nothing more is said.
+    Done,
 }
 
-impl<G, L> Fixed<G, L>
+/// A fixed capture's sink: its samples go to `got` only while it records
+/// the source asked for, and `lost` hears once if that ends after it
+/// started.
+struct FixedSink<G, L> {
+    got: G,
+    lost: Option<L>,
+    state: Arc<Mutex<Fixed>>,
+}
+
+impl<G, L> FixedSink<G, L>
 where
     L: FnOnce(String),
 {
     fn lose(&mut self, why: &str) {
-        // (Not when it was lost already, or refused as the wrong source.)
-        if self.state.swap(LOST, Ordering::AcqRel) != LOST
-            && let Some(lost) = self.lost.take()
-        {
-            lost(why.to_owned());
+        let mut state = self.state.lock().unwrap();
+        match &mut *state {
+            // (Lost before it started: `start_fixed` fails with the first
+            // reason.)
+            Fixed::Checking(early) => {
+                early.get_or_insert_with(|| why.to_owned());
+            }
+            Fixed::Recording => {
+                *state = Fixed::Done;
+                drop(state);
+                if let Some(lost) = self.lost.take() {
+                    lost(why.to_owned());
+                }
+            }
+            Fixed::Done => {}
         }
     }
 }
 
-impl<G, L> RecordSink for Fixed<G, L>
+impl<G, L> RecordSink for FixedSink<G, L>
 where
     G: FnMut(&[f32]) + Send + 'static,
     L: FnOnce(String) + Send + 'static,
 {
     fn write(&mut self, data: &[u8]) {
         // (Before the source is checked, and after it is lost, nothing:
-        // never another source's sound.)
-        if self.state.load(Ordering::Acquire) == RECORDING {
+        // never another source's sound. Only this thread ends
+        // `Recording`, so it can't end between the look and the call.)
+        let recording = matches!(*self.state.lock().unwrap(), Fixed::Recording);
+        if recording {
             (self.got)(&floats(data));
         }
     }
@@ -209,6 +227,10 @@ where
 
     fn killed(&mut self) {
         self.lose("the microphone was disconnected");
+    }
+
+    fn disconnected(&mut self) {
+        self.lose("the sound server stopped");
     }
 }
 
@@ -231,26 +253,52 @@ impl Capture {
     /// Record the source the sound server names `source` and no other,
     /// as [`Capture::start`] does: a microphone a person agreed to. The
     /// server is asked not to move the stream, and it fails if the server
-    /// opens another source. If the server moves it all the same, or
-    /// ends it (the microphone unplugged), nothing more reaches `got`,
-    /// and `lost` hears why once, on the client's thread, in words a
-    /// person can read. `lost` must not wait for the stream or drop the
-    /// capture: the client's thread runs it.
+    /// opens another source, or if the stream is moved or ended before it
+    /// returns (with why, in words a person can read; `lost` doesn't hear
+    /// of that). Once it has returned, if the server moves the stream all
+    /// the same, ends it (the microphone unplugged) or stops, nothing more
+    /// reaches `got`, and `lost` hears why once, on the client's thread.
+    /// `lost` must not wait for the stream or drop the capture: the
+    /// client's thread runs it.
     pub fn start_fixed(source: &str, channels: u8, name: &str, got: impl FnMut(&[f32]) + Send + 'static, lost: impl FnOnce(String) + Send + 'static) -> Result<Capture, String> {
-        let state = Arc::new(AtomicU8::new(CHECKING));
-        let sink = Fixed { got, lost: Some(lost), state: state.clone() };
+        let state = Arc::new(Mutex::new(Fixed::Checking(None)));
+        let sink = FixedSink { got, lost: Some(lost), state: state.clone() };
         let (client, stream) = open(Some(source), channels, RATE, 40, name, true, sink)?;
+        let refuse = |stream: RecordStream, why: String| -> Result<Capture, String> {
+            *state.lock().unwrap() = Fixed::Done;
+            let _ = futures_lite::future::block_on(stream.delete());
+            Err(why)
+        };
         let opened = stream.source_name().map(|n| n.to_string_lossy().into_owned());
         if opened.as_deref() != Some(source) {
-            state.store(LOST, Ordering::Release);
-            let _ = futures_lite::future::block_on(stream.delete());
-            return Err(match opened {
-                Some(other) => format!("the sound server opened the microphone “{other}”, not “{source}”"),
-                None => format!("the sound server didn't say which microphone it opened for “{source}”"),
-            });
+            return refuse(
+                stream,
+                match opened {
+                    Some(other) => format!("the sound server opened the microphone “{other}”, not “{source}”"),
+                    None => format!("the sound server didn't say which microphone it opened for “{source}”"),
+                },
+            );
         }
-        // (Moved or ended already: `lost` has heard, and it stays lost.)
-        let _ = state.compare_exchange(CHECKING, RECORDING, Ordering::AcqRel, Ordering::Acquire);
+        // A round trip on the stream's own connection, which carries the
+        // server's word of a move or an end in order: once its answer has
+        // come, whatever the server said straight after opening the stream
+        // has reached the sink. (Its answer, or an error, is only the
+        // sign.)
+        let _ = futures_lite::future::block_on(stream.timing_info());
+        // (Lost meanwhile: done at once, so no sound of where it went
+        // reaches `got`.)
+        let early = {
+            let mut state = state.lock().unwrap();
+            let early = match &mut *state {
+                Fixed::Checking(early) => early.take(),
+                _ => None,
+            };
+            *state = if early.is_some() { Fixed::Done } else { Fixed::Recording };
+            early
+        };
+        if let Some(why) = early {
+            return refuse(stream, why);
+        }
         Ok(Capture { stream: Some(stream), _client: client })
     }
 }

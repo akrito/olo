@@ -69,6 +69,11 @@ pub trait RecordSink: Send + 'static {
     /// Olo: the server ended the stream (its source went away, say). No
     /// data comes after it. A closure used as a sink ignores it.
     fn killed(&mut self) {}
+
+    /// Olo: the connection to the server ended while the stream was open
+    /// (the server stopped, or the socket failed). No data comes after
+    /// it. A closure used as a sink ignores it.
+    fn disconnected(&mut self) {}
 }
 
 impl<T> RecordSink for T

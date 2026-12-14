@@ -8080,9 +8080,15 @@ moves every microphone's record stream to SOURCE, except those made
 with `no_move`; `force-move SOURCE` moves those too, as a server that
 disregards the flag would; and `unplug SOURCE` ends a `no_move` stream
 on that microphone (`RecordStreamKilled`), moves any other to the
-default, and makes `fake-mic` the default if SOURCE was. Each change is
-said on stderr. `crates/fakesound/tests/fixed_source.rs` uses them on
-`recording::Capture::start_fixed`.
+default, and makes `fake-mic` the default if SOURCE was. `kill-next
+SOURCE` ends the next record stream of that microphone straight after
+its reply, and `move-next SOURCE TO` moves it to TO there, before the
+server reads the client's next request: what a client meets as a stream
+opens. Each change is said on stderr. A record stream's latency is
+answered (all zero), and refused for one the server ended.
+`crates/fakesound/tests/fixed_source.rs` uses all of it on
+`recording::Capture::start_fixed`, and stops the server under a
+recording.
 
 The stand-in accepts any cookie length. PipeWire rejects an empty
 cookie, which used to silence previews and the start-up sound on a
@@ -17057,12 +17063,17 @@ recording's bubble does.
   as Screenshot names its recordings (`Photo 2026-12-12 at
   14.03.22.jpg`, `Video 2026-12-12 at 14.03.22.mp4`, with " (2)" after a
   name already taken). Each is written to a file without a name, made
-  in its folder (`O_TMPFILE`; a hidden `.NAME.part` where the file
-  system can't), and named only once it is whole (`apps/camera/src/file.rs`):
-  a capture that fails or is given up leaves nothing, and a finished one
-  never takes the place of a file another program put at its name, nor
-  removes it. A video the camera gave no picture for is not saved, and
-  says so. A video is H.264 from OpenH264 at 30 frames a
+  in its folder (`O_TMPFILE`), and named from its open descriptor only
+  once it is whole (`apps/camera/src/file.rs`): a capture that fails or
+  is given up leaves nothing, and a finished one never takes the place
+  of a file another program put at its name, nor removes it. Where the
+  file system can't make a file without a name, the file is made in a
+  private folder of Camera's beside it (mode 0700) and named from its
+  descriptor the same way, so a file put at its name there is never
+  named in its place; where neither works (FAT, with no hard links) the
+  capture fails. A video the camera gave no picture for is not saved,
+  and says so; a failure of the encoder or the file before the first
+  picture is said as it is. A video is H.264 from OpenH264 at 30 frames a
   second, each frame lasting until the next comes, with the microphone in
   AAC through `olo_video::sound`. The encoder runs in OpenH264's camera
   mode, held to the bitrate `olo_video::bitrate` gives (6.2 Mbit/s at
@@ -17074,7 +17085,8 @@ recording's bubble does.
   without sound, and the window says why as the recording starts. When
   the sound stops part way (an AAC encoder error, through
   `Sound::start`'s `trouble` callback), the window says so when it
-  happens. Stop finishes the file on a worker, so the window keeps
+  happens, and so it does of a loss that comes as the recording starts
+  or as it is finished after Stop. Stop finishes the file on a worker, so the window keeps
   answering, and "Saving the video…" shows meanwhile. Closing the
   window or quitting right after Stop waits for the file to be finished,
   then the window goes. A photo is under way from its shutter: the
@@ -17083,7 +17095,14 @@ recording's bubble does.
   the Camera menu, closing, quitting and the window going out of sight
   wait for it. A camera that stops first ends the wait, with no photo.
   A video still starting when the window closes or the program quits is
-  given up: its microphone isn't opened, and nothing is left of it.
+  given up: its microphone isn't opened, and nothing is left of it. The
+  start asks again right before the microphone opens and as the window
+  takes the started recording, so one given up meanwhile records
+  nothing. The reasons in these notes are in the person's language:
+  those made on a worker or by the sound server's client are looked up
+  whole, or each part of a chain of them ("… couldn't be opened: the
+  microphone was disconnected"), in the word catalogs (`reason` in
+  `apps/camera/src/view.rs`); a system's own error stays as it is.
   Edit ▸ Copy copies the last photo.
 - **When the camera is on.** Only while the window is shown. Closing the
   window, minimizing it or leaving its workspace ends the stream
@@ -17153,10 +17172,13 @@ recording's bubble does.
   sound server is asked not to move that recording, and the recording
   fails unless the server's reply names that microphone
   (`olo_video::sound::Sound::start_from`,
-  `olo_system::recording::Capture::start_fixed`). If the server moves
-  the recording anyway or the microphone is unplugged, the sound stops
-  there, never another microphone's, and Camera hears why
-  (`record::Recording::start`'s `trouble`). With
+  `olo_system::recording::Capture::start_fixed`). The recording also
+  fails if the server moves or ends that stream before it has started:
+  a round trip on the stream's connection, after the server's reply,
+  makes sure the server's word of that has come. If the server moves
+  the recording later, the microphone is unplugged or the server stops,
+  the sound stops there, never another microphone's, and Camera hears
+  why (`record::Recording::start`'s `trouble`). With
   voice processing on, the alert says the microphone is recorded
   without it: the processed source follows the default, which can
   move. The recording fails, with why, if that microphone is gone. With
@@ -17227,7 +17249,9 @@ recording's bubble does.
   above), then prints one line of JSON:
   the file's `path`, its `bytes`, a video's `seconds`, whether it is
   `mirrored` and the `camera`'s key and name, or an `error`, with exit
-  status 1. A camera asked for
+  status 1. A camera that stops while the capture is under way or being
+  saved doesn't answer for it: the capture does, so the answer says
+  what was saved. A camera asked for
   that isn't connected is an error, never a capture with another.
 - **Stand-ins.** `OLO_CAMERA_FAKE=1` gives Camera one stand-in, "Test
   Camera"; `tools/dev/ui-lint` runs Camera with it. Set to a folder,
@@ -17235,7 +17259,10 @@ recording's bubble does.
   its key, its first line its name, and a line `refuse: busy`,
   `denied`, `unreadable` or `bandwidth` makes opening it fail that way.
   With `refuse: frames` it opens but sends no frame until it is
-  unplugged, for a photo or video that waits on the camera.
+  unplugged, for a photo or video that waits on the camera, or until a
+  file `.KEY.one` is put beside it: then it sends one frame, removes
+  that file and is gone, as a camera that fails right after the
+  shutter's picture.
   A stand-in streams a moving pattern at the size asked for while it
   holds a lock on its file (another program holding it is "busy") and
   keeps a file `.KEY.streaming` beside it, removed after the lock is let

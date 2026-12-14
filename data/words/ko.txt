@@ -2206,6 +2206,9 @@ At the time it's due
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 이 픽셀 밀도에서는, 힌팅을 적용해 글자의 획과 기준선을 픽셀 경계에 맞춥니다. 색 번짐 없이 글자가 선명해집니다.
 
+At {}
+{} 기준
+
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 인치당 {}픽셀에서는 ClearType과 같이 픽셀의 빨강, 초록, 파랑 줄무늬를 따로 그립니다. 가로 방향으로 3분의 1픽셀까지 세밀하게 그릴 수 있습니다.
 
@@ -8365,6 +8368,9 @@ That camera isn’t connected.
 The Vault service and its passwords and keys stay on this host.
 금고 서비스와 저장된 암호 및 키는 이 호스트에 그대로 남습니다.
 
+The camera stopped as the video started.
+비디오가 시작될 때 카메라가 멈췄습니다.
+
 The photo couldn’t be saved: {}
 사진을 저장하지 못했습니다: {}
 
@@ -8412,6 +8418,42 @@ Video
 
 Your account can’t read {}.
 사용자 계정에서 {}을(를) 읽을 수 없습니다.
+
+can't reach the sound server
+사운드 서버에 연결할 수 없습니다
+
+can't record
+녹음할 수 없습니다
+
+the camera gave no picture before the video ended
+비디오가 끝나기 전에 카메라가 화면을 보내지 않았습니다
+
+the camera stopped before it gave the picture
+카메라가 화면을 보내기 전에 멈췄습니다
+
+the microphone the person agreed to couldn't be opened
+승인한 마이크를 열지 못했습니다
+
+the microphone the person agreed to isn't connected any more
+승인한 마이크가 더 이상 연결되어 있지 않습니다
+
+the microphone was disconnected
+마이크 연결이 끊어졌습니다
+
+the recorder stopped
+녹화기가 멈췄습니다
+
+the sound server can't be asked about the microphone
+사운드 서버에 마이크를 확인할 수 없습니다
+
+the sound server moved the recording to another microphone
+사운드 서버가 녹음을 다른 마이크로 옮겼습니다
+
+the sound server stopped
+사운드 서버가 멈췄습니다
+
+there was no microphone
+마이크가 없었습니다
 
 {} from {} replaces {}, which is removed.
 {1}의 {0}이(가) {2}을(를) 대체하며, 대체되는 패키지는 제거됩니다.
@@ -27744,9 +27786,6 @@ Apply {} {}
 
 Apply {}
 {}개 적용
-
-At {}
-{} 기준
 
 Sharing expired for Vault item {}.
 금고 항목 {}의 공유 기간이 만료되었습니다.

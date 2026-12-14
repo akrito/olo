@@ -84,7 +84,10 @@ pub enum Source {
     /// The file's name is the camera's key and node, its first line the
     /// camera's name. A line `refuse: busy` (or `denied`, `unreadable`,
     /// `bandwidth`) makes opening it fail as a real camera would; with
-    /// `refuse: frames` it opens but sends no frame until it is unplugged.
+    /// `refuse: frames` it opens but sends no frame until it is unplugged,
+    /// or until a file `.KEY.one` is put beside it: then it sends one
+    /// frame, removes that file, and is gone, as a camera that fails
+    /// right after a picture.
     /// Removing the file unplugs the camera and ends its stream. While a
     /// stand-in streams, its file is locked (`flock`), so a second
     /// program finds it busy, and a file `.KEY.streaming` is beside it,
@@ -262,7 +265,8 @@ fn open_stand_in(dir: &Path, id: Option<&str>, want: (u32, u32)) -> Result<Camer
     }
     let mark = dir.join(format!(".{}.streaming", s.info.key));
     let _ = File::create(&mark);
-    let held = Held { file: Some(file), path: s.path, mark, frames: s.refuse.as_deref() != Some("frames") };
+    let one = dir.join(format!(".{}.one", s.info.key));
+    let held = Held { file: Some(file), path: s.path, mark, frames: s.refuse.as_deref() != Some("frames"), one, gave_one: false };
     Ok(Camera { info: s.info, format: "fake".into(), width: want.0, height: want.1, source: Feed::Fake { started: Instant::now(), shown: 0, held: Some(held) } })
 }
 
@@ -274,6 +278,10 @@ struct Held {
     mark: PathBuf,
     /// It sends frames (not one with `refuse: frames`).
     frames: bool,
+    /// The file that lets one frame through where it sends none, and
+    /// whether it has: it is gone after that one.
+    one: PathBuf,
+    gave_one: bool,
 }
 
 impl Drop for Held {
@@ -836,9 +844,17 @@ impl Camera {
                 }
             }
             Feed::Fake { started, shown, held } => {
-                if let Some(Held { file: Some(file), path, frames: false, .. }) = held {
-                    // (A frame time at a time, looking for the unplug.)
+                if let Some(Held { file: Some(file), path, frames: false, one, gave_one, .. }) = held {
+                    if *gave_one {
+                        return Err(Error::Gone { name: self.info.name.clone() });
+                    }
+                    // (A frame time at a time, looking for the unplug, or
+                    // the one frame a test lets through.)
                     while still_there(file, path) {
+                        if std::fs::remove_file(&*one).is_ok() {
+                            *gave_one = true;
+                            return Ok(Frame { width, height, bgra: pattern(width, height, started.elapsed().as_secs_f32()) });
+                        }
                         std::thread::sleep(Duration::from_secs_f64(1.0 / 30.0));
                     }
                 }
