@@ -36,6 +36,9 @@ mod shared_string;
 mod shared_uri;
 #[cfg(test)]
 mod shown_tests;
+mod sight;
+#[cfg(test)]
+mod sight_tests;
 mod stage;
 pub use stage::WindowState;
 mod arc_cow;
@@ -74,6 +77,7 @@ pub use scene::*;
 pub use scroll::{FocusHandle, ScrollHandle};
 pub use shared_string::*;
 pub use shared_uri::*;
+pub use sight::{SightEnd, SightEvent, SightWatch};
 pub use stats::FrameStats;
 pub use style::*;
 pub use styled::*;

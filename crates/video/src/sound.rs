@@ -1,7 +1,8 @@
 //! A recording's sound: what the computer plays (the default output's
 //! monitor) and the microphone, either or both, mixed into stereo at
-//! 48 kHz and encoded as AAC as it comes (`olo_video::aac`), its access
-//! units handed to the MP4 (`take`). The streams' pieces come on the
+//! 48 kHz and encoded as AAC as it comes ([`crate::aac`]), its access
+//! units handed to the MP4 ([`Sound::units`]). Screenshot's screen
+//! recordings and Camera's videos record with it (feature `sound`). The streams' pieces come on the
 //! sound client's thread; a thread of its own mixes and encodes them,
 //! woken by each piece (nothing polled). While the recording is paused
 //! the sound is dropped too, so the two stay together.
@@ -15,8 +16,8 @@ use std::{
     time::Instant,
 };
 
-use olo_system::recording::{COMPUTER, Capture, RATE};
-use olo_video::aac::{self, Aac};
+use crate::aac::{self, Aac};
+use olo_system::recording::{COMPUTER, Capture, CaptureStart, RATE};
 
 /// Bits a second of the sound.
 pub const BITRATE: u32 = 160_000;
@@ -58,10 +59,12 @@ impl Which {
 
 /// Each stream's samples (stereo, interleaved) not mixed yet, and how
 /// many it has had in all (silence it was filled with too), from the
-/// recording's start.
+/// recording's start; and why the microphone was lost, not yet told.
 struct Bufs {
     data: Vec<Vec<f32>>,
     had: Vec<usize>,
+    lost: Option<String>,
+    done: bool,
 }
 
 impl Bufs {
@@ -78,12 +81,11 @@ impl Bufs {
 struct Shared {
     bufs: Mutex<Bufs>,
     woken: Condvar,
-    done: AtomicBool,
 }
 
 /// The sound being recorded.
 pub struct Sound {
-    _streams: Vec<Capture>,
+    streams: Vec<Capture>,
     shared: Arc<Shared>,
     /// Access units encoded, not yet in the file.
     out: Arc<Mutex<Vec<Vec<u8>>>>,
@@ -94,20 +96,49 @@ pub struct Sound {
 impl Sound {
     /// Start recording `which` from now (`start`, the video's first
     /// moment: a stream that comes later is lined up with silence);
-    /// `paused` says when to drop what comes.
-    pub fn start(which: Which, start: Instant, paused: &'static AtomicBool) -> Result<Sound, String> {
-        let sources: Vec<(Option<&str>, &str)> = match which {
+    /// `paused` says when to drop what comes. `what` names the streams in
+    /// the sound server ("Recording the screen": "Recording the screen:
+    /// the microphone"). `trouble` hears, on the mixer's thread, when the
+    /// sound stops reaching the file after it started (its encoder
+    /// failed, or [`Sound::start_from`]'s microphone was lost), once.
+    pub fn start(which: Which, what: &str, start: Instant, paused: &'static AtomicBool, trouble: impl Fn(String) + Send + 'static) -> Result<Sound, String> {
+        Self::start_from(&CaptureStart::default(), which, None, what, start, paused, trouble)
+    }
+
+    /// [`Sound::start`] with the microphone the sound server names
+    /// `microphone` (`Device::name`), not whichever is the default: the
+    /// one a person agreed to. It fails if that microphone isn't there,
+    /// or is lost before the recording has started, and the recording
+    /// stays on it ([`Capture::start_fixed`]): if the sound server then
+    /// moves it elsewhere, the microphone goes away or the server stops,
+    /// its sound stops there (filled with silence beside the computer's,
+    /// with [`Which::Both`]) and `trouble` hears why, in words a person
+    /// can read. (A loss that comes while the other streams start is kept
+    /// for the mixer, and told as soon as it runs.)
+    pub fn start_from(
+        opening: &CaptureStart,
+        which: Which,
+        microphone: Option<&str>,
+        what: &str,
+        start: Instant,
+        paused: &'static AtomicBool,
+        trouble: impl Fn(String) + Send + 'static,
+    ) -> Result<Sound, String> {
+        let (computer, named) = (format!("{what}: the computer's sound"), format!("{what}: the microphone"));
+        // (Each source, and whether it stays fixed: the microphone named.)
+        let mic = (microphone, named.as_str(), microphone.is_some());
+        let sources: Vec<(Option<&str>, &str, bool)> = match which {
             Which::Nothing => return Err("no sound asked for".into()),
-            Which::Computer => vec![(Some(COMPUTER), "Recording the screen: the computer's sound")],
-            Which::Microphone => vec![(None, "Recording the screen: the microphone")],
-            Which::Both => vec![(Some(COMPUTER), "Recording the screen: the computer's sound"), (None, "Recording the screen: the microphone")],
+            Which::Computer => vec![(Some(COMPUTER), &computer, false)],
+            Which::Microphone => vec![mic],
+            Which::Both => vec![(Some(COMPUTER), &computer, false), mic],
         };
         let aac = Aac::new(RATE, 2, BITRATE)?;
         let track = aac.track();
         let n = sources.len();
-        let shared = Arc::new(Shared { bufs: Mutex::new(Bufs { data: vec![Vec::new(); n], had: vec![0; n] }), woken: Condvar::new(), done: AtomicBool::new(false) });
+        let shared = Arc::new(Shared { bufs: Mutex::new(Bufs { data: vec![Vec::new(); n], had: vec![0; n], lost: None, done: false }), woken: Condvar::new() });
         let mut streams = Vec::new();
-        for (i, (source, name)) in sources.into_iter().enumerate() {
+        for (i, (source, name, fixed)) in sources.into_iter().enumerate() {
             let sh = shared.clone();
             let mut first = true;
             let got = move |samples: &[f32]| {
@@ -115,6 +146,9 @@ impl Sound {
                     return;
                 }
                 let mut bufs = sh.bufs.lock().unwrap_or_else(|e| e.into_inner());
+                if bufs.done {
+                    return;
+                }
                 // Lined up with the video: silence for the time before
                 // this stream's first sound (less the piece itself), but
                 // what it was given already while it was late.
@@ -136,14 +170,24 @@ impl Sound {
                     sh.woken.notify_one();
                 }
             };
-            streams.push(Capture::start(source, 2, name, got)?);
+            let sh = shared.clone();
+            let lost = move |why: String| {
+                sh.bufs.lock().unwrap_or_else(|e| e.into_inner()).lost = Some(why);
+                sh.woken.notify_one();
+            };
+            let capture = match source {
+                Some(mic) if fixed => Capture::start_fixed(opening, mic, 2, name, got, lost)?,
+                None => Capture::start_default(opening, 2, name, got, lost)?,
+                Some(monitor) => Capture::start(Some(monitor), 2, name, got)?,
+            };
+            streams.push(capture);
         }
         let out: Arc<Mutex<Vec<Vec<u8>>>> = Arc::default();
         let worker = {
             let (shared, out) = (shared.clone(), out.clone());
-            std::thread::Builder::new().name("recording sound".into()).spawn(move || mix(aac, &shared, &out)).map_err(|e| e.to_string())?
+            std::thread::Builder::new().name("recording sound".into()).spawn(move || mix(aac, &shared, &out, trouble)).map_err(|e| e.to_string())?
         };
-        Ok(Sound { _streams: streams, shared, out, track, worker: Some(worker) })
+        Ok(Sound { streams, shared, out, track, worker: Some(worker) })
     }
 
     /// The MP4's description of the sound.
@@ -157,10 +201,21 @@ impl Sound {
     }
 
     /// Stop: what's left mixed, encoded and handed over.
-    pub fn finish(mut self) {
-        self._streams.clear();
-        self.shared.done.store(true, Ordering::SeqCst);
-        self.shared.woken.notify_one();
+    pub fn finish(self) {
+        drop(self);
+    }
+}
+
+// The recorder can fail before its worker starts, or return early from
+// encoding. In each case close the inputs before draining the mixer.
+impl Drop for Sound {
+    fn drop(&mut self) {
+        self.streams.clear();
+        {
+            let mut bufs = self.shared.bufs.lock().unwrap_or_else(|e| e.into_inner());
+            bufs.done = true;
+            self.shared.woken.notify_one();
+        }
         if let Some(w) = self.worker.take() {
             let _ = w.join();
         }
@@ -170,14 +225,19 @@ impl Sound {
 /// The mixer and encoder: whole frames as both streams have them (one
 /// falling more than a second behind is filled with silence), the rest
 /// at the end.
-fn mix(mut aac: Aac, shared: &Shared, out: &Mutex<Vec<Vec<u8>>>) {
+fn mix(mut aac: Aac, shared: &Shared, out: &Mutex<Vec<Vec<u8>>>, trouble: impl Fn(String)) {
+    let mut told = false;
     let frame = aac::FRAME * 2;
     let mut pcm: Vec<i16> = Vec::with_capacity(frame);
     loop {
-        let (ready, done) = {
+        let (ready, done, lost) = {
             let mut bufs = shared.bufs.lock().unwrap_or_else(|e| e.into_inner());
             loop {
-                let done = shared.done.load(Ordering::SeqCst);
+                // (The microphone lost: told outside the lock.)
+                if let Some(why) = bufs.lost.take() {
+                    break (Vec::new(), false, Some(why));
+                }
+                let done = bufs.done;
                 let longest = bufs.data.iter().map(Vec::len).max().unwrap_or(0);
                 // (A stream that has stalled, or not started: silence for
                 // it, a second behind.)
@@ -196,11 +256,16 @@ fn mix(mut aac: Aac, shared: &Shared, out: &Mutex<Vec<Vec<u8>>>) {
                             *m += s;
                         }
                     }
-                    break (mixed, done);
+                    break (mixed, done, None);
                 }
                 bufs = shared.woken.wait(bufs).unwrap_or_else(|e| e.into_inner());
             }
         };
+        if let Some(why) = lost
+            && !std::mem::replace(&mut told, true)
+        {
+            trouble(why);
+        }
         let mut units = Vec::new();
         for chunk in ready.chunks(frame) {
             pcm.clear();
@@ -210,7 +275,11 @@ fn mix(mut aac: Aac, shared: &Shared, out: &Mutex<Vec<Vec<u8>>>) {
             match aac.encode(&pcm) {
                 Ok(Some(au)) => units.push(au),
                 Ok(None) => {}
-                Err(e) => eprintln!("olo-screenshot: sound: {e}"),
+                Err(e) => {
+                    if !std::mem::replace(&mut told, true) {
+                        trouble(e);
+                    }
+                }
             }
         }
         if done {

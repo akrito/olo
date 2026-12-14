@@ -180,6 +180,9 @@ No se puede leer /etc/hosts: {}
 10 Minutes Before
 10 minutos antes
 
+10 Seconds
+10 segundos
+
 10 minutes
 10 minutos
 
@@ -284,6 +287,9 @@ Reloj de 24 horas
 
 26 weeks
 26 semanas
+
+3 Seconds
+3 segundos
 
 3 days
 3 días
@@ -1628,6 +1634,24 @@ Otra ventana
 Another account
 Otra cuenta
 
+Another program asked Camera for a photo with {}. It will be saved to {}.
+Otro programa ha pedido a Cámara una foto con {}. Se guardará en {}.
+
+Another program asked Camera for a video with {} and {}. It will be saved to {}.
+Otro programa ha pedido a Cámara un vídeo con {} y {}. Se guardará en {}.
+
+Another program asked Camera for a video with {} and {}. The microphone is recorded without voice processing. It will be saved to {}.
+Otro programa ha pedido a Cámara un vídeo con {} y {}. El micrófono se graba sin procesamiento de voz. El vídeo se guardará en {}.
+
+Another program asked Camera for a video with {}, without sound. It will be saved to {}.
+Otro programa ha pedido a Cámara un vídeo con {}, sin sonido. Se guardará en {}.
+
+Another program asked for a photo. Press Escape to cancel.
+Otro programa ha pedido una foto. Pulsa Escape para cancelar.
+
+Another program asked for a video. Press Escape to cancel.
+Otro programa ha pedido un vídeo. Pulsa Escape para cancelar.
+
 Another program has the phone
 Otro programa tiene el teléfono
 
@@ -1637,8 +1661,17 @@ Otro programa tiene los perfiles de mensajes del teléfono (el obexd de BlueFerr
 Another program is changing packages (pacman, perhaps in a terminal). Try again once it’s done.
 Otro programa está cambiando paquetes (pacman, quizá en una terminal). Vuelva a intentarlo cuando termine.
 
+Another program is using {}.
+Otro programa está usando {}.
+
 Another program set the fans’ curves
 Otro programa fijó las curvas de los ventiladores
+
+Another program’s photo was cancelled because Camera’s window was out of sight.
+Se canceló la foto de otro programa porque la ventana de Cámara no estaba a la vista.
+
+Another program’s video was cancelled because Camera’s window was out of sight.
+Se canceló el vídeo de otro programa porque la ventana de Cámara no estaba a la vista.
 
 Another skill of this name is there
 Ahí hay otra habilidad con este nombre
@@ -2180,6 +2213,9 @@ Al vencer
 
 At this density, text is hinted so its stems and baseline fall on whole pixels, crisp without colour fringes.
 A esta densidad, se ajustan los trazos y la línea base del texto a píxeles enteros. Así el texto queda nítido y sin bordes de color.
+
+At {}
+A las {}
 
 At {} pixels per inch, each pixel's red, green and blue stripes are drawn separately, as ClearType does: a third of a pixel's sharpness across.
 A {} píxeles por pulgada, se dibujan por separado las franjas roja, verde y azul de cada píxel, como en ClearType. La precisión horizontal es de un tercio de píxel.
@@ -2918,6 +2954,12 @@ Procedencia:
 Camera
 Cámara
 
+Camera can’t read the picture {} sends.
+Cámara no puede leer la imagen que envía {}.
+
+Camera couldn’t open {}.
+Cámara no ha podido abrir {}.
+
 Can't make {}: {}
 No se puede crear {}: {}
 
@@ -3640,6 +3682,9 @@ Cerrar pestaña
 Close Window
 Cerrar ventana
 
+Close the camera there, then try again.
+Cierra la cámara allí y vuelve a intentarlo.
+
 Close the window
 Cerrar la ventana
 
@@ -3847,6 +3892,9 @@ Hosts configurados
 Confirm
 Confirmar
 
+Confirm on Screen
+Confirmar en pantalla
+
 Confirm the Code
 Confirma el código
 
@@ -3877,8 +3925,26 @@ Conectar Google Drive…
 Connect Remote Host…
 Conectar host remoto…
 
+Connect a camera, and it shows here.
+Conecta una cámara y aparecerá aquí.
+
 Connect automatically when you put them in near this computer
 Conectar automáticamente al ponértelos cerca de este ordenador
+
+Connect it again, or choose another in the Camera menu.
+Vuelve a conectarla o elige otra en el menú Cámara.
+
+Connect it again, or use another camera.
+Vuelve a conectarla o usa otra cámara.
+
+Connect it again.
+Vuelve a conectarla.
+
+Connect it to a port on the computer itself, or disconnect another camera on the same hub.
+Conéctala a un puerto del propio ordenador o desconecta otra cámara del mismo concentrador.
+
+Connect it, or choose another in the Camera menu.
+Conéctala o elige otra en el menú Cámara.
 
 Connect to a host before adding to its Vault.
 Conéctate a un host antes de añadir a su Bóveda.
@@ -8128,6 +8194,9 @@ Ejecuta el servidor Rex de este ordenador. Ábrelo para que tus otros dispositiv
 It runs with no terminal: nothing reads what is typed.
 Se ejecuta sin terminal: nada lee lo que se escribe.
 
+It sends {}. Camera reads MJPEG, YUYV and NV12.
+Envía {}. Cámara lee MJPEG, YUYV y NV12.
+
 It sits across the whole tab now.
 Ahora ocupa todo el ancho de la pestaña.
 
@@ -8254,11 +8323,20 @@ Su programa dice que está en esta
 Launch options to remove · {}
 Opciones de inicio que se eliminarán · {}
 
+Mirror Preview
+Reflejar la vista previa
+
 Moving the Vault
 Trasladando la bóveda
 
 New items are shared with this project’s agents.
 Los elementos nuevos se comparten con los agentes del proyecto.
+
+Next Camera
+Cámara siguiente
+
+No Camera
+Ninguna cámara
 
 Olo can’t verify the fan record
 Olo no puede verificar el registro de ventiladores
@@ -8266,11 +8344,29 @@ Olo no puede verificar el registro de ventiladores
 Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.
 Olo no pudo guardar tu elección de Chrome. Vuelve a intentarlo o elige «Descargar la de Olo».
 
+Olo found no camera on this computer.
+Olo no ha encontrado ninguna cámara en este ordenador.
+
+Olo isn’t allowed to open {}.
+Olo no tiene permiso para abrir {}.
+
 Olo saved your choice but couldn’t start the installed Chrome.
 Olo guardó tu elección, pero no pudo abrir el Chrome instalado.
 
 Olo’s fan curve
 Curva de ventilador de Olo
+
+Open Pictures Folder
+Abrir la carpeta Imágenes
+
+Open Videos Folder
+Abrir la carpeta Vídeos
+
+Photo
+Foto
+
+Recording {}
+Grabando {}
 
 Remove Items
 Quitar elementos
@@ -8305,8 +8401,23 @@ Compartir durante
 Share with project’s agents
 Compartir con los agentes del proyecto
 
+Start Recording
+Empezar a grabar
+
+Take Photo
+Hacer foto
+
+That camera isn’t connected.
+Esa cámara no está conectada.
+
 The Vault service and its passwords and keys stay on this host.
 El servicio de la bóveda, sus contraseñas y sus claves se conservarán en este host.
+
+The camera stopped as the video started.
+La cámara se detuvo cuando empezaba el vídeo.
+
+The photo couldn’t be saved: {}
+No se ha podido guardar la foto: {}
 
 The power modes can't set the fans
 Los modos de energía no pueden ajustar los ventiladores
@@ -8331,6 +8442,78 @@ No instalar
 
 Replace {} with {}?
 ¿Reemplazar {} por {}?
+
+The video couldn’t be saved: {}
+No se ha podido guardar el vídeo: {}
+
+The video couldn’t be started: {}
+No se ha podido empezar el vídeo: {}
+
+There isn’t enough USB bandwidth for {}.
+No hay suficiente ancho de banda USB para {}.
+
+Timer
+Temporizador
+
+Timer:
+Temporizador:
+
+Video
+Vídeo
+
+Your account can’t read {}.
+Tu cuenta no puede leer {}.
+
+can't reach the sound server
+no se puede contactar con el servidor de sonido
+
+can't record
+no se puede grabar
+
+the camera gave no picture before the video ended
+la cámara no dio ninguna imagen antes de que terminara el vídeo
+
+the camera stopped before it gave the picture
+la cámara se detuvo antes de dar la imagen
+
+the microphone the person agreed to couldn't be opened
+no se pudo abrir el micrófono aceptado
+
+the microphone the person agreed to isn't connected any more
+el micrófono aceptado ya no está conectado
+
+the microphone was disconnected
+el micrófono se desconectó
+
+the recorder stopped
+la grabación se detuvo
+
+the sound server can't be asked about the microphone
+no se puede consultar el micrófono al servidor de sonido
+
+the sound server moved the recording to another microphone
+el servidor de sonido pasó la grabación a otro micrófono
+
+no sound server
+no hay servidor de sonido
+
+the sound server did not answer
+el servidor de sonido no respondió
+
+the sound server could not confirm the microphone
+el servidor de sonido no pudo confirmar el micrófono
+
+the sound server opened the microphone “{}”, not “{}”
+el servidor de sonido abrió el micrófono «{}» en lugar de «{}»
+
+the sound server didn't say which microphone it opened for “{}”
+el servidor de sonido no indicó qué micrófono abrió para «{}»
+
+the sound server stopped
+el servidor de sonido se detuvo
+
+there was no microphone
+no había micrófono
 
 {} from {} replaces {}, which is removed.
 {} de {} reemplaza a {}, que se elimina.
@@ -11073,6 +11256,9 @@ Sin sesiones
 No sessions running
 Sin sesiones en marcha
 
+No sound
+Sin sonido
+
 No space around an auto-tiled window alone
 Sin margen en torno a una ventana sola en mosaico
 
@@ -12573,6 +12759,9 @@ Otras aplicaciones
 Other Mice
 Otros ratones
 
+Other Programs
+Otros programas
+
 Other Updates
 Otras actualizaciones
 
@@ -13863,6 +14052,9 @@ Grabando un mensaje de voz, {}
 Recording a voice message, {}: Send Voice Message or Cancel Recording
 Grabando un mensaje de voz, {}: Enviar mensaje de voz o Cancelar grabación
 
+Recording without sound: {}
+Grabando sin sonido: {}
+
 Recording {} since {}
 Grabando {} desde {}
 
@@ -14903,6 +15095,9 @@ Guardar en:
 Save it first: it is opened from this computer.
 Guárdalo primero: se abre desde este ordenador.
 
+Save photos and videos as the preview shows them
+Guardar fotos y vídeos como los muestra la vista previa
+
 Save the {n} files of this list not saved yet.
 one: Guardar el {n} archivo de esta lista aún sin guardar.
 other: Guardar los {n} archivos de esta lista aún sin guardar.
@@ -14954,6 +15149,9 @@ Guarda los ajustes de Olo y lo que las apps conservan entre usos en un solo arch
 Save…
 Guardar…
 
+Saving
+Guardado
+
 Saving Power
 Ahorrando energía
 
@@ -14968,6 +15166,9 @@ Guardado detenido: lo que se guardó antes se conserva.
 
 Saving the log as {}… {}
 Guardando el registro como {}… {}
+
+Saving the video…
+Guardando el vídeo…
 
 Saving {} of {}: {}…
 Guardando {} de {}: {}…
@@ -16388,6 +16589,9 @@ Iniciando Tailscale…
 Starting Up
 Al iniciar
 
+Starting a video. Press Escape to cancel.
+Empezando un vídeo. Pulsa Escape para cancelar.
+
 Starting over…
 Empezando de nuevo…
 
@@ -16971,6 +17175,9 @@ Aceptadas
 
 Taking Control…
 Tomando el control…
+
+Taking a photo. Press Escape to cancel.
+Haciendo una foto. Pulsa Escape para cancelar.
 
 Tap
 Toque
@@ -17945,6 +18152,9 @@ El inicio de sesión no se completó
 
 The sky and temperature now, and what's coming.
 El cielo y la temperatura ahora, y lo que viene.
+
+The sound stopped reaching the video: {}
+El sonido ha dejado de llegar al vídeo: {}
 
 The store
 El almacén
@@ -19839,6 +20049,9 @@ Usar el pool
 Use this account
 Usar esta cuenta
 
+Use {}
+Usar {}
+
 Use:
 Usar:
 
@@ -20448,6 +20661,9 @@ When am I free today?
 When am I free tomorrow?
 ¿Cuándo estoy libre mañana?
 
+When another program asks for a photo or a video, Camera names the camera, the microphone and where the file goes, and waits for your OK before its countdown.
+Cuando otro programa pide una foto o un vídeo, Cámara indica la cámara, el micrófono y dónde se guardará el archivo, y espera tu OK antes de la cuenta atrás.
+
 When does the sun rise tomorrow?
 ¿A qué hora sale el sol mañana?
 
@@ -20462,6 +20678,9 @@ Si está activado, los programas de este host, sus agentes incluidos, pueden ini
 
 When pressed:
 Al pulsar:
+
+When this is off, Camera saves what the camera sees, so text reads the right way round. When it is on, photos and videos are mirrored whenever the preview is.
+Si está desactivado, Cámara guarda lo que ve la cámara, así el texto se lee al derecho. Si está activado, las fotos y los vídeos se reflejan siempre que la vista previa esté reflejada.
 
 When to Back Up
 Cuándo hacer una copia
@@ -24468,6 +24687,12 @@ Se añadió {}.
 {} was already removed.
 {} ya se había quitado.
 
+{} was disconnected.
+{} se ha desconectado.
+
+{} was disconnected. The video was saved up to then.
+{} se ha desconectado. El vídeo se ha guardado hasta ese momento.
+
 {} was kept as you changed it; the package’s new version is beside it, as {}.pacnew.
 {} se conservó tal como lo cambió; la versión nueva del paquete está al lado, como {}.pacnew.
 
@@ -27842,9 +28067,6 @@ Aplicar {} {}
 
 Apply {}
 Aplicar {}
-
-At {}
-A las {}
 
 Sharing expired for Vault item {}.
 Ha caducado el acceso compartido al elemento {} de la Bóveda.

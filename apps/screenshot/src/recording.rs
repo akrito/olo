@@ -814,11 +814,11 @@ fn record(args: &[String]) -> Result<Option<Made>, String> {
     let zoom_follow = args.iter().any(|a| a == "--zoom-follow") || settings.as_ref().is_some_and(|s| s.zoom_follow);
     let countdown: u32 = option(args, "--countdown").map_or(Ok(0), str::parse).map_err(|_| "--countdown takes seconds")?;
     let sound = match option(args, "--sound").map(str::to_owned).or_else(|| settings.as_ref().map(|s| s.sound.clone())) {
-        Some(s) => crate::sound::Which::parse(&s).ok_or("--sound is computer, microphone, both or none")?,
-        None => crate::sound::Which::Computer,
+        Some(s) => olo_video::sound::Which::parse(&s).ok_or("--sound is computer, microphone, both or none")?,
+        None => olo_video::sound::Which::Computer,
     };
     // (A GIF has no sound: none recorded.)
-    let sound = if as_gif { crate::sound::Which::Nothing } else { sound };
+    let sound = if as_gif { olo_video::sound::Which::Nothing } else { sound };
     let choice = match chosen.as_deref() {
         Some(e) => olo_video::Choice::parse(e).ok_or("--encoder is auto, cpu, nvidia or vaapi")?,
         None => olo_video::Choice::Auto,
@@ -1034,7 +1034,7 @@ fn record_into(
     crop: Option<[u32; 4]>,
     backdrop: Option<crate::backdrop::Look>,
     inset: Option<crate::inset::Inset>,
-    which: crate::sound::Which,
+    which: olo_video::sound::Which,
     countdown: u32,
     going: &Going,
     woken: i32,
@@ -1109,8 +1109,8 @@ fn record_into(
     }
     // The sound from now, if any asked for and there's a way.
     let (sound, sound_note) = match which {
-        crate::sound::Which::Nothing => (None, None),
-        w => match crate::sound::Sound::start(w, start, &PAUSED) {
+        olo_video::sound::Which::Nothing => (None, None),
+        w => match olo_video::sound::Sound::start(w, "Recording the screen", start, &PAUSED, |e| eprintln!("olo-screenshot: sound: {e}")) {
             Ok(s) => (Some(s), None),
             Err(e) => {
                 eprintln!("olo-screenshot: recording without sound: {e}");
@@ -1315,7 +1315,7 @@ fn encode(
         let s = sound.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((track, units)) = s.as_ref() {
             if !std::mem::replace(&mut described, true) {
-                mp4.with_sound(track, olo_system::recording::RATE, crate::sound::BITRATE);
+                mp4.with_sound(track, olo_system::recording::RATE, olo_video::sound::BITRATE);
             }
             let got = std::mem::take(&mut *units.lock().unwrap_or_else(|e| e.into_inner()));
             for au in got {

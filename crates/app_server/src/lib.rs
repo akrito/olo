@@ -68,8 +68,10 @@ pub mod scroll;
 pub mod security_key;
 pub mod sensors;
 pub mod showing;
+pub mod sight;
 pub mod sockfile;
 pub mod spotlight;
+pub mod surface_sight;
 pub mod swipe;
 pub mod tabtip;
 #[cfg(all(test, feature = "udev"))]

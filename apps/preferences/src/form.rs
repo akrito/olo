@@ -41,6 +41,10 @@ thread_local! {
         // and a Swiping box showing those is at its defaults.
         d.touchpad.workspace_swipe = Some(4);
         d.touchpad.natural_swipe = Some(true);
+        // And Camera's two: a box showing them off is at its defaults,
+        // and its Reset sends them off.
+        d.camera.confirm_on_screen = Some(false);
+        d.camera.save_as_previewed = Some(false);
         let json = rounded(&d);
         (Rc::new(d), Rc::new(json))
     };

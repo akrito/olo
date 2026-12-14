@@ -385,6 +385,9 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// the overview opened, changed or closed: the next `tick` tells each
     /// window whether it is out of sight (`tell_sight`).
     pub sight_changed: bool,
+    /// Programs' watches of whether a person sees their windows
+    /// (`olo_surface_sight_v1`, surface_sight.rs).
+    pub sight_watches: crate::surface_sight::Watches,
     /// The workspace each display shows, by its `display_key` (so a
     /// display unplugged and back shows the one it did): every display
     /// has workspaces of its own. One not here shows its first.
@@ -1715,6 +1718,9 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
         // Olo's own sources: a workspace, and a source fitted to a size
         // (Show on AirPlay).
         crate::capture::OloSources::offer::<Self>(&dh);
+        // Whether a person sees a window of Olo's own programs (Camera's
+        // countdown for another program's photo).
+        crate::surface_sight::init::<BackendData>(&dh);
         let foreign_toplevel_list_state = ForeignToplevelListState::new::<Self>(&dh);
 
         // init input
@@ -1864,6 +1870,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             overview: None,
             parked: Default::default(),
             sight_changed: false,
+            sight_watches: Default::default(),
             showing: HashMap::new(),
             zoom_timer: false,
             power_held: Default::default(),
@@ -2367,6 +2374,18 @@ pub trait Backend {
     /// Running as the real desktop session (not nested for development).
     /// Only then do we touch user-global settings like the GTK colour scheme.
     const IS_SESSION: bool = false;
+    /// Whether `output` is one of this computer's own screens on the
+    /// session's seat, which a person in front of it sees: not a
+    /// headless app_server's virtual screen, a nested one's window, or a
+    /// test seat's virtual display (`olo_surface_sight_v1`'s `local`).
+    fn output_local(&self, _output: &Output) -> bool {
+        false
+    }
+    /// Whether `output` is lit (not switched off on its own: the lid
+    /// closed, the built-in panel at the bottom of its brightness).
+    fn output_on(&self, _output: &Output) -> bool {
+        true
+    }
     fn seat_name(&self) -> String;
     /// Push touchpad/mouse settings to input devices.
     fn apply_input_settings(&mut self, _settings: &olo_protocol::Settings) {}

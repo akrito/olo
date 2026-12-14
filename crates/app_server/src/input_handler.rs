@@ -3000,3 +3000,7 @@ mod bundle_input_tests;
 #[cfg(all(test, feature = "udev"))]
 #[path = "swipe_input_tests.rs"]
 mod swipe_input_tests;
+
+#[cfg(all(test, feature = "udev"))]
+#[path = "sight_tests.rs"]
+mod sight_tests;

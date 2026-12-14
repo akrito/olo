@@ -18,6 +18,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Quick Answers in Armada’s Agent tab](2026-12-14/113455-quick-answers-in-armada-s-agent-tab.png)
 
+### A recording error in German
+
+*11:18* — Camera explains in German that it couldn’t save a video because the camera sent no picture.
+
+![A recording error in German](2026-12-14/111856-camera-a-failed-capture-s-reason-in-the-person-s.png)
+
+### A camera that sends no picture
+
+*10:24* — If the camera sends no frames, Camera explains why it couldn’t save a video and leaves no empty file.
+
+![A camera that sends no picture](2026-12-14/102450-camera-a-video-with-no-picture-is-not-saved.png)
+
 ### Natural swiping
 
 *09:52* — The Swiping box chooses which way sideways swipes go. On, the default, workspaces and pages follow the fingers. Off, as some set a Mac, fingers to the right bring in the next workspace and go forward. Three fingers up open the Overview either way.
@@ -47,6 +59,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *08:03* — On the right display, dropping Amber near the left edge sent it back under Home. Tracker still had the old coordinates for that display.
 
 ![Before the fix, the folder jumps back to the grid](2026-12-14/080358-before-the-fix-the-folder-jumps-back-to-the-grid.png)
+
+### Waiting for the countdown to appear
+
+*07:39* — Part of the window is off the display, so the countdown stays at 3. Camera cancels the request if the window stays out of sight for 15 seconds.
+
+![Waiting for the countdown to appear](2026-12-14/073927-camera-another-program-s-countdown-waits-at-its-.png)
+
+### Recording from a microphone directly
+
+*07:39* — If Voice processes the default input, Camera names the microphone Voice uses and asks to record it directly. Changing the default after you click OK won’t switch microphones.
+
+![Recording from a microphone directly](2026-12-14/073927-camera-another-program-s-video-says-the-micropho.png)
 
 ### A wide clock in Token Pool
 
@@ -158,6 +182,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Rex marks the host’s time in the server log](2026-12-13/180146-rex-marks-the-host-s-time-in-the-server-log.png)
 
+### Losing sight of the countdown
+
+*17:47* — If Camera loses sight of its window during the countdown, it cancels the request. Here the window explains why.
+
+![Losing sight of the countdown](2026-12-13/174745-camera-a-capture-cancelled-when-its-window-goes-.png)
+
+### A video without sound
+
+*17:47* — If there’s no microphone, Camera tells you before you agree to record. Here the video will go to ~/Videos.
+
+![A video without sound](2026-12-13/174745-camera-a-video-with-no-microphone-says-it-has-no.png)
+
 ### File dates follow the desktop clock
 
 *17:07* — Tracker shows the date in Japanese and puts 午後 before the time. Changing the clock in Preferences updates the Modified column even when the files have not changed. Terminal uses the same format when it restores scrollback.
@@ -205,6 +241,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *14:45* — The clock leaves room for a two-digit hour, seconds and PM without pushing the tray icons back and forth.
 
 ![Deskbar with seconds in German](2026-12-13/144533-deskbar-with-seconds-in-german.png)
+
+### Camera in Preferences
+
+*14:45* — With Confirm on Screen, Camera asks for permission before another program can take a photo or video. You can also choose whether to mirror saved pictures and videos.
+
+![Camera in Preferences](2026-12-13/144529-preferences-a-camera-pane.png)
+
+### A countdown for other programs
+
+*14:45* — When another program requests a photo or video, Camera comes forward and counts down for at least three seconds. Press Escape or click Cancel to stop it.
+
+![A countdown for other programs](2026-12-13/144529-camera-another-program-s-capture-counts-down.png)
 
 ### One space between the date and time
 
@@ -313,6 +361,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *07:38* — The heading shows what sam is doing. Settings and Actions sit beside it. The current request sits above the terminal, with the earlier refusal and the remaining sudo time on separate lines. Longer commands open in Review Request.
 
 ![Requests in Olo Agent Armada’s Agent tab](2026-12-13/073823-requests-in-olo-agent-armada-s-agent-tab.png)
+
+### Photos and videos in Camera
+
+*07:19* — After you take a photo, its thumbnail appears beside the shutter. While you record a video, Camera shows the elapsed time over the preview.
+
+![Photos and videos in Camera](2026-12-13/071933-camera-photos-and-videos-from-the-computer-s-cam.png)
 
 ### Unlock Passwords with the screen
 

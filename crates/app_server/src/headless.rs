@@ -1013,6 +1013,13 @@ fn render_frame(state: &mut AnvilState<HeadlessData>, index: usize) -> bool {
                 // no display shows a frame as it is drawn.)
                 crate::state::felt_framed(&mut state.felt, &state.space, output);
                 crate::state::felt_shown(&mut state.felt, output);
+                // So do the windows programs watch (a mirror's frames
+                // don't count).
+                if source.is_none() {
+                    let mut drawn = state.sight_drawn(output);
+                    drawn.confirm(&states);
+                    state.sight_presented(drawn, frame_target.into());
+                }
             }
             let t = std::time::Instant::now();
             state.post_repaint(output, None, &states);

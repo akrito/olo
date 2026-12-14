@@ -8,8 +8,17 @@ use olo_protocol::{Client, Event, EventKind, PowerStatus, Reply, Request, Settin
 /// The settings now, asked once (a local round trip; fine at startup).
 pub fn current() -> Option<Settings> {
     olo_protocol::socket_path()?;
-    match Client::connect().ok()?.request(&Request::GetSettings).ok()? {
+    match Client::connect().ok()?.answers_within(Duration::from_secs(3)).request(&Request::GetSettings).ok()? {
         Reply::Settings { settings } => Some(settings),
+        _ => None,
+    }
+}
+
+/// app_server's power status now, asked once (a local round trip).
+pub fn power_now() -> Option<PowerStatus> {
+    olo_protocol::socket_path()?;
+    match Client::connect().ok()?.answers_within(Duration::from_secs(3)).request(&Request::PowerStatus).ok()? {
+        Reply::Power { status } => Some(status),
         _ => None,
     }
 }

@@ -10,7 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 olo-capture.workspace = true
-olo-video.workspace = true
+olo-video = { workspace = true, features = ["sound"] }
 olo-preview.workspace = true
 olo-camera.workspace = true
 olo-system.workspace = true

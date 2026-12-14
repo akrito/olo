@@ -67,6 +67,7 @@ pub enum Panel {
     // The apps' panes ([`Panel::APPS`]), with Rex and Terminal above:
     // each made of sections.
     Calendar,
+    Camera,
     Chrome,
     Doctor,
     Mail,
@@ -109,6 +110,8 @@ pub enum Page {
     Chrome,
     /// Whether OS Updates checks in the background.
     Updates,
+    /// Camera's: other programs' requests, and mirroring what it saves.
+    Camera,
     /// Integrations' tabs named, and no other (one alone: its page with
     /// no tab over it).
     Accounts(&'static [&'static str]),
@@ -134,6 +137,7 @@ impl Page {
             Page::Tracker => Panel::Tracker,
             Page::Chrome => Panel::Chrome,
             Page::Updates => Panel::Updates,
+            Page::Camera => Panel::Camera,
             Page::Accounts(_) => Panel::Integrations,
             Page::Ai(_) => Panel::Ai,
             Page::Security(_) => Panel::Security,
@@ -154,6 +158,7 @@ impl Page {
             Page::Tracker => (Panel::DefaultApps.size().0, 222),
             Page::Chrome => (Panel::DefaultApps.size().0, 222),
             Page::Updates => (360, 80),
+            Page::Camera => (440, 228),
             Page::Accounts(tabs) => integrations::page_size(tabs),
             Page::Ai(parts) => ai::page_size(parts),
             Page::Security(_) => Panel::Security.size(),
@@ -224,6 +229,17 @@ impl Page {
             Page::Tracker => settings.tracker = from.tracker.clone(),
             Page::Chrome => settings.chrome = from.chrome.clone(),
             Page::Updates => settings.check_for_system_updates = from.check_for_system_updates,
+            // (Sent as values: one left out is kept as it is, for
+            // clients older than these settings; and only where it
+            // changes, so the page at its defaults offers no Defaults.)
+            Page::Camera => {
+                if settings.camera.confirms() != from.camera.confirms() {
+                    settings.camera.confirm_on_screen = Some(from.camera.confirms());
+                }
+                if settings.camera.saves_as_previewed() != from.camera.saves_as_previewed() {
+                    settings.camera.save_as_previewed = Some(from.camera.saves_as_previewed());
+                }
+            }
             Page::Accounts(_) => {}
             Page::Ai(parts) => ai::reset(parts, settings, from),
             Page::Security(tab) => tab.reset(settings, from),
@@ -277,6 +293,7 @@ impl Panel {
     pub const APPS: &[Panel] = &[
         Panel::Screens,
         Panel::Calendar,
+        Panel::Camera,
         Panel::Chrome,
         Panel::Mail,
         Panel::Doctor,
@@ -321,6 +338,7 @@ impl Panel {
         const CHROME: &[Section] = &[section("General", "google-chrome", Page::Chrome), section("Default Apps", "default-apps", Whole(Panel::DefaultApps))];
         const MAIL: &[Section] = &[section("Accounts", "integrations", Accounts(&["Google", "Fastmail"])), section("Assistant", "ai", Ai(&[ai::Part::Mail]))];
         const CALENDAR: &[Section] = &[section("Accounts", "integrations", Accounts(&["Google", "Fastmail", "CalDAV"])), section("Assistant", "ai", Ai(&[ai::Part::Calendar]))];
+        const CAMERA: &[Section] = &[section("General", "camera", Page::Camera)];
         const TELEGRAM: &[Section] = &[section("Account", "integrations", Accounts(&["Telegram"])), section("Notifications", "notifications", Whole(Panel::Notifications))];
         const WEATHER: &[Section] = &[section("Assistant", "ai", Ai(&[ai::Part::Weather]))];
         const VIEWER: &[Section] = &[section("Default Apps", "default-apps", Whole(Panel::DefaultApps)), section("AirPlay", "airplay", Whole(Panel::AirPlay))];
@@ -343,6 +361,7 @@ impl Panel {
             Panel::Chrome => CHROME,
             Panel::Mail => MAIL,
             Panel::Calendar => CALENDAR,
+            Panel::Camera => CAMERA,
             Panel::Telegram => TELEGRAM,
             Panel::Weather => WEATHER,
             Panel::Viewer => VIEWER,
@@ -455,6 +474,7 @@ impl Panel {
             "agent-screens" | "screen-viewer" => Some(Panel::Screens),
             "olo-doctor" => Some(Panel::Doctor),
             "olo-updates" | "os-updates" => Some(Panel::Updates),
+            "olo-camera" => Some(Panel::Camera),
             "google-chrome" | "olo-chrome" => Some(Panel::Chrome),
             "service" | "daemons" | "processes" => Some(Panel::Services),
             "theme" | "icons" | "icon-theme" => Some(Panel::Themes),
@@ -497,6 +517,7 @@ impl Panel {
             Panel::Workspaces => "workspaces",
             Panel::About => "about",
             Panel::Calendar => "calendar",
+            Panel::Camera => "camera",
             Panel::Chrome => "chrome",
             Panel::Doctor => "doctor",
             Panel::Mail => "mail",
@@ -547,6 +568,7 @@ impl Panel {
             // (An app's pane by the app's name, as its menus and Deskbar
             // say it: `olo_xdg::apps::OUR_APPS`.)
             Panel::Calendar => "Calendar",
+            Panel::Camera => "Camera",
             Panel::Chrome => "Google Chrome",
             Panel::Doctor => "Olo Doctor",
             Panel::Mail => "Mail",
@@ -611,6 +633,7 @@ impl Panel {
             Panel::About => "about",
             // (An app's pane has the app's icon.)
             Panel::Calendar => "calendar",
+            Panel::Camera => "camera",
             Panel::Chrome => "google-chrome",
             Panel::Doctor => "doctor",
             Panel::Mail => "mail",
@@ -854,6 +877,7 @@ impl Panel {
             | Panel::Terminal
             | Panel::Tracker
             | Panel::Calendar
+            | Panel::Camera
             | Panel::Chrome
             | Panel::Doctor
             | Panel::Updates
@@ -990,6 +1014,7 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
             (Page::Terminal(page), _) => terminal::ui(&mut ui, page),
             (Page::Tracker, _) => tracker::ui(&mut ui),
             (Page::Chrome, _) => crate::chrome::ui(&mut ui),
+            (Page::Camera, _) => crate::camera::ui(&mut ui),
             (Page::Updates, _) => ui.check_wrapped("Check for system updates automatically", s.check_for_system_updates.unwrap_or(true), |s, on| s.check_for_system_updates = Some(on)),
             (Page::Accounts(tabs), State::Integrations(st)) => integrations::ui_of(&mut ui, st, tabs),
             (Page::Ai(parts), _) => ai::ui_of(&mut ui, parts),
@@ -1148,6 +1173,26 @@ mod tests {
         assert_eq!(settings.keyboard.drag_windows, Some(DragKey::Alt));
     }
 
+    /// Camera's Defaults and Revert send its settings as values, as app_server
+    /// keeps a setting an older client leaves out: put back to None,
+    /// Confirm on Screen would stay on. At its defaults the page offers
+    /// no Defaults.
+    #[test]
+    fn camera_defaults_and_revert_send_their_values() {
+        let defaults = Settings::default();
+        let page = Page::Camera;
+        let mut settings = defaults.clone();
+        page.reset(&mut settings, &defaults, true);
+        assert_eq!(settings, defaults, "nothing to put back");
+
+        settings.camera.confirm_on_screen = Some(true);
+        let opened = settings.clone();
+        page.reset(&mut settings, &defaults, true);
+        assert_eq!(settings.camera.confirm_on_screen, Some(false));
+        page.reset(&mut settings, &opened, false);
+        assert_eq!(settings.camera.confirm_on_screen, Some(true));
+    }
+
     /// Deskbar's menu and the command palette (`olo_xdg::apps`) list what
     /// Preferences has, by the same arguments, names and icons: the
     /// desktop's panels, and the apps' panes after them.
@@ -1177,6 +1222,7 @@ mod tests {
             ("tracker", Panel::Tracker),
             ("mail", Panel::Mail),
             ("calendar", Panel::Calendar),
+            ("camera", Panel::Camera),
             ("telegram", Panel::Telegram),
             ("weather", Panel::Weather),
             ("viewer", Panel::Viewer),

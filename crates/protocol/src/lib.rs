@@ -1797,6 +1797,43 @@ pub struct Frame {
     pub height: i32,
 }
 
+/// What hides a window from a person: the `hidden` enum of Olo's
+/// Wayland protocol `olo_surface_sight_v1`
+/// (crates/interface/protocols/olo-surface-sight-v1.xml), in its order.
+/// app_server works it out; the kit hands it to apps.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Hidden {
+    /// app_server shows no window with this surface now.
+    NoWindow,
+    /// The window hasn't drawn its first frame yet, or the frame didn't
+    /// draw it.
+    NotDrawn,
+    Minimized,
+    /// Rolled up to its tab.
+    Rolled,
+    /// On a workspace no display shows, or in the scratchpad.
+    Away,
+    /// Another tab of its group is in front.
+    BehindTab,
+    /// Another window, a panel, a menu (another window's, a panel's or
+    /// the desktop's) or Focus mode's window is over it.
+    Covered,
+    /// The overview, Twitcher, keyboard hints or the upgrade's veil is
+    /// drawn over the windows.
+    Overlay,
+    /// Some of its content is off its display.
+    OffScreen,
+    /// Its display is off or asleep.
+    ScreenOff,
+    ScreenSaver,
+    Locked,
+    /// The display it was seen on was disconnected.
+    Disconnected,
+    /// It moved to another display after it was shown.
+    Moved,
+}
+
 /// Where windows go on a display (`Reply::UsableAreas`), in the
 /// desktop's points: all of it but Deskbar (beside it and its gap;
 /// folded away, it takes none) and the panels' zones.
@@ -2197,6 +2234,10 @@ pub struct Settings {
     /// client omits the choice when it saves an unrelated setting.
     #[serde(default)]
     pub check_for_system_updates: Option<bool>,
+    /// Camera's settings (Preferences ▸ Camera). An older client omits
+    /// them when it saves an unrelated setting.
+    #[serde(default)]
+    pub camera: CameraSettings,
     #[serde(default = "RexSettings::deserialized_omitted")]
     pub rex: RexSettings,
     /// Screen recordings (Screenshot ▸ Record).
@@ -2967,6 +3008,31 @@ pub struct ChromeSettings {
 impl ChromeSettings {
     fn deserialized_omitted() -> Self {
         Self { use_installed: false, omitted: OmittedFlag(true) }
+    }
+}
+
+/// Camera's settings (Preferences ▸ Camera). Each is None where a client
+/// that doesn't know it saved the settings, and app_server keeps the
+/// choice made before; None reads as off.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct CameraSettings {
+    /// A photo or video another program asks for (`olo-camera --photo`,
+    /// an agent's menu command) waits for the person's OK on screen
+    /// before its countdown starts.
+    pub confirm_on_screen: Option<bool>,
+    /// Photos and videos are saved as the preview shows them (mirrored
+    /// while Camera ▸ Mirror Preview is on), not as the camera sees.
+    pub save_as_previewed: Option<bool>,
+}
+
+impl CameraSettings {
+    pub fn confirms(&self) -> bool {
+        self.confirm_on_screen.unwrap_or(false)
+    }
+
+    pub fn saves_as_previewed(&self) -> bool {
+        self.save_as_previewed.unwrap_or(false)
     }
 }
 
@@ -4232,6 +4298,7 @@ impl Default for Settings {
             tracker: TrackerSettings::default(),
             chrome: ChromeSettings::default(),
             check_for_system_updates: Some(true),
+            camera: CameraSettings::default(),
             rex: RexSettings::default(),
             screen_recording: ScreenRecordingSettings::default(),
             video: VideoSettings::default(),

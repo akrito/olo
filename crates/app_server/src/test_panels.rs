@@ -33,6 +33,13 @@ pub(crate) struct TestBackend {
 impl Backend for TestBackend {
     // (As udev's: a touchpad's swipes reach windows that take them.)
     const HAS_GESTURES: bool = true;
+    /// (A laptop's panels.)
+    fn output_local(&self, _: &Output) -> bool {
+        true
+    }
+    fn output_on(&self, output: &Output) -> bool {
+        !self.off.contains(&output.name())
+    }
     fn seat_name(&self) -> String {
         "panels".into()
     }

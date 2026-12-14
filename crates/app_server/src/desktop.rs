@@ -622,6 +622,12 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     if settings.check_for_system_updates.is_none() {
         settings.check_for_system_updates = current.check_for_system_updates;
     }
+    if settings.camera.confirm_on_screen.is_none() {
+        settings.camera.confirm_on_screen = current.camera.confirm_on_screen;
+    }
+    if settings.camera.save_as_previewed.is_none() {
+        settings.camera.save_as_previewed = current.camera.save_as_previewed;
+    }
     let passwords = &mut settings.security.passwords;
     if passwords.manager_omitted.0 {
         passwords.manager = current.security.passwords.manager;
@@ -1124,6 +1130,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.last_window_infos = infos.clone();
             self.ipc.broadcast(Event::WindowsChanged { windows: infos });
         }
+        self.sight_tick();
     }
 
     // ---- workspaces ----------------------------------------------------
@@ -3420,6 +3427,28 @@ mod settings_tests {
             assert_eq!(serde_json::to_value(&next).unwrap()["check_for_system_updates"], expected);
             current = next;
         }
+    }
+
+    /// Confirm on Screen keeps another program from taking a photo before
+    /// the person says OK: a client from before Camera's settings, saving
+    /// something else, leaves it on, and turning it off is still heard.
+    #[test]
+    fn an_older_client_cannot_turn_off_cameras_confirm_on_screen() {
+        let mut current = Settings::default();
+        current.camera.confirm_on_screen = Some(true);
+        let set = |wire: serde_json::Value, current: &Settings| {
+            let request = serde_json::json!({ "type": "set_settings", "settings": wire });
+            let olo_protocol::Request::SetSettings { settings: mut next } = serde_json::from_value(request).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut next, current);
+            next
+        };
+        let older = set(serde_json::json!({"language": "de"}), &current);
+        assert!(older.camera.confirms(), "an older client's save left Confirm on Screen on");
+        let mut off = serde_json::to_value(&current).unwrap();
+        off["camera"]["confirm_on_screen"] = false.into();
+        assert!(!set(off, &current).camera.confirms(), "Preferences turning it off");
     }
 
     #[test]
