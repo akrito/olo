@@ -29685,3 +29685,12 @@ Arrastrar con tres dedos está activado, así que deslizar tres dedos no hace na
 
 Dragging with four fingers is on, so four-finger swipes do nothing.
 Arrastrar con cuatro dedos está activado, así que deslizar cuatro dedos no hace nada.
+
+Natural swiping
+Deslizar natural
+
+Workspaces and pages follow your fingers.
+Los espacios de trabajo y las páginas siguen a tus dedos.
+
+Fingers to the right bring in the next workspace and go forward.
+Los dedos hacia la derecha traen el siguiente espacio de trabajo y van hacia adelante.

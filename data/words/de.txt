@@ -29680,3 +29680,12 @@ Ziehen mit drei Fingern ist an, deshalb bewirkt Wischen mit drei Fingern nichts.
 
 Dragging with four fingers is on, so four-finger swipes do nothing.
 Ziehen mit vier Fingern ist an, deshalb bewirkt Wischen mit vier Fingern nichts.
+
+Natural swiping
+Natürliches Wischen
+
+Workspaces and pages follow your fingers.
+Arbeitsflächen und Seiten folgen den Fingern.
+
+Fingers to the right bring in the next workspace and go forward.
+Finger nach rechts holen die nächste Arbeitsfläche und gehen vorwärts.

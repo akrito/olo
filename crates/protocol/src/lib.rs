@@ -967,7 +967,8 @@ pub enum SyntheticEvent {
     /// Touchpad & Mouse gives workspaces (four unless set to three), the
     /// workspace going to the next one when `dx` is more than 200 points
     /// to the left (half of app_server's `swipe::WORKSPACE_TRAVEL`), to
-    /// the one before when it is more than 200 to the right; three
+    /// the one before when it is more than 200 to the right (the other
+    /// way round with `TouchpadSettings::natural_swipe` off); three
     /// fingers up (`dy` negative) open the Overview, down close it. Every
     /// other swipe goes to the window under the pointer (pointer-gestures'
     /// swipe): a kit window takes one of three fingers or more to the
@@ -3924,6 +3925,15 @@ pub struct TouchpadSettings {
     /// app_server keeps the workspace swipe to itself, and three fingers
     /// up or down for the Overview (`swipe.rs`).
     pub workspace_swipe: u8,
+    /// Whether sideways swipes go with the fingers (the default, "Natural
+    /// swiping" in Preferences ▸ Touchpad & Mouse ▸ Gestures ▸ Swiping): the workspace showing slides the way they go, so
+    /// fingers to the left bring in the next one, and fingers to the
+    /// right go Back in a window, as a page turns. Off, both go the other
+    /// way, for someone used to it on a Mac. Three fingers up open the
+    /// Overview either way. Like `workspace_swipe`, a personal choice no
+    /// profile sets; the kit follows it for Back and Forward
+    /// (`olo_interface::set_natural_swiping`).
+    pub natural_swipe: bool,
     /// Two fingers pinching reach the window under them (zooming in a
     /// browser, a picture). Off by default: a pinch made by accident
     /// while scrolling zoomed Chrome's pages.
@@ -4237,6 +4247,7 @@ impl Default for TouchpadSettings {
             drag_lock: "off".into(),
             three_finger_drag: 0,
             workspace_swipe: 4,
+            natural_swipe: true,
             pinch_zoom: false,
             tap_button_map: "lrm".into(),
             clickfinger_button_map: "lrm".into(),

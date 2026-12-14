@@ -29680,3 +29680,12 @@ Slepen met drie vingers staat aan, dus vegen met drie vingers doet niets.
 
 Dragging with four fingers is on, so four-finger swipes do nothing.
 Slepen met vier vingers staat aan, dus vegen met vier vingers doet niets.
+
+Natural swiping
+Natuurlijk vegen
+
+Workspaces and pages follow your fingers.
+Werkbladen en pagina’s volgen uw vingers.
+
+Fingers to the right bring in the next workspace and go forward.
+Vingers naar rechts halen het volgende werkblad erbij en gaan vooruit.

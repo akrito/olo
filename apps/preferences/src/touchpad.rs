@@ -492,6 +492,10 @@ fn gestures(ui: &mut Ui, t: &TouchpadSettings) {
                     4 => ui.note("Dragging with four fingers is on, so four-finger swipes do nothing."),
                     _ => {}
                 }
+                // (Which way the workspaces and Back and Forward go; the
+                // note says what it does now, wrapping in any language.)
+                ui.check("Natural swiping", t.natural_swipe, |s, v| tuned(s, |t| t.natural_swipe = v));
+                ui.note(if t.natural_swipe { "Workspaces and pages follow your fingers." } else { "Fingers to the right bring in the next workspace and go forward." });
             });
         },
     );

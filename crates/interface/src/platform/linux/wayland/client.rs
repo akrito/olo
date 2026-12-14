@@ -1321,7 +1321,8 @@ impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()> for Wa
 /// sideways and far enough (`swiped_to`), is the mouse's Back or Forward
 /// button on the window the pointer is on, pressed and let go as it ends:
 /// fingers to the right go back, to the left forward, as pages turn on a
-/// Mac. So every window that takes those buttons (the kit's history,
+/// Mac (the other way round with the desktop's natural swiping off,
+/// `crate::natural_swiping`). So every window that takes those buttons (the kit's history,
 /// `olo_kit::history`: Go ▸ Back and Forward) takes the swipe too.
 impl Dispatch<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, ()> for WaylandClientStatePtr {
     fn event(this: &mut Self, _: &zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, event: zwp_pointer_gesture_swipe_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
@@ -1342,7 +1343,7 @@ impl Dispatch<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, ()> for Wa
             // fingers lift one by one, which people do all the time.)
             Event::End { .. } => {
                 let (fingers, dx, dy) = std::mem::take(&mut state.swiped);
-                match swiped_to(fingers, dx, dy) {
+                match swiped_to(fingers, dx, dy, crate::natural_swiping()) {
                     Some(direction) => direction,
                     None => return,
                 }
@@ -1365,18 +1366,19 @@ impl Dispatch<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, ()> for Wa
 const SWIPE_TRAVEL: f64 = 80.0;
 
 /// Where a swipe of `fingers` that went `dx`, `dy` (summed) goes: Back
-/// for one to the right, Forward to the left; nowhere if it was of fewer
+/// for one to the right, Forward to the left (the other way round if not
+/// `natural`, natural swiping off); nowhere if it was of fewer
 /// than three fingers (two scroll), short of [`SWIPE_TRAVEL`], or not
 /// mostly sideways (twice as far across as down, at least). Called off
 /// or not: libinput calls a swipe off when the fingers lift one by one,
 /// the last more than 100 ms after the first
 /// (`DEFAULT_GESTURE_SWITCH_TIMEOUT` in 1.31's
 /// evdev-mt-touchpad-gestures.c), and those went nowhere.
-fn swiped_to(fingers: u32, dx: f64, dy: f64) -> Option<NavigationDirection> {
+fn swiped_to(fingers: u32, dx: f64, dy: f64, natural: bool) -> Option<NavigationDirection> {
     if fingers < 3 || dx.abs() < SWIPE_TRAVEL || dx.abs() < 2.0 * dy.abs() {
         return None;
     }
-    Some(if dx > 0.0 { NavigationDirection::Back } else { NavigationDirection::Forward })
+    Some(if (dx > 0.0) == natural { NavigationDirection::Back } else { NavigationDirection::Forward })
 }
 
 delegate_noop!(WaylandClientStatePtr: ignore wl_compositor::WlCompositor);
@@ -2952,15 +2954,18 @@ mod swipe_tests {
     use super::{NavigationDirection, swiped_to};
 
     /// Three fingers or more, far enough and mostly sideways: to the
-    /// right Back, to the left Forward; two fingers (a scroll), a short
-    /// or a slanting swipe, nothing.
+    /// right Back, to the left Forward, the other way round with natural
+    /// swiping off; two fingers (a scroll), a short or a slanting swipe,
+    /// nothing.
     #[test]
     fn a_sideways_swipe_goes_back_or_forward() {
-        assert_eq!(swiped_to(3, 120.0, 10.0), Some(NavigationDirection::Back));
-        assert_eq!(swiped_to(4, -150.0, -30.0), Some(NavigationDirection::Forward));
-        assert_eq!(swiped_to(2, 300.0, 0.0), None);
-        assert_eq!(swiped_to(3, 60.0, 0.0), None);
-        assert_eq!(swiped_to(3, 120.0, 80.0), None);
+        assert_eq!(swiped_to(3, 120.0, 10.0, true), Some(NavigationDirection::Back));
+        assert_eq!(swiped_to(4, -150.0, -30.0, true), Some(NavigationDirection::Forward));
+        assert_eq!(swiped_to(3, 120.0, 10.0, false), Some(NavigationDirection::Forward));
+        assert_eq!(swiped_to(4, -150.0, -30.0, false), Some(NavigationDirection::Back));
+        assert_eq!(swiped_to(2, 300.0, 0.0, true), None);
+        assert_eq!(swiped_to(3, 60.0, 0.0, false), None);
+        assert_eq!(swiped_to(3, 120.0, 80.0, true), None);
     }
 }
 

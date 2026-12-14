@@ -29403,3 +29403,12 @@ Dragging with three fingers is on, so three-finger swipes do nothing.
 
 Dragging with four fingers is on, so four-finger swipes do nothing.
 四指拖移已开启，因此四指轻扫不起作用。
+
+Natural swiping
+自然轻扫
+
+Workspaces and pages follow your fingers.
+工作区和页面随手指移动。
+
+Fingers to the right bring in the next workspace and go forward.
+手指向右移动会显示下一个工作区，并前进一页。

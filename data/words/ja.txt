@@ -29403,3 +29403,12 @@ Dragging with three fingers is on, so three-finger swipes do nothing.
 
 Dragging with four fingers is on, so four-finger swipes do nothing.
 4本指のドラッグがオンのため、4本指のスワイプでは何も起きません。
+
+Natural swiping
+ナチュラルスワイプ
+
+Workspaces and pages follow your fingers.
+ワークスペースとページが指に合わせて動きます。
+
+Fingers to the right bring in the next workspace and go forward.
+指を右に動かすと次のワークスペースが現れ、ページは進みます。

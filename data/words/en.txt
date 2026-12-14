@@ -9800,3 +9800,6 @@ Four fingers sideways switch workspaces.
 Three fingers up open the Overview, and down close it.
 Dragging with three fingers is on, so three-finger swipes do nothing.
 Dragging with four fingers is on, so four-finger swipes do nothing.
+Natural swiping
+Workspaces and pages follow your fingers.
+Fingers to the right bring in the next workspace and go forward.

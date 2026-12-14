@@ -29683,3 +29683,12 @@ Dragging with three fingers is on, so three-finger swipes do nothing.
 
 Dragging with four fingers is on, so four-finger swipes do nothing.
 चार उँगलियों से खींचना चालू है, इसलिए चार उँगलियों से स्वाइप करने पर कुछ नहीं होता।
+
+Natural swiping
+स्वाभाविक स्वाइप
+
+Workspaces and pages follow your fingers.
+कार्यक्षेत्र और पन्ने उँगलियों के साथ चलते हैं।
+
+Fingers to the right bring in the next workspace and go forward.
+दाईं ओर उँगलियाँ चलाने से अगला कार्यक्षेत्र आता है और पन्ना आगे जाता है।

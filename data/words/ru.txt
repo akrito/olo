@@ -30237,3 +30237,12 @@ Dragging with three fingers is on, so three-finger swipes do nothing.
 
 Dragging with four fingers is on, so four-finger swipes do nothing.
 Перетаскивание четырьмя пальцами включено, поэтому смахивание четырьмя пальцами ничего не делает.
+
+Natural swiping
+Естественное смахивание
+
+Workspaces and pages follow your fingers.
+Рабочие пространства и страницы следуют за пальцами.
+
+Fingers to the right bring in the next workspace and go forward.
+Пальцы вправо открывают следующее рабочее пространство и переходят вперёд.

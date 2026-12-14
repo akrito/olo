@@ -2,8 +2,9 @@
 //! (`SyntheticEvent::SwipeBegin`, `SwipeMove`, `SwipeEnd` and `Swipe`):
 //! a workspace follows the fingers and settles on the nearer one, three
 //! fingers up and down open and close the Overview, a flick goes as far
-//! as a long swipe, and the window under the pointer gets every swipe
-//! app_server doesn't use, as Preferences ▸ Touchpad & Mouse sets it.
+//! as a long swipe, natural swiping off turns the workspaces round, and
+//! the window under the pointer gets every swipe app_server doesn't use,
+//! as Preferences ▸ Touchpad & Mouse sets it.
 
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
@@ -183,8 +184,12 @@ impl Server {
     }
 
     fn set_workspace_swipe(&self, fingers: u8) {
+        self.touchpad(|t| t.workspace_swipe = fingers);
+    }
+
+    fn touchpad(&self, f: impl FnOnce(&mut olo_protocol::TouchpadSettings)) {
         let Reply::Settings { mut settings } = self.request(&Request::GetSettings) else { panic!("no settings") };
-        settings.touchpad.workspace_swipe = fingers;
+        f(&mut settings.touchpad);
         self.ask(Request::SetSettings { settings });
     }
 
@@ -563,4 +568,43 @@ fn the_window_gets_the_swipes_app_server_does_not_use() {
     server.swipe(vec![S::Swipe { fingers: 4, dx: 200.0, dy: 0.0 }]);
     assert_eq!(app.swipes(), [(4, 200.0, false)]);
     assert_eq!(server.workspace(), 0);
+}
+
+/// With natural swiping off (Preferences ▸ Touchpad & Mouse ▸ Swiping),
+/// fingers to the right bring in the next workspace: the one showing
+/// slides left, against them, and settles there; to the left, back. A
+/// window still gets its swipes as the fingers went (the kit turns Back
+/// and Forward round itself). A setting app_server ignored, a slide drawn
+/// with the fingers while the switch goes against them, or a window's
+/// swipe turned round twice would fail here.
+#[test]
+fn natural_swiping_off_turns_the_workspaces_round() {
+    let server = Server::start();
+    let mut app = App::open(&server, "olo.test.swipe");
+    let id = server.id("olo.test.swipe");
+    server.centre(id);
+    app.sync();
+    server.touchpad(|t| t.natural_swipe = false);
+    let (wide, _) = server.screen();
+    let c = server.content(id);
+    let (cx, cy) = (f64::from(c.x) + f64::from(c.width) / 2.0, f64::from(c.y) + f64::from(c.height) / 2.0);
+
+    // A quarter of the way, to the right: the window goes left.
+    let quarter = wide / 4.0;
+    server.swipe(held(TRAVEL / 4.0));
+    let mid = server.shot();
+    assert_eq!(mid.at(cx - quarter, cy), WHITE, "the window didn't slide left, against the fingers");
+    assert_eq!(mid.at(wide - quarter + 20.0, cy), SECOND, "the next workspace doesn't come in from the right");
+    server.swipe(vec![lift()]);
+    assert_eq!(server.workspace(), 0);
+
+    server.swipe(vec![S::Swipe { fingers: 4, dx: 0.75 * TRAVEL, dy: 0.0 }]);
+    assert_eq!(server.workspace(), 1, "fingers to the right didn't bring the next one");
+    server.swipe(quick(4, -TRAVEL / 8.0, 0.0, 8));
+    assert_eq!(server.workspace(), 0, "a flick to the left didn't go back");
+
+    // Over the window, three fingers: its own, as they went.
+    server.ask(Request::Synthetic { events: vec![S::MoveOn { window: id, x: f64::from(c.width) / 2.0, y: f64::from(c.height) / 2.0 }] });
+    server.swipe(vec![S::Swipe { fingers: 3, dx: -200.0, dy: 0.0 }]);
+    assert_eq!(app.swipes(), [(3, -200.0, false)]);
 }

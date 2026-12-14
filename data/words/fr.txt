@@ -29684,3 +29684,12 @@ Glisser avec trois doigts est activé, donc balayer avec trois doigts ne fait ri
 
 Dragging with four fingers is on, so four-finger swipes do nothing.
 Glisser avec quatre doigts est activé, donc balayer avec quatre doigts ne fait rien.
+
+Natural swiping
+Balayage naturel
+
+Workspaces and pages follow your fingers.
+Les espaces de travail et les pages suivent vos doigts.
+
+Fingers to the right bring in the next workspace and go forward.
+Les doigts vers la droite amènent l’espace de travail suivant et vont en avant.

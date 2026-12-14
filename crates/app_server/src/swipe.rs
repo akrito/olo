@@ -12,6 +12,11 @@
 //! or more sideways as Back and Forward (`olo_interface`'s `swiped_to`),
 //! so whichever count workspaces don't have keeps doing that.
 //!
+//! Sideways swipes go with the fingers unless natural swiping is off
+//! (`TouchpadSettings::natural_swipe`, [`AnvilState::swipe_way`]): then
+//! fingers to the right bring in the next workspace. The kit turns Back
+//! and Forward round the same way; up is the Overview either way.
+//!
 //! As on a Mac, fingers still moving as they lift carry on: where a
 //! swipe lands is where they would have come to rest gliding as momentum
 //! scrolling does (`momentum::flick`, `momentum::coast`), so a short
@@ -353,7 +358,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 }
             }
             Some(Swipe::Window) => pointer.gesture_swipe_end(self, &GestureSwipeEndEvent { serial: SCOUNTER.next_serial(), time, cancelled }),
-            Some(Swipe::Workspaces { output, travel }) => self.settle_slide(&output, travel, carry_x),
+            Some(Swipe::Workspaces { output, travel }) => self.settle_slide(&output, travel, carry_x * self.swipe_way()),
             Some(Swipe::Overview { from, up }) => {
                 // (Up is negative y.)
                 let at = from + (up - carry_y) / OVERVIEW_TRAVEL;
@@ -398,11 +403,18 @@ impl<B: Backend + 'static> AnvilState<B> {
         Swipe::Workspaces { output: output.name(), travel: 0.0 }
     }
 
+    /// Which way a workspace slides for the fingers: 1 with them (natural
+    /// swiping), -1 against them, so fingers to the right bring in the
+    /// next one (`TouchpadSettings::natural_swipe`).
+    pub fn swipe_way(&self) -> f64 {
+        if self.settings.touchpad.natural_swipe { 1.0 } else { -1.0 }
+    }
+
     /// `swipe`, kept, after its fingers moved `dx`, `dy` more.
     fn swipe_moved(&mut self, swipe: Swipe, dx: f64, dy: f64) -> Swipe {
         match swipe {
             Swipe::Workspaces { output, travel } => {
-                let travel = travel + dx;
+                let travel = travel + dx * self.swipe_way();
                 if slide_mut(&output, |s| s.offset = s.follow(travel)).is_some() {
                     self.backend_data.wake(None);
                 }

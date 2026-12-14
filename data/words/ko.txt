@@ -29403,3 +29403,12 @@ Dragging with three fingers is on, so three-finger swipes do nothing.
 
 Dragging with four fingers is on, so four-finger swipes do nothing.
 네 손가락 드래그가 켜져 있어 네 손가락으로 쓸어넘겨도 아무 일도 일어나지 않습니다.
+
+Natural swiping
+자연스러운 쓸어넘기기
+
+Workspaces and pages follow your fingers.
+작업 공간과 페이지가 손가락을 따라 움직입니다.
+
+Fingers to the right bring in the next workspace and go forward.
+손가락을 오른쪽으로 움직이면 다음 작업 공간이 나타나고 페이지는 앞으로 이동합니다.
