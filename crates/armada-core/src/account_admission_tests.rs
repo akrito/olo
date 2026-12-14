@@ -1386,3 +1386,152 @@ fn a_waiter_can_leave_while_the_manager_still_owes_an_identity() {
         }
     }
 }
+
+#[test]
+#[ignore = "live: terminal registration in a private home with a stand-in"]
+fn a_registered_terminal_cannot_settle_a_different_run() {
+    use olo_armada_pty::{Inherit, PtyManager, PtySpawnConfig, session::TerminalEnd};
+    use std::{sync::mpsc, time::Duration};
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path().join("state")).unwrap();
+    let endpoints = Endpoints::new(&dir.path().join("sockets"), dir.path());
+    let mut starts = Launches::new(&db, OWNER, &endpoints);
+    let cwd = dir.path().to_str().unwrap();
+    let manager = PtyManager::new();
+    let make = || PtySpawnConfig {
+        argv: vec!["/bin/sh".into(), "-c".into(), "read answer".into()],
+        cwd: dir.path().into(), cols: 80, rows: 24, env: [("HOME".into(), cwd.into())].into(),
+        env_strip: vec![], allow_token_pool: false, init: None, supervise: None,
+        run: 0, personal: false, inherit: Inherit::Nothing, job: None, gate: None,
+    };
+    let (tx, _events) = mpsc::channel();
+    let wrong = starts.issue("studio", "kim", cwd).unwrap().unwrap();
+    let spawn = wrong.start().spawn;
+    assert!(manager::launch(wrong, &manager, "kim", &make(), tx.clone(), |_| {}).is_err());
+    assert!(starts.collect(spawn));
+    assert!(manager.get("studio", "kim").is_none());
+
+    let kim = starts.issue("studio", "kim", cwd).unwrap().unwrap();
+    let number = kim.start().spawn;
+    let slot = starts.deferred.issued[&number].clone();
+    let (ended, rx) = mpsc::channel();
+    let session = manager::launch(kim, &manager, "kim", &PtySpawnConfig { run: number, ..make() }, tx, move |reason| {
+        let _ = ended.send(reason);
+    }).ok().unwrap();
+    let receipt = slot.registered().unwrap().1.clone();
+    assert_eq!(session.pty_id, receipt.pty_id);
+    assert_eq!(number, session.run);
+    assert!(!starts.collect(number));
+    session.write_input(b"done\n".to_vec()).unwrap();
+    assert_eq!(rx.recv_timeout(Duration::from_secs(75)).unwrap(), TerminalEnd::Exited);
+    assert!(!slot.inspect(|| (receipt, vec![("late".into(), cwd.to_owned())])));
+    assert!(!starts.collect(number));
+    assert!(starts.admission.contains(&slot.ticket.start));
+}
+
+#[test]
+fn a_restored_reservation_precedes_the_next_ordinary_endpoint() {
+    let dir = crate::engine::tests::short_test_dir("ap");
+    let run = dir.join("run");
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&run).unwrap();
+    let engine = crate::ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), run).unwrap();
+    let endpoints = &engine.endpoints;
+    let restored = endpoints.open_numbered(&engine, "studio", "kim", "kim-id", false, Some(OLD)).unwrap();
+    assert_eq!(restored.spawn, OLD);
+    let next = endpoints.open(&engine, "studio", "sam", "sam-id", false).unwrap();
+    assert!(next.spawn > restored.spawn);
+    endpoints.retire("studio", "kim");
+    endpoints.retire("studio", "sam");
+}
+
+#[test]
+fn an_update_cannot_pass_a_reserved_or_unconfirmed_start() {
+    use account_pool::{Source, Worker};
+    let dir = crate::engine::tests::short_test_dir("aw");
+    let run = dir.join("run");
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&run).unwrap();
+    let engine = crate::ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), run).unwrap();
+    assert!(engine.ownership.programs.get().is_none());
+    let worker = Worker::start(&engine, Source::from(OWNER)).unwrap();
+    let first = worker.reserve("studio", "kim-id", "/studio").unwrap();
+    assert!(worker.freeze().is_err());
+    let number = first.number();
+    drop(first);
+    assert!(worker.freeze().unwrap().is_empty());
+    assert!(worker.reserve("elsewhere", "sue-id", "/elsewhere").is_err());
+    worker.thaw();
+    let mut kim = worker.reserve("studio", "kim-id", "/studio").unwrap();
+    assert!(kim.number() > number);
+    assert!(kim.producer.take().unwrap().submit(launch).unwrap().is_ok());
+    drop(kim);
+    // A registered terminal has no conversation yet.
+    assert!(worker.freeze().is_err());
+    assert!(worker.reserve("studio", "kim-id", "/studio").is_err());
+}
+
+#[test]
+fn losing_ownership_withdraws_a_dispatch_already_issued() {
+    use account_pool::{Source, Worker};
+    let dir = crate::engine::tests::short_test_dir("ao");
+    let run = dir.join("run");
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&run).unwrap();
+    let engine = crate::ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), run).unwrap();
+    let worker = Worker::start(&engine, Source::from(OWNER)).unwrap();
+    let mut kim = worker.reserve("studio", "kim-id", "/studio").unwrap();
+    worker.retire();
+    assert!(kim.producer.take().unwrap().submit(|_| panic!("started after ownership changed")).is_none());
+    drop(kim);
+    assert!(worker.freeze().is_err());
+    assert!(worker.reserve("elsewhere", "sue-id", "/elsewhere").is_err());
+}
+
+#[test]
+fn only_the_adopted_terminal_can_finish_its_writer() {
+    use account_pool::{Source, Worker};
+    use std::{io::{Read, Write}, os::unix::net::UnixStream, time::Duration};
+
+    let dir = crate::engine::tests::short_test_dir("ax");
+    let sockets = dir.join("run");
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&sockets).unwrap();
+    let engine = crate::ArmadaEngine::open_in(dir.join("state"), dir.join("armadad.sock"), dir.join("home"), "olo-agent-armada".into(), sockets).unwrap();
+    let (stream, mut host) = UnixStream::pair().unwrap();
+    let guard = Duration::from_secs(75);
+    stream.set_read_timeout(Some(guard)).unwrap();
+    host.set_read_timeout(Some(guard)).unwrap();
+    let peer = std::thread::spawn(move || {
+        let mut command = [0];
+        // Initial save, park the unchanged roster, then finish once.
+        for &expected in b"SSF" {
+            host.read_exact(&mut command).unwrap();
+            assert_eq!(command, [expected]);
+            writeln!(host, r#"{{"managed":"ok"}}"#).unwrap();
+        }
+        assert_eq!(host.read(&mut command).unwrap(), 0);
+    });
+    let run = verified(&Start { tree: "studio".into(), agent: "kim-id".into(), spawn: OLD });
+    let session = crate::pool::managed::Session::for_update_test(stream, &dir.join("run"));
+    let worker = Worker::resume(&engine, Source::from(OWNER), Some((run, "kim-pty".into(), session))).unwrap();
+    worker.reported_exit(OLD, "kim-pty", -1);
+    worker.reported_exit(OLD - 1, "kim-pty", 0);
+    worker.reported_exit(OLD, "other-pty", 0);
+    let parked = worker.freeze().unwrap();
+    assert_eq!(parked.len(), 1);
+    drop(parked);
+    worker.thaw();
+    // After a forced stop, the next start can arrive before Exited.
+    worker.ending(OLD, "kim-pty");
+    worker.forwarded("other-pty", 0);
+    let wait = worker.saving().unwrap().expect("restart passed a pending exit");
+    assert!(worker.freeze().is_err());
+    let stop = crate::pool::managed::Cancel::new().unwrap();
+    stop.cancel();
+    assert!(stop.wait(Some(&wait)).is_err());
+    worker.forwarded("kim-pty", 0);
+    worker.reported_exit(OLD, "kim-pty", 0);
+    let mut done = UnixStream::from(wait.try_clone().unwrap());
+    done.set_read_timeout(Some(guard)).unwrap();
+    assert_eq!(done.read(&mut [0]).unwrap(), 0);
+    assert!(worker.saving().unwrap().is_none());
+    drop(worker);
+    peer.join().unwrap();
+}

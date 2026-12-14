@@ -17,6 +17,9 @@ pub(super) struct Refresh {
 
 #[derive(Default)]
 pub(super) struct Ownership {
+    #[cfg(test)]
+    pub(super) fixture: OnceLock<()>,
+    pub(super) programs: OnceLock<super::account_admission::account_pool::Programs>,
     current: Mutex<Vec<AccountHold>>,
     refresh: Mutex<Refresh>,
     files: OnceLock<Option<olo_watch::Watch>>,
@@ -36,7 +39,7 @@ impl ArmadaEngine {
         self.ownership.current.lock().unwrap().iter().find(|h| h.programs.contains(&cli)).cloned()
     }
 
-    fn account_lock(&self) -> std::io::Result<Option<File>> {
+    pub(super) fn account_lock(&self) -> std::io::Result<Option<File>> {
         let Some(folder) = self.pool.folder(&self.home_dir) else { return Ok(None) };
         olo_armada_proto::handover::account_lock(&folder)
     }
@@ -137,6 +140,9 @@ impl ArmadaEngine {
         for hold in before.iter().filter(|h| h.reason == AccountReason::Managed) {
             for &cli in &hold.programs {
                 if !now.iter().any(|h| h.reason == AccountReason::Managed && h.programs.contains(&cli)) {
+                    if let Some(programs) = self.ownership.programs.get() {
+                        programs.retire(cli);
+                    }
                     self.quota_ownership_lost(cli);
                 }
             }

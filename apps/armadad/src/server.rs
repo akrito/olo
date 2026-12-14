@@ -167,6 +167,14 @@ static TAKES_PEOPLES_SOCKET: [u8; olo_armada_proto::handover::TAKES_PEOPLES_SOCK
 static TAKES_JOB_TERMINALS: [u8; olo_armada_proto::handover::TAKES_JOB_TERMINALS.len()] = *olo_armada_proto::handover::TAKES_JOB_TERMINALS;
 
 #[used]
+#[unsafe(link_section = ".olo.account.runs")]
+static ACCOUNT_RUNS: [u8; olo_armada_proto::handover::ACCOUNT_RUNS.len()] = if ArmadaEngine::TAKES_ACCOUNT_RUNS {
+    *olo_armada_proto::handover::ACCOUNT_RUNS
+} else {
+    [0; olo_armada_proto::handover::ACCOUNT_RUNS.len()]
+};
+
+#[used]
 #[unsafe(link_section = ".olo.accounts")]
 static ACCOUNTS: [u8; olo_armada_proto::handover::ACCOUNT_DAEMON.len()] = *olo_armada_proto::handover::ACCOUNT_DAEMON;
 
@@ -350,6 +358,7 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     // This build's words, named where the linker keeps them ([`TAKES_PEOPLES_SOCKET`],
     // [`TAKES_JOB_TERMINALS`]).
     std::hint::black_box(&ACCOUNTS);
+    std::hint::black_box(&ACCOUNT_RUNS);
     std::hint::black_box(&TAKES_PEOPLES_SOCKET);
     std::hint::black_box(&TAKES_JOB_TERMINALS);
     // Named as it is however it was started. (Executed from its descriptor, as a build
@@ -436,6 +445,11 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
     // thread serving a client, an agent was killed as that client left). It sleeps until
     // there is one to start or a reload is asked for: nothing here polls.
     engine.ptys.fork_on_this_thread();
+
+    // Do this before adopting even the first listening socket. A job
+    // can ask for a new launch as soon as that socket starts serving.
+    // SAFETY: only a plan authenticated by take can supply inherited streams.
+    unsafe { engine.take_account_runs(taken.account_runs, &taken.endpoints)? };
 
     // A job can ask on its agent's socket as soon as we adopt the listener.
     engine.jobs.adopt_agent_children(taken.agent_children);
@@ -578,6 +592,10 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                     tracing::warn!("Account Pool needs a compatible daemon. Keeping the running daemon.");
                     continue;
                 }
+                if required && ArmadaEngine::TAKES_ACCOUNT_RUNS && !next.as_ref().is_some_and(|n| n.takes_account_runs()) {
+                    tracing::warn!("The next daemon cannot take managed runs. Keeping the running daemon.");
+                    continue;
+                }
                 // (Only while its path is the socket's file still: one bound there since by
                 // another program, the next build binds its own, and asks whether another
                 // daemon answers there first.)
@@ -643,10 +661,19 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                     Vec::new()
                 };
                 // (The terminals file, and the jobs' where any, before the plan, which names them.)
-                let jobs_written = if job_entries.is_empty() { Ok(None) } else { crate::handoff::write_jobs_file(&jobs_path, &job_entries).map(|()| Some(jobs_path.as_path())) };
-                let people_handed = people.file.filter(|_| handing).map(|file| (people.listener.as_raw_fd(), file));
-                let token = write_handoff_file(&handoff_path, &entries).and(jobs_written).and_then(|jobs| crate::handoff::write(&state_dir, &engine, &handoff_path, people_handed, jobs));
-                if let Ok(token) = token {
+                let token = engine.hold_account_runs(required, &entries).map_err(std::io::Error::other).and_then(|runs| {
+                    write_handoff_file(&handoff_path, &entries)?;
+                    let jobs = if job_entries.is_empty() {
+                        None
+                    } else {
+                        crate::handoff::write_jobs_file(&jobs_path, &job_entries)?;
+                        Some(jobs_path.as_path())
+                    };
+                    let people_handed = people.file.filter(|_| handing).map(|file| (people.listener.as_raw_fd(), file));
+                    let token = crate::handoff::write(&state_dir, &engine, &handoff_path, people_handed, jobs, runs.as_ref().map(|guard| guard.plan()))?;
+                    Ok((token, runs))
+                });
+                if let Ok((token, runs)) = token {
                     // (Stop any background host-piece catch-up cleanly before exec.)
                     engine.stop_host_sync();
                     // (The people's keys channels are opened again to the next build.)
@@ -681,14 +708,20 @@ pub fn run_daemon(state_dir: PathBuf, sock_path: PathBuf) -> Result<(), String> 
                     }
                     tracing::info!("handing itself to its next build {} ms after it was asked to, {} ms of them waiting for the jobs' steps under way", asked.elapsed().as_millis(), stepped.as_millis());
                     // (From the very file that said it takes what is handed to it.)
-                    let err = match &next {
+                    let exec = || match &next {
                         Some(next) => next.exec(required || handing || !job_entries.is_empty(), &env),
                         None => crate::handoff::exec_by_path(&exe, &env),
+                    };
+                    let err = match runs {
+                        Some(guard) => guard.exec(exec),
+                        None => exec(),
                     };
                     if handing {
                         olo_armada_pty::set_cloexec(people.listener.as_raw_fd(), true);
                     }
                     tracing::error!("could not re-execute {} for the upgrade: {err}; carrying on as the build that was running", exe.display());
+                } else if let Err(why) = token {
+                    tracing::warn!(%why, "The daemon could not prepare the update. Keeping the running daemon.");
                 }
                 // (Not handed over after all: the terminals and sockets are this one's again,
                 // and neither file is left for a start to come.)

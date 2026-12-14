@@ -1130,6 +1130,10 @@ impl Endpoints {
         }
     }
 
+    pub(crate) fn last_spawn(&self) -> u64 {
+        self.spawns.load(Ordering::SeqCst)
+    }
+
     pub(crate) fn next_spawn(&self) -> u64 {
         self.spawns.fetch_add(1, Ordering::SeqCst) + 1
     }
@@ -1141,6 +1145,22 @@ impl Endpoints {
     /// New sockets for a new run of agent `agent_id` (`tree_id`/`handle`), its last run's
     /// ended first; served for `engine`.
     pub fn open(&self, engine: &Arc<ArmadaEngine>, tree_id: &str, handle: &str, agent_id: &str, supervised: bool) -> Result<Arc<Endpoint>, String> {
+        self.open_numbered(engine, tree_id, handle, agent_id, supervised, None)
+    }
+
+    // The managed worker has already allocated the run. Its endpoint,
+    // journal entry and PTY must all name that same incarnation.
+    pub(crate) fn open_numbered(
+        &self, engine: &Arc<ArmadaEngine>, tree_id: &str, handle: &str, agent_id: &str, supervised: bool, reserved: Option<u64>,
+    ) -> Result<Arc<Endpoint>, String> {
+        if let Some(number) = reserved {
+            if number == 0 || number > i64::MAX as u64 {
+                return Err("The managed start has no valid run number.".into());
+            }
+            // A predecessor can reserve a number without opening a socket.
+            // Account for it before another start can see this endpoint.
+            self.include_spawn(number);
+        }
         self.retire(tree_id, handle);
         let root = self.root()?;
         let name = run_name();
@@ -1160,7 +1180,7 @@ impl Endpoints {
             tree_id: tree_id.to_owned(),
             handle: handle.to_owned(),
             agent_id: agent_id.to_owned(),
-            spawn: self.next_spawn(),
+            spawn: reserved.unwrap_or_else(|| self.next_spawn()),
             dir,
             run,
             listening: Mutex::new(Listening {

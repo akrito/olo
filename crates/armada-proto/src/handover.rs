@@ -34,6 +34,14 @@ pub const ACCOUNT_DAEMON: &[u8; 27] = b"olo-armadad Account Pool 1\n";
 pub const ACCOUNT_HOST: &[u8; 29] = b"olo-pool-host Account Pool 1\n";
 pub const ACCOUNT_DESKTOP: &[u8; 24] = b"olo-pool Account Pool 1\n";
 
+/// A daemon with the original accounts marker knows when to hold a
+/// launch. Taking over a writer and its terminal needs a separate promise.
+pub const ACCOUNT_RUNS: &[u8; 32] = b"olo-armadad Account Pool runs 1\n";
+
+pub fn takes_account_runs(file: &std::fs::File) -> bool {
+    file_says(file, ".olo.account.runs", ACCOUNT_RUNS)
+}
+
 pub fn takes_accounts(file: &std::fs::File, role: &[u8]) -> bool {
     file_says(file, ".olo.accounts", role)
 }

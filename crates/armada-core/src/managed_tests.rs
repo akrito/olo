@@ -864,3 +864,191 @@ fn a_retired_check_cannot_retry_with_the_replacement_program() {
     peer.join().unwrap();
     assert_eq!(retries.join().unwrap(), 0, "a retired worker requested another lease");
 }
+
+#[test]
+fn only_an_unambiguous_roster_can_select_a_writer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("pool.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    let pool = PoolAt::Named(path);
+    let first = "0000000000000001";
+    let second = "0000000000000002";
+    let saved = json!({"managed":"ok","generation":3,"active":second,"accounts":[
+        {"id":first,"sign_in":1,"revision":2}, {"id":second,"sign_in":2,"revision":4}
+    ]});
+    let mut duplicate = saved.clone();
+    duplicate["accounts"][0]["id"] = second.into();
+    let mut missing = saved.clone();
+    missing["active"] = "0000000000000003".into();
+    let mut stale = saved.clone();
+    stale["accounts"][1]["revision"] = 1.into();
+    let server = thread::spawn(move || {
+        for reply in [duplicate, missing, stale, saved] {
+            let (mut peer, _) = listener.accept().unwrap();
+            peer.set_read_timeout(Some(HANG_GUARD)).unwrap();
+            assert_eq!(read_reply(&peer).unwrap(), json!({"do":"native_roster","provider":"codex"}));
+            writeln!(peer, "{reply}").unwrap();
+        }
+    });
+    for _ in 0..3 {
+        assert!(matches!(pool.roster(CliKind::Codex), Err(Conflict)));
+    }
+    let roster = pool.roster(CliKind::Codex).unwrap();
+    server.join().unwrap();
+    assert_eq!(roster.accounts[0].id, first);
+    let active = roster.active().unwrap();
+    assert_eq!((active.id.as_str(), active.sign_in, active.revision), (second, 2, 4));
+}
+
+#[test]
+fn a_refused_update_returns_the_same_writer_to_the_running_daemon() {
+    let dir = tempfile::tempdir().unwrap();
+    let (stream, mut peer) = UnixStream::pair().unwrap();
+    peer.set_read_timeout(Some(HANG_GUARD)).unwrap();
+    stream.set_read_timeout(Some(HANG_GUARD)).unwrap();
+    let host = stream.try_clone().unwrap();
+    let writer = thread::spawn(move || {
+        let mut command = [0u8; 1];
+        let mut commands = Vec::new();
+        loop {
+            peer.read_exact(&mut command).unwrap();
+            commands.push(command[0]);
+            writeln!(peer, r#"{{"managed":"ok"}}"#).unwrap();
+            if command[0] == b'F' {
+                return commands;
+            }
+        }
+    });
+    let (events, rx) = mpsc::channel();
+    let session = Session::observe(stream, CliKind::Codex, dir.path().into(), Cancel::new().unwrap(), move |event| {
+        events.send(event).unwrap();
+    }, || Ok(vec![])).unwrap();
+    assert_eq!(rx.recv_timeout(HANG_GUARD).unwrap(), Saved);
+    let parked = session.park().unwrap();
+    let mut wrong = parked.lend().unwrap();
+    wrong.inode ^= 1;
+    // SAFETY: this is the test's duplicate socket. A mismatched receipt
+    // must leave the descriptor in the parked writer.
+    assert!(unsafe { wrong.take(&host) }.is_err());
+    assert!(parked.stream.peer_addr().is_ok());
+    drop(parked);
+    session.finish().unwrap();
+    assert_eq!(writer.join().unwrap(), b"SSF");
+}
+
+#[test]
+fn only_the_named_managed_claude_record_confirms_a_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::of(dir.path(), "/studio", &Default::default(), dir.path());
+    let personal = store.claude_transcript("/studio", "kim");
+    store.managed(CliKind::Claude, &dir.path().join("managed"));
+    let record = store.claude_transcript("/studio", "kim");
+    fs::create_dir_all(record.parent().unwrap()).unwrap();
+    let confirmed = |path: &Path| store.claude_recorded("/studio", "kim", path.to_str().unwrap());
+    for partial in ["", "{\"sessionId\":\"kim\"}", "{\"sessionId\":\"sam\"}\n", "{\"sessionId\":\"kim\"}\n{\"sessionId\":\"sam\"}\n"] {
+        fs::write(&record, partial).unwrap();
+        assert!(!confirmed(&record));
+    }
+    fs::write(&record, "{\"sessionId\":\"kim\"}\n").unwrap();
+    assert!(!confirmed(&personal));
+    assert!(confirmed(&record));
+}
+
+#[test]
+#[ignore = "live: test inheritable sockets only in a private child"]
+fn an_update_waits_for_the_pending_write_and_keeps_the_lease_open() {
+    let Some(_root) = private("an_update_waits_for_the_pending_write_and_keeps_the_lease_open") else { return };
+    use std::os::fd::IntoRawFd;
+    let dir = tempfile::tempdir().unwrap();
+    let (stream, mut peer) = UnixStream::pair().unwrap();
+    let host = stream.try_clone().unwrap();
+    stream.set_read_timeout(Some(HANG_GUARD)).unwrap();
+    peer.set_read_timeout(Some(HANG_GUARD)).unwrap();
+    let (arrived, writing) = mpsc::channel();
+    let (release, barrier) = mpsc::channel();
+    let writer = thread::spawn(move || {
+        let mut command = [0u8; 1];
+        for (i, &expected) in b"SSSSSF".iter().enumerate() {
+            peer.read_exact(&mut command).unwrap();
+            assert_eq!(command, [expected]);
+            if i == 0 {
+                arrived.send(()).unwrap();
+                barrier.recv_timeout(HANG_GUARD).unwrap();
+            }
+            writeln!(peer, r#"{{"managed":"ok"}}"#).unwrap();
+        }
+    });
+    let observe = |stream| Session::observe(stream, CliKind::Codex, dir.path().into(), Cancel::new().unwrap(), |_| {}, || Ok(vec![])).unwrap();
+    let old = observe(stream);
+    writing.recv_timeout(HANG_GUARD).unwrap();
+    assert!(old.events.try_send(Event::Files).is_ok());
+    let (reply, parked) = mpsc::channel();
+    assert!(old.events.try_send(Event::Park(reply)).is_ok(), "a file event blocked the update");
+    release.send(()).unwrap();
+    let parked = parked.recv_timeout(HANG_GUARD).unwrap().unwrap();
+    let inherit = |parked: &Parked| {
+        let plan = parked.lend().unwrap();
+        // SAFETY: the parked stream owns this descriptor through both calls.
+        let flags = || unsafe { libc::fcntl(plan.fd, libc::F_GETFD) };
+        assert_eq!(flags(), libc::FD_CLOEXEC, "a launch during update would inherit the writer");
+        parked.inherit().unwrap();
+        assert_eq!(flags(), 0);
+        plan
+    };
+    // A failed exec drops the duplicate. The old writer can save again.
+    inherit(&parked);
+    drop(parked);
+    let parked = old.park().unwrap();
+    let plan = inherit(&parked);
+    drop(old.watch);
+    drop(old.events);
+    let Parked { stream, _resume } = parked;
+    let fd = stream.into_raw_fd();
+    assert_eq!(fd, plan.fd);
+    drop(_resume);
+    assert_eq!(old.worker.join().unwrap(), Err(Uncertain));
+    // SAFETY: the test just gave ownership of this socket to the plan.
+    let inherited = unsafe { plan.take(&host) }.unwrap();
+    let new = observe(inherited);
+    new.finish().unwrap();
+    writer.join().unwrap();
+}
+
+#[test]
+fn a_managed_restart_can_resume_only_a_verified_conversation_in_its_own_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("managed");
+    let home = dir.path().join("home");
+    let mut store = Store::of(&home, "/studio", &Default::default(), dir.path());
+    let cli = CliKind::Codex;
+    store.managed(cli, &root);
+    let sessions = store.codex_sessions().join("2026/12/14");
+    fs::create_dir_all(&sessions).unwrap();
+    let record = sessions.join("rollout-2026-12-14-kim.jsonl");
+    let verified = || crate::conversations::managed_record(cli, &store, "/studio", "kim");
+    assert!(!verified());
+    for (id, cwd, matches) in [("kim", "/garden", false), ("sam", "/studio", false), ("kim", "/studio", true)] {
+        let header = json!({"type":"session_meta", "payload":{"id":id, "cwd":cwd}});
+        fs::write(&record, format!("{header}\n")).unwrap();
+        assert_eq!(verified(), matches);
+    }
+    fs::copy(&record, sessions.join("rollout-older-kim.jsonl")).unwrap();
+    assert!(!verified());
+    let mut config = config(dir.path());
+    config.argv.splice(1..1, ["resume".into(), "kim".into()]);
+    let restart = |cfg: &mut PtySpawnConfig, session| bind(cli, &root, cfg, &home, None, session);
+    assert_eq!(restart(&mut config.clone(), None), Err(Override));
+    assert_eq!(restart(&mut config.clone(), Some("sam")), Err(Override));
+    let mut twice = config.clone();
+    twice.argv.extend(["resume".into(), "kim".into()]);
+    assert_eq!(restart(&mut twice, Some("kim")), Err(Override));
+    assert_eq!(restart(&mut config, Some("kim")), Ok(()));
+    assert!(!config.allow_token_pool);
+    assert_eq!(config.env["CODEX_HOME"], root.to_str().unwrap());
+}
+
+impl Session {
+    pub(crate) fn for_update_test(stream: UnixStream, root: &Path) -> Self {
+        Self::observe(stream, CliKind::Codex, root.to_owned(), Cancel::new().unwrap(), |_| {}, || Ok(vec![])).unwrap()
+    }
+}

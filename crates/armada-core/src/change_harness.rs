@@ -80,6 +80,9 @@ impl ArmadaEngine {
                     let id = agent.lineage.conversation_id.as_deref().or(agent.manifest.conversation_id.as_deref())
                         .ok_or_else(|| refused("harness_next_start", "This agent has no conversation to resume."))?;
                     self.its_conversation(&agent, &self.store_of(&agent.manifest), id)?;
+                    if self.managed_launch(agent.manifest.cli) {
+                        held.outside_run(|| self.before_restart(&agent)).map_err(|why| ("account_hold".to_owned(), why))?;
+                    }
                     let (was_working, unsent_ids) = self.codex_mid_turn_before_restart(&agent);
                     if was_working {
                         let envelope = self.caller_envelope(caller)?;

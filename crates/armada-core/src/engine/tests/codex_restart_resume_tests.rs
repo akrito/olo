@@ -144,7 +144,7 @@ while True:
 
 struct RestartRig {
     eng: Arc<ArmadaEngine>,
-    _dir: TestDir,
+    _dir: Option<TestDir>,
     work: PathBuf,
     codex_home: PathBuf,
     conv_id: String,
@@ -156,6 +156,10 @@ impl RestartRig {
         let (eng, dir) = test_engine();
         let work = dir.join("work");
         let codex_home = dir.join("codex-home");
+        Self::in_folder(eng, Some(dir), work, codex_home)
+    }
+
+    fn in_folder(eng: Arc<ArmadaEngine>, dir: Option<TestDir>, work: PathBuf, codex_home: PathBuf) -> Self {
         std::fs::create_dir_all(&work).unwrap();
         std::fs::create_dir_all(&codex_home).unwrap();
         std::fs::write(work.join("prompt.txt"), RULED_PROMPT).unwrap();
@@ -179,7 +183,9 @@ impl RestartRig {
         let mut m = AgentManifest::minimal("site", "coder", CliKind::Codex, self.work.to_string_lossy());
         m.model = Some("gpt-6.2-sol".into());
         m.conversation_id = Some(self.conv_id.clone());
-        m.env.insert("CODEX_HOME".into(), self.codex_home.to_string_lossy().into_owned());
+        if !self.eng.managed_launch(CliKind::Codex) {
+            m.env.insert("CODEX_HOME".into(), self.codex_home.to_string_lossy().into_owned());
+        }
         m.policy.allow_token_pool = false;
         m.policy.keep_going = false;
         m
@@ -226,7 +232,33 @@ impl RestartRig {
 
 #[test]
 fn working_codex_restart_now_resumes_past_interrupted_notice_with_neutral_continuation() {
-    let rig = RestartRig::new();
+    restart_working(RestartRig::new());
+}
+
+#[test]
+#[ignore = "live: a stand-in Codex with a private account writer"]
+fn a_managed_restart_saves_the_old_writer_and_continues_the_turn() {
+    let Some(root) = isolated_pool("codex_restart_resume_tests::a_managed_restart_saves_the_old_writer_and_continues_the_turn", &["private"]) else { return };
+    let (eng, managed, saves) = managed_engine(&root, CliKind::Codex);
+    eng.ownership.fixture.set(()).unwrap();
+    let rig = RestartRig::in_folder(eng.clone(), None, root.join("work"), managed);
+    restart_working(rig);
+    let current = eng.ptys.get("site", "coder").unwrap();
+    let mut last = 0;
+    for _ in 0..2 {
+        let receipt = saves.recv_timeout(Duration::from_secs(HANG_GUARD_SECS)).unwrap();
+        let number = u64::from_str_radix(receipt["operation"].as_str().unwrap(), 16).unwrap();
+        assert!(last < number && number < current.run);
+        last = number;
+    }
+    assert!(saves.try_recv().is_err());
+    assert!(!root.join("home/.codex/sessions").exists());
+    let stop = Request::AgentStop { tree_id: "site".into(), handle: "coder".into(), tree_subtree: false };
+    assert!(ask(&eng, &CallerContext::operator(), stop).ok);
+    assert_eq!(saves.recv_timeout(Duration::from_secs(HANG_GUARD_SECS)).unwrap()["operation"], format!("{:016x}", current.run));
+}
+
+fn restart_working(rig: RestartRig) {
     std::fs::write(rig.work.join("init-1"), "working").unwrap();
     std::fs::write(rig.work.join("init-2"), "interrupted").unwrap();
     rig.start_coder(rig.manifest());

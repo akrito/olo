@@ -37,6 +37,59 @@ pub(crate) enum State {
 use State::{Busy, Conflict, Incomplete, Override, Retry, Saved, Uncertain, Waiting};
 type Result<T> = std::result::Result<T, State>;
 
+#[derive(Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Version {
+    pub id: String,
+    pub sign_in: u64,
+    pub revision: u64,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Roster {
+    managed: String,
+    pub generation: u64,
+    pub active: Option<String>,
+    pub accounts: Vec<Version>,
+}
+
+impl Roster {
+    pub(crate) fn active(&self) -> Result<&Version> {
+        self.accounts.iter().find(|a| Some(&a.id) == self.active.as_ref()).ok_or(Incomplete)
+    }
+}
+
+impl PoolAt {
+    // Always ask the host that grants the writer. A desktop fallback
+    // cannot vouch for the generation a worker is about to use.
+    pub(crate) fn roster(&self, cli: CliKind) -> Result<Roster> {
+        if !super::PROGRAMS.contains(&cli) {
+            return Err(Override);
+        }
+        let request = json!({"do":"native_roster","provider":cli.as_str()});
+        let answer = Self::Named(self.host().ok_or(Retry)?).reply(&request).map_err(|_| Retry)?;
+        if answer["managed"] != "ok" {
+            return Err(refusal(&answer));
+        }
+        let roster: Roster = serde_json::from_value(answer).map_err(|_| Conflict)?;
+        let mut ids = std::collections::HashSet::new();
+        for a in &roster.accounts {
+            if !valid_id(&a.id) || !(1..=a.revision).contains(&a.sign_in) || !ids.insert(&a.id) {
+                return Err(Conflict);
+            }
+        }
+        if roster.managed != "ok" || roster.generation == 0 || roster.active.as_ref().map_or(!ids.is_empty(), |active| !ids.contains(active)) {
+            return Err(Conflict);
+        }
+        Ok(roster)
+    }
+}
+
+fn valid_id(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// The only inputs to the host request. Neither side accepts a path.
 pub(crate) struct Selection<'a> {
     pub cli: CliKind,
@@ -46,9 +99,8 @@ pub(crate) struct Selection<'a> {
 }
 
 impl Selection<'_> {
-    fn root(&self, pool: &PoolAt, home: &Path) -> Result<PathBuf> {
-        let valid = |id: &str| id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit());
-        if !super::PROGRAMS.contains(&self.cli) || self.generation == 0 || !valid(self.id) || !valid(self.operation) {
+    pub(crate) fn root(&self, pool: &PoolAt, home: &Path) -> Result<PathBuf> {
+        if !super::PROGRAMS.contains(&self.cli) || self.generation == 0 || !valid_id(self.id) || !valid_id(self.operation) {
             return Err(Conflict);
         }
         Ok(pool.folder(home).ok_or(Retry)?.join("managed").join(self.cli.as_str()).join(format!("{}-{}", self.generation, self.id)))
@@ -305,10 +357,21 @@ fn override_key(key: &str) -> bool {
         || key.starts_with("CLAUDE_CODE_USE_") || key.starts_with("OLO_POOL_")
 }
 
-fn check_flags(cli: CliKind, args: &[String]) -> Result<()> {
+pub(crate) fn check_settings(cli: CliKind, args: &[String], workspace: Option<&Path>) -> Result<()> {
+    settings::check(cli, args, workspace)
+}
+
+fn check_flags(cli: CliKind, args: &[String], mut resume: Option<&str>) -> Result<()> {
     let mut args = args.iter().skip(1);
     while let Some(arg) = args.next() {
         let flag = arg.split('=').next().unwrap();
+        if arg == if cli == CliKind::Codex { "resume" } else { "--resume" } {
+            let expected = resume.take().ok_or(Override)?;
+            if expected.is_empty() || args.next().map(String::as_str) != Some(expected) {
+                return Err(Override);
+            }
+            continue;
+        }
         if (cli != CliKind::Codex && flag == "-c") || (flag.starts_with("-p") && !flag.starts_with("--"))
             || matches!(flag, "resume" | "fork" | "-r" | "--fork-session" | "--resume" | "--continue" | "--remote" | "--remote-auth-token-env" | "--cloud" | "--oss"
             | "--local-provider" | "--profile" | "-p" | "--api-key" | "--auth" | "--config-dir") {
@@ -327,16 +390,16 @@ fn check_flags(cli: CliKind, args: &[String]) -> Result<()> {
             }
         }
     }
-    Ok(())
+    if resume.is_some() { Err(Override) } else { Ok(()) }
 }
 
-fn configure(cli: CliKind, root: &Path, cfg: &mut PtySpawnConfig, store: &mut Store, carried: &[skills::Skill], bucket: Option<&str>) -> Result<()> {
+pub(crate) fn bind(cli: CliKind, root: &Path, cfg: &mut PtySpawnConfig, personal_home: &Path, bucket: Option<&str>, resume: Option<&str>) -> Result<()> {
     if cfg.env.keys().any(|k| override_key(k)) || cfg.personal || cfg.inherit == Inherit::Whole
-        || cfg.env.get("HOME").is_none_or(|home| Path::new(home) != store.home)
+        || cfg.env.get("HOME").is_none_or(|home| Path::new(home) != personal_home)
     {
         return Err(Override);
     }
-    check_flags(cli, &cfg.argv)?;
+    check_flags(cli, &cfg.argv, resume)?;
     if cli == CliKind::Codex {
         let at = cfg.argv.iter().position(|arg| arg == "--").unwrap_or(cfg.argv.len());
         if !cfg.argv[..at].iter().any(|arg| arg == "--no-daemon") {
@@ -360,6 +423,13 @@ fn configure(cli: CliKind, root: &Path, cfg: &mut PtySpawnConfig, store: &mut St
         // An empty address lets the client look for a real keyring.
         env.insert("DBUS_SESSION_BUS_ADDRESS".into(), "unix:path=/dev/null".into());
     }
+    cfg.inherit = Inherit::Nothing;
+    cfg.env = env;
+    Ok(())
+}
+
+fn configure(cli: CliKind, root: &Path, cfg: &mut PtySpawnConfig, store: &mut Store, carried: &[skills::Skill], bucket: Option<&str>) -> Result<()> {
+    bind(cli, root, cfg, &store.home, bucket, None)?;
     let folder = match cli {
         CliKind::Claude | CliKind::Codex => root.join("skills"),
         CliKind::Antigravity => root.join(".agents/skills"),
@@ -375,13 +445,115 @@ fn configure(cli: CliKind, root: &Path, cfg: &mut PtySpawnConfig, store: &mut St
     }
     skills::install(&folder, carried).map_err(|_| Retry)?;
     store.managed(cli, root);
-    cfg.inherit = Inherit::Nothing;
-    cfg.env = env;
     Ok(())
+}
+
+// A parked writer keeps the original socket and its file watch until
+// exec. If exec fails, dropping the copy wakes the original writer.
+pub(crate) struct Parked {
+    stream: UnixStream,
+    _resume: mpsc::Sender<()>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WriterFile {
+    fd: i32,
+    device: u64,
+    inode: u64,
+    host: u32,
+    uid: u32,
+}
+
+fn file_id(stream: &UnixStream) -> Result<(u64, u64)> {
+    let fd = OwnedFd::from(stream.try_clone().map_err(|_| Uncertain)?);
+    let meta = fs::File::from(fd).metadata().map_err(|_| Uncertain)?;
+    Ok((meta.dev(), meta.ino()))
+}
+
+impl Parked {
+    pub(crate) fn lend(&self) -> Result<WriterFile> {
+        let (device, inode) = file_id(&self.stream)?;
+        let (host, uid) = crate::endpoints::peer_cred(&self.stream).ok_or(Uncertain)?;
+        let fd = self.stream.as_raw_fd();
+        Ok(WriterFile { fd, device, inode, host, uid })
+    }
+
+    // A parked stream is a private duplicate. Drop it if exec fails.
+    pub(crate) fn inherit(&self) -> io::Result<()> {
+        let fd = self.stream.as_raw_fd();
+        // SAFETY: the parked writer owns this descriptor until exec.
+        if unsafe { libc::fcntl(fd, libc::F_SETFD, 0) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+}
+
+impl WriterFile {
+    // Check a duplicate first. A damaged handoff must never take or
+    // close an unrelated descriptor in the new process.
+    // SAFETY: the authenticated update must own the original descriptor,
+    // which this method consumes on success.
+    unsafe fn take(self, host: &UnixStream) -> Result<UnixStream> {
+        if self.fd < 3 || crate::endpoints::peer_cred(host) != Some((self.host, self.uid)) {
+            return Err(Uncertain);
+        }
+        // SAFETY: the kernel rejects a missing fd. Success creates one owned copy.
+        let copy = unsafe { libc::fcntl(self.fd, libc::F_DUPFD_CLOEXEC, 3) };
+        if copy < 0 {
+            return Err(Uncertain);
+        }
+        // SAFETY: copy is the new descriptor above, owned only here.
+        let check = unsafe { UnixStream::from_raw_fd(copy) };
+        if file_id(&check)? != (self.device, self.inode)
+            || crate::endpoints::peer_cred(&check) != Some((self.host, self.uid))
+            || check.peer_addr().ok().and_then(|a| a.as_pathname().map(Path::to_owned))
+                != host.peer_addr().ok().and_then(|a| a.as_pathname().map(Path::to_owned))
+        {
+            return Err(Uncertain);
+        }
+        // SAFETY: the original and copy name the same inherited socket.
+        // The daemon consumes its handoff once, before serving requests.
+        unsafe { libc::close(self.fd) };
+        Ok(check)
+    }
+}
+
+impl Session {
+    /// # Safety
+    /// The caller owns the writer descriptor named in the authenticated plan.
+    pub(crate) unsafe fn adopt(engine: &Arc<crate::ArmadaEngine>, pool: &PoolAt, home: &Path, selection: Selection<'_>, writer: WriterFile) -> Result<Self> {
+        let cli = selection.cli;
+        let root = selection.root(pool, home)?;
+        let host = UnixStream::connect(pool.host().ok_or(Retry)?).map_err(|_| Retry)?;
+        // SAFETY: the caller has supplied its inherited descriptor.
+        let mut stream = unsafe { writer.take(&host)? };
+        stream.write_all(b"S").map_err(|_| Retry)?;
+        response(&stream)?;
+        let daemon = Arc::downgrade(engine);
+        Session::observe(stream, cli, root, Cancel::new().map_err(|_| Retry)?, move |state| {
+            if let Some(engine) = daemon.upgrade() {
+                engine.writer_outcome(cli, state);
+            }
+        }, || {
+            #[cfg(not(test))]
+            { processes(&[]) }
+            #[cfg(test)]
+            { Ok(Vec::new()) }
+        })
+    }
+
+    pub(crate) fn park(&self) -> Result<Parked> {
+        let (reply, receive) = mpsc::channel();
+        self.events.try_send(Event::Park(reply)).map_err(|_| Busy)?;
+        receive.recv_timeout(WITHIN).map_err(|_| Uncertain)?
+    }
 }
 
 enum Event {
     Files,
+    Park(mpsc::Sender<Result<Parked>>),
     Finish,
 }
 
@@ -432,7 +604,6 @@ pub(crate) struct Launch<'a> {
 }
 
 impl Launch<'_> {
-    #[cfg(not(test))]
     pub fn prepare(
         &self,
         engine: Arc<crate::ArmadaEngine>,
@@ -452,19 +623,23 @@ impl Launch<'_> {
             let launch = Launch { selection, pool: &pool, home: &home, carried: &carried, workspace: workspace.as_deref(), bucket: bucket.as_deref() };
             let socket = pool.host().ok_or(Retry)?;
             let install = |root: &Path, program: &Path| engine.install_status(cli, root, program);
-            let daemon = engine.clone();
+            let daemon = Arc::downgrade(&engine);
             let outcome = move |state| {
-                daemon.writer_outcome(cli, state);
+                if let Some(daemon) = daemon.upgrade() {
+                    daemon.writer_outcome(cli, state);
+                }
                 report(state);
             };
             let session = launch.prepare_with(&mut cfg, &mut store, stop.clone(), outcome, install, move || {
                 let host = UnixStream::connect(&socket).map_err(|_| Retry)?;
                 let (pid, _) = crate::endpoints::peer_cred(&host).ok_or(Uncertain)?;
+                #[cfg(not(test))]
                 let mut pids = processes(&roots)?;
+                #[cfg(test)]
+                let mut pids = roots.clone();
                 pids.retain(|&p| p != pid as i32);
                 Ok(pids)
             })?;
-            stop.wait(None)?;
             Ok((cfg, store, session))
         })
     }
@@ -485,27 +660,66 @@ impl Launch<'_> {
             wait_for_writers(&root, cli, &stop, &candidates, &report)?;
         }
         stop.wait(None)?;
-        let mut stream = self.selection.open(self.pool, self.home, &stop, &candidates, &report)?;
-        let (host, _) = crate::endpoints::peer_cred(&stream).ok_or(Uncertain)?;
+        let stream = self.selection.open(self.pool, self.home, &stop, &candidates, &report)?;
         configure(cli, &root, cfg, store, self.carried, self.bucket)?;
         install(&root, cfg.init.as_deref().ok_or(Override)?)?;
+        Session::observe(stream, cli, root, Cancel::new().map_err(|_| Retry)?, report, candidates)
+    }
+}
+
+impl Session {
+    fn observe(
+        mut stream: UnixStream,
+        cli: CliKind,
+        root: PathBuf,
+        stop: Cancel,
+        report: impl Fn(State) + Send + 'static,
+        candidates: impl Fn() -> Result<Vec<i32>> + Send + 'static,
+    ) -> Result<Self> {
+        let (host, _) = crate::endpoints::peer_cred(&stream).ok_or(Uncertain)?;
         let dir = if cli == CliKind::Antigravity { root.join(".gemini/antigravity-cli") } else { root.clone() };
-        let (tx, rx) = mpsc::sync_channel(1);
+        use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+        // One queued read covers every change up to the start of that
+        // read. Keep the other place free for the daemon's update.
+        let (tx, rx) = mpsc::sync_channel(2);
         let events = tx.clone();
-        // Catch writes between the pool's initial read and registration.
-        let _ = events.try_send(Event::Files);
+        let dirty = Arc::new(AtomicBool::new(true));
+        let pending = dirty.clone();
         let watch = olo_watch::watch_dir_entries([dir], &["auth.json", ".credentials.json", ".claude.json", "antigravity-oauth-token"], move |_| {
-            let _ = tx.try_send(Event::Files);
+            if !pending.swap(true, SeqCst) {
+                let _ = tx.try_send(Event::Files);
+            }
         }).ok_or(Uncertain)?;
+        // Cover the gap before the watch was installed.
+        events.try_send(Event::Files).map_err(|_| Uncertain)?;
 
         let worker = thread::Builder::new().name("managed-writer".into()).spawn(move || {
-            let mut send = |command| {
+            let send = |stream: &mut UnixStream, command| {
                 stream.write_all(&[command]).map_err(|_| Retry)?;
-                response(&stream)
+                response(stream)
             };
-            while let Event::Files = rx.recv().map_err(|_| Uncertain)? {
-                stop.wait(None)?;
-                report(send(b'S').err().unwrap_or(Saved));
+            loop {
+                match rx.recv().map_err(|_| Uncertain)? {
+                    Event::Files => {
+                        dirty.store(false, SeqCst);
+                        stop.wait(None)?;
+                        report(send(&mut stream, b'S').err().unwrap_or(Saved));
+                    }
+                    Event::Park(reply) => {
+                        let (resume, wake) = mpsc::channel();
+                        let parked = stop.wait(None).and_then(|()| send(&mut stream, b'S')).and_then(|()| {
+                            Ok(Parked { stream: stream.try_clone().map_err(|_| Uncertain)?, _resume: resume })
+                        });
+                        if let Err(state) = &parked {
+                            report(*state);
+                        }
+                        let _ = reply.send(parked);
+                        // On exec the next daemon watches and reads again.
+                        // On abort, continue with any queued file event.
+                        let _ = wake.recv();
+                    }
+                    Event::Finish => break,
+                }
             }
             // The pool pins this directory until F. Its descriptor does
             // not belong to a personal terminal.
@@ -513,7 +727,7 @@ impl Launch<'_> {
                 pids.retain(|&pid| pid != host as i32);
                 pids
             });
-            let result = wait_for_writers(&root, cli, &stop, &others, &report).and_then(|()| stop.wait(None)).and_then(|()| send(b'F'));
+            let result = wait_for_writers(&root, cli, &stop, &others, &report).and_then(|()| stop.wait(None)).and_then(|()| send(&mut stream, b'F'));
             report(result.err().unwrap_or(State::Released));
             result
         }).map_err(|_| Uncertain)?;

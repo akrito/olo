@@ -21,7 +21,7 @@ use olo_screen_fill_wire::Refusal as FillRefusal;
 use olo_sync::Mutex;
 
 #[path = "account_admission.rs"]
-#[cfg_attr(not(test), expect(dead_code, reason = "Only private fixtures reserve managed starts."))]
+#[cfg_attr(not(test), expect(dead_code, reason = "The pause journal awaits the quota and handoff callers."))]
 mod account_admission;
 #[path = "account_holds.rs"]
 mod account_holds;
@@ -1000,7 +1000,6 @@ pub(crate) struct RunHeld<'a> {
 impl RunHeld<'_> {
     /// Register before dispatching a managed launch to its worker. A
     /// stop queued immediately before registration wins too.
-    #[cfg_attr(not(test), expect(dead_code, reason = "Managed starts are still fixture-only."))]
     fn writer_cancel(&self) -> std::io::Result<crate::pool::managed::Cancel> {
         let cancel = crate::pool::managed::Cancel::new()?;
         let mut runs = self.eng.runs_held.lock().unwrap_or_else(|e| e.into_inner());
@@ -1010,6 +1009,37 @@ impl RunHeld<'_> {
         }
         queue.writer = Some(cancel.clone());
         Ok(cancel)
+    }
+}
+
+// Put this start back at the head of its queue while the account worker
+// admits it. A stop can withdraw it, but no second launch can pass it.
+struct AtFront<'a, 'e> {
+    run: &'a RunHeld<'e>,
+    work: RunWork,
+}
+
+impl Drop for AtFront<'_, '_> {
+    fn drop(&mut self) {
+        let mut runs = self.run.eng.runs_held.lock().unwrap_or_else(|e| e.into_inner());
+        let queue = runs.get_mut(&self.run.key).unwrap();
+        queue.waiting.pop_front();
+        queue.holder = Some(self.work);
+    }
+}
+
+impl RunHeld<'_> {
+    fn outside_run<T>(&self, operation: impl FnOnce() -> T) -> T {
+        let front = {
+            let mut runs = self.eng.runs_held.lock().unwrap_or_else(|e| e.into_inner());
+            let queue = runs.get_mut(&self.key).unwrap();
+            queue.waiting.push_front(queue.next);
+            queue.next += 1;
+            AtFront { run: self, work: queue.holder.take().unwrap() }
+        };
+        let result = operation();
+        drop(front);
+        result
     }
 }
 
@@ -1509,6 +1539,9 @@ impl ArmadaEngine {
                         }
                         Some(PtyEvent::Resized { pty_id, tree_id, handle, seq, cols, rows }) => send(ServerPush::PtyResized { tree_id, handle, pty_id, seq, cols, rows }),
                         Some(PtyEvent::Exited { pty_id, tree_id, handle, code }) => {
+                            if !is_job && let Some(engine) = engine_weak.upgrade() {
+                                engine.account_terminal_ended(&pty_id, code);
+                            }
                             // (Its copy went with it: nothing more is offered of it.)
                             offered.remove(&pty_id);
                             letting_go.remove(&pty_id);
@@ -1999,6 +2032,9 @@ impl ArmadaEngine {
             }
         });
         let now = saved?;
+        if now.lineage.conversation_id.is_some() && !now.lineage.fresh_unconfirmed {
+            self.account_conversation(&now);
+        }
         *read = LookRead::of(&now);
         Ok(now)
     }
@@ -2096,6 +2132,7 @@ impl ArmadaEngine {
                         stored.resources = res_stats;
 
                         if !sess.is_alive() {
+                            eng.account_exit(&sess);
                             // (A Codex run being started again without the flag it refused:
                             // left as it is, its end told only where that start fails.)
                             if eng.starting_again.lock().unwrap_or_else(|e| e.into_inner()).contains(&sess.pty_id) {
@@ -7383,6 +7420,7 @@ impl ArmadaEngine {
     fn end_taken_out(&self, sess: &Arc<olo_armada_pty::PtySession>, cli: CliKind, state: &AgentState) {
         self.ending.lock().unwrap_or_else(|e| e.into_inner()).push(sess.clone());
         end_run(sess, cli, state);
+        self.account_taken_out(sess);
         self.ending.lock().unwrap_or_else(|e| e.into_inner()).retain(|s| !Arc::ptr_eq(s, sess));
     }
 
@@ -7530,7 +7568,29 @@ impl ArmadaEngine {
             return Err(("already_running".into(), format!("`{handle}` is running (pid {}){just}: stop it first to start it again", sess.pid)));
         }
         let mut stored = self.db.get_agent(tree_id, handle).map_err(dbe)?;
-        let _admitted = self.admit_program(stored.manifest.cli).map_err(|why| ("account_hold".to_owned(), why))?;
+        let refused = |why| ("account_hold".to_owned(), why);
+        let managed = self.managed_launch(stored.manifest.cli);
+        let mut reservation = None;
+        let mut cancel = None;
+        let (_admitted, store) = if managed {
+            if account.is_some() {
+                return Err(refused("A Token Pool restore cannot change a managed account.".into()));
+            }
+            let engine = self.self_weak.lock().unwrap().upgrade().ok_or_else(|| refused("The daemon is ending.".into()))?;
+            let stop = held.writer_cancel().map_err(|e| refused(e.to_string()))?;
+            let (start, store) = held.outside_run(|| {
+                let start = engine.reserve_account(&stored, &stop)?;
+                let store = start.prepare(&engine, &stored, stop.clone())?;
+                Ok::<_, String>((start, store))
+            }).map_err(refused)?;
+            stop.wait(None).map_err(|_| refused("The managed start was cancelled.".into()))?;
+            cancel = Some(stop);
+            reservation = Some(start);
+            (None, store)
+        } else {
+            let lock = self.admit_program(stored.manifest.cli).map_err(refused)?;
+            (lock, self.store_of(&stored.manifest))
+        };
         // The last run may have ended without an explicit stop. Retire its
         // request before the new run can ask for messages on its socket.
         self.db.retire_drain_notice(tree_id, handle).map_err(dbe)?;
@@ -7541,7 +7601,6 @@ impl ArmadaEngine {
         // to resume: this start begins afresh, under a new id. One whose transcript is there
         // now did begin, hooks or none, and is resumed. 2026-12-07: it was resumed, and
         // stood as a resume mismatch.)
-        let store = self.store_of(&stored.manifest);
         if stored.lineage.fresh_unconfirmed
             && let Some(cid) = stored.lineage.conversation_id.clone()
             && !probe_conversation(stored.manifest.cli, &store, &stored.manifest.cwd, &cid).found
@@ -7594,6 +7653,9 @@ impl ArmadaEngine {
         if let Some(cid) = stored.lineage.conversation_id.clone().or_else(|| stored.manifest.conversation_id.clone())
             && stored.manifest.cli != CliKind::Command
         {
+            if managed && !crate::conversations::managed_record(stored.manifest.cli, &store, &stored.manifest.cwd, &cid) {
+                return Err(refused("Armada could not verify this conversation in the managed folder.".into()));
+            }
             self.resume_owned(&mut stored, &store, &cid, caller);
         }
 
@@ -7631,7 +7693,7 @@ impl ArmadaEngine {
             crate::folder_brings::read(&crate::folder_brings::Reading {
                 cli: stored.manifest.cli,
                 cwd: std::path::Path::new(&stored.manifest.cwd),
-                home: &self.home_dir,
+                home: &store.home,
                 codex_home: &store.codex,
                 connectors: stored.manifest.policy.account_mcp,
             })
@@ -7694,7 +7756,7 @@ impl ArmadaEngine {
         let mut codex_asked: Option<(PathBuf, String)> = None;
         // (What Antigravity runs of the account's whatever its switch says, said once a start.)
         let account_servers_said = (!crate::harness::account_mcp_switch(stored.manifest.cli))
-            .then(|| crate::harness::antigravity_account_servers(&self.home_dir))
+            .then(|| crate::harness::antigravity_account_servers(&store.home))
             .filter(|names| !names.is_empty())
             .map(|names| format!("Antigravity runs the MCP servers the account's ~/.gemini/config/mcp_config.json names, whatever its switch says: {}", names.iter().map(|n| hooks::one_line(n, 40)).collect::<Vec<_>>().join(", ")));
         if stored.manifest.cli == CliKind::Claude {
@@ -7767,11 +7829,14 @@ impl ArmadaEngine {
         // (Its own sockets: the daemon's for it, which is how the daemon knows it, and its
         // SSH agent.)
         let me = self.self_weak.lock().unwrap_or_else(|e| e.into_inner()).upgrade().ok_or_else(|| ("internal".to_owned(), "the daemon is ending".to_owned()))?;
-        let ep = self.endpoints.open(&me, tree_id, handle, &stored.agent_id, true).map_err(|e| ("start_failed".to_owned(), e))?;
+        let ep = match &reservation {
+            Some(start) => self.endpoints.open_numbered(&me, tree_id, handle, &stored.agent_id, true, Some(start.number())),
+            None => self.endpoints.open(&me, tree_id, handle, &stored.agent_id, true),
+        }.map_err(|e| ("start_failed".to_owned(), e))?;
         env.insert(ENV_SOCK.into(), ep.daemon_socket().to_string_lossy().into_owned());
         env.insert("SSH_AUTH_SOCK".into(), ep.keys_socket().to_string_lossy().into_owned());
         // (Olo's skills where its harness will read them, before it starts.)
-        if stored.manifest.cli != CliKind::Command {
+        if !managed && stored.manifest.cli != CliKind::Command {
             self.skills_for_start(&stored, &env);
         }
         // (None of the account's claude.ai connectors unless a person switched them on, its
@@ -7893,7 +7958,7 @@ impl ArmadaEngine {
             self.endpoints.retire_run(tree_id, handle, ep.spawn);
             return Err(reason);
         }
-        let cfg = PtySpawnConfig {
+        let mut cfg = PtySpawnConfig {
             argv,
             cwd: PathBuf::from(&stored.manifest.cwd),
             cols: 120,
@@ -7909,7 +7974,7 @@ impl ArmadaEngine {
                 .cloned()
                 .chain(olo_armada_pty::pty::PROVIDER_KEYS.iter().filter(|k| !provider_keys_for(stored.manifest.cli).contains(k)).map(|k| (*k).to_owned()))
                 .collect(),
-            allow_token_pool: stored.manifest.policy.allow_token_pool && self.provider_pool_enabled(stored.manifest.cli),
+            allow_token_pool: !managed && stored.manifest.policy.allow_token_pool && self.provider_pool_enabled(stored.manifest.cli),
             init: self.agent_init.lock().unwrap_or_else(|e| e.into_inner()).clone(),
             supervise: ep.take_supervised(),
             run: ep.spawn,
@@ -7922,16 +7987,22 @@ impl ArmadaEngine {
         let pty_tx = self.pty_forwarder(handle);
 
         let spawn_ts = now_ms();
-        let sess = match self.ptys.spawn(tree_id.to_owned(), handle.to_owned(), &cfg, Some(pty_tx)) {
-            Ok(sess) => sess,
-            Err(e) => {
-                self.endpoints.retire_run(tree_id, handle, ep.spawn);
-                if let olo_armada_pty::PtyError::Running(pid) = e {
-                    return Err(("already_running".into(), format!("`{handle}` is running (pid {pid}): stop it first to start it again")));
-                }
-                return Err(("pty_spawn_failed".into(), e.to_string()));
-            }
+        let launched = if let Some(start) = reservation {
+            held.outside_run(|| {
+                start.configure(self, &stored, &mut cfg, resume_id.as_deref(), &ep.run.join("agy-settings.json")).map_err(refused)?;
+                let _lock = start.recheck(self, &stored).map_err(refused)?;
+                cancel.as_ref().unwrap().wait(None).map_err(|_| refused("The managed start was cancelled.".into()))?;
+                start.launch(self, handle, &cfg, pty_tx).map_err(|why| ("pty_spawn_failed".into(), why))
+            })
+        } else {
+            self.ptys.spawn(tree_id.to_owned(), handle.to_owned(), &cfg, Some(pty_tx)).map_err(|e| match e {
+                olo_armada_pty::PtyError::Running(pid) => ("already_running".into(), format!("`{handle}` is running (pid {pid}): stop it first to start it again")),
+                _ => ("pty_spawn_failed".into(), e.to_string()),
+            })
         };
+        let sess = launched.inspect_err(|_| {
+            self.endpoints.retire_run(tree_id, handle, ep.spawn);
+        })?;
         drop(cfg);
         #[cfg(test)]
         self.start_hold.here(&(tree_id.to_owned(), handle.to_owned()));
@@ -7963,7 +8034,7 @@ impl ArmadaEngine {
             model: stored.manifest.model.clone(),
             effort: stored.manifest.effort,
             reported_model: None,
-            allow_token_pool: stored.manifest.policy.allow_token_pool,
+            allow_token_pool: !managed && stored.manifest.policy.allow_token_pool,
             own_server: stored.manifest.cli == CliKind::Codex,
             codex_update_check_disabled: stored.manifest.cli == CliKind::Codex,
             codex_default_keys: codex_picker_keys,
@@ -8014,6 +8085,9 @@ impl ArmadaEngine {
         }
         stored.lineage.headless = false;
         self.db.save_agent(&mut stored).map_err(dbe)?;
+        if managed {
+            self.account_conversation(&stored);
+        }
         self.start_saved(tree_id, handle);
         let _ = self.db.record_audit(caller.user.as_ref(), "agent_start", &format!("{tree_id}/{handle}"), serde_json::json!({ "pid": sess.pid }));
         // (Said where its hooks couldn't be given: it is read from its screen alone. And where
@@ -8048,7 +8122,7 @@ impl ArmadaEngine {
         }
         // (The pool allowed it, and this daemon has none: started all the same, given none of
         // the pool's settings the daemon has; what its manifest gives it is its own.)
-        if stored.manifest.policy.allow_token_pool && crate::pool::provider_of(stored.manifest.cli).is_some() && self.pool.here().is_err() {
+        if !managed && stored.manifest.policy.allow_token_pool && crate::pool::provider_of(stored.manifest.cli).is_some() && self.pool.here().is_err() {
             started.push_str("; no Token Pool for this daemon, which isn’t the account’s own: it was given none of the pool’s settings the daemon has");
         }
         let _ = self.emit(
@@ -9028,7 +9102,17 @@ impl ArmadaEngine {
                 }
                 let held = eng.hold_run(&tree_id, &handle, RunWork::Restart);
                 let Ok(mut ag) = eng.db.get_agent(&tree_id, &handle) else { continue };
-                let Ok(_admitted) = eng.admit_program(ag.manifest.cli) else { continue };
+                if reason == "direct provider account switched" && eng.managed_launch(ag.manifest.cli) {
+                    continue;
+                }
+                let allowed = if eng.managed_launch(ag.manifest.cli) {
+                    held.outside_run(|| eng.before_restart(&ag))
+                } else {
+                    eng.admit_program(ag.manifest.cli).map(drop)
+                };
+                if allowed.is_err() {
+                    continue;
+                }
                 // Re-check under the run hold: if a turn started or a box opened during
                 // the stagger window, re-defer instead of interrupting mid-turn.
                 if eng.restart_must_defer(&ag) {
@@ -9817,7 +9901,9 @@ impl ArmadaEngine {
 
     /// Where `manifest`'s harness keeps its conversations, and where the daemon reads copies.
     fn store_of(&self, manifest: &AgentManifest) -> Store {
-        Store::of(&self.home_dir, &manifest.cwd, &manifest.env, &self.reads_dir())
+        let mut store = Store::of(&self.home_dir, &manifest.cwd, &manifest.env, &self.reads_dir());
+        self.scope_store(&mut store, manifest.cli);
+        store
     }
 
     /// A folder of the daemon's own for the copies of a harness's files it reads
@@ -18687,6 +18773,109 @@ exec cat"#;
         assert_eq!(root, std::env::temp_dir());
         std::fs::create_dir(root.join("home")).unwrap();
         Some(root)
+    }
+
+    fn managed_engine(root: &std::path::Path, cli: CliKind) -> (Arc<ArmadaEngine>, PathBuf, mpsc::Receiver<serde_json::Value>) {
+        use std::io::{BufRead, Read, Write};
+        use std::os::unix::net::UnixListener;
+
+        let socket = root.join("pool.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let (saved, final_save) = mpsc::channel();
+        let name = cli.as_str();
+        let id = "000000000000000a";
+        let managed = root.join("managed").join(name).join(format!("4-{id}"));
+        std::fs::create_dir_all(&managed).unwrap();
+        std::fs::write(root.join("pool.accounts"), b"fixture").unwrap();
+        std::thread::spawn(move || {
+            let mut watches = Vec::new();
+            for mut stream in listener.incoming().flatten() {
+                let mut line = String::new();
+                if std::io::BufReader::new(&stream).read_line(&mut line).unwrap() == 0 {
+                    continue;
+                }
+                let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+                let answer = match request["do"].as_str().unwrap() {
+                    "watch" => { watches.push(stream); continue }
+                    "view" => serde_json::json!({"version":3,"account_pool_revision":1,"account_pool":{"revision":1,"held":{(name):"managed"}}}),
+                    "native_roster" => serde_json::json!({"managed":"ok","generation":4,"active":id,"accounts":[{"id":id,"revision":2,"sign_in":2}]}),
+                    "manage" => {
+                        let run = request["run"].clone();
+                        let saved = saved.clone();
+                        std::thread::spawn(move || {
+                            let mut command = [0];
+                            let ok = r#"{"managed":"ok"}"#;
+                            writeln!(stream, "{ok}").unwrap();
+                            while stream.read_exact(&mut command).is_ok() {
+                                assert!(matches!(command[0], b'S' | b'F'));
+                                writeln!(stream, "{ok}").unwrap();
+                                if command == *b"F" {
+                                    saved.send(run).unwrap();
+                                    break;
+                                }
+                            }
+                        });
+                        continue;
+                    }
+                    _ => serde_json::json!({}),
+                };
+                let _ = writeln!(stream, "{answer}");
+            }
+        });
+        let (state, home, run) = (root.join("state"), root.join("home"), root.join("run"));
+        std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&run).unwrap();
+        let temp = crate::temp::AccountTemp::find(&home, &state, None);
+        let eng = ArmadaEngine::open_with(state, root.join("daemon.sock"), home.clone(), "sam".into(), run.clone(), run.join("olo-armada"), temp, crate::pool::PoolAt::Named(socket)).unwrap();
+        eng.db.upsert_tree(&serde_json::from_value(serde_json::json!({"tree_id":"t", "name":"Site", "root_cwd":root, "owner_role_handle":"lead"})).unwrap()).unwrap();
+        *eng.agent_init.lock().unwrap() = Some(write_fake_script(root, "init", "#!/bin/sh\nwhile test \"$1\" != --; do shift; done\nshift\nexec \"$@\"\n"));
+        eng.account_holds();
+        (eng, managed, final_save)
+    }
+
+    #[test]
+    #[ignore = "live: private account host and a stand-in Claude terminal"]
+    fn a_managed_start_keeps_its_writer_through_the_first_prompt() {
+        let Some(root) = isolated_pool("a_managed_start_keeps_its_writer_through_the_first_prompt", &["private"]) else { return };
+        let cli = CliKind::Claude;
+        let (eng, managed, final_save) = managed_engine(&root, cli);
+        let fake = write_fake_script(&root, "claude", r#"#!/bin/sh
+set -eu
+test -z "${HTTPS_PROXY:-}${ANTHROPIC_API_KEY:-}"
+test -f "$CLAUDE_CONFIG_DIR/settings.json"
+printf %s "$CLAUDE_CONFIG_DIR" > started.part
+mv started.part started
+read -r prompt
+test "$prompt" = hello
+: > received
+read -r later
+"#);
+        eng.agy_auth.override_cli(cli, fake);
+        let caller = CallerContext::operator();
+        let manifest = AgentManifest::minimal("t", "kim", cli, root.to_string_lossy());
+        let upsert = || ask(&eng, &caller, Request::AgentUpsert { manifest: manifest.clone(), start_now: true });
+        assert!(!upsert().ok, "a preview daemon started a managed program");
+        assert!(eng.ownership.programs.get().is_none());
+        eng.ownership.fixture.set(()).unwrap();
+        let reply = upsert();
+        assert!(reply.ok, "{:?}", reply.error);
+        let session = eng.ptys.get("t", "kim").unwrap();
+        until("the managed folder or a failed launch", 10, &|| root.join("started").exists() || !session.is_alive());
+        assert_eq!(std::fs::read_to_string(root.join("started")).unwrap(), managed.to_str().unwrap());
+        let ep = eng.endpoints.get("t", "kim").unwrap();
+        assert_eq!(ep.spawn, session.run);
+        assert!(final_save.try_recv().is_err());
+        assert!(!root.join("home/.claude/settings.json").exists());
+        session.write_input(b"hello\n".to_vec()).unwrap();
+        until("the stand-in accepted the prompt", 10, &|| root.join("received").exists());
+        // Stop detaches the PTY before its reader exits. Even without a
+        // transcript, the worker must finish saving this terminal's files.
+        let stopped = ask(&eng, &caller, Request::AgentStop { tree_id: "t".into(), handle: "kim".into(), tree_subtree: false });
+        assert!(stopped.ok, "{:?}", stopped.error);
+        let receipt = final_save.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(receipt["id"], "000000000000000a");
+        assert_eq!(receipt["operation"], format!("{:016x}", ep.spawn));
+        assert!(session.wait_exit() >= 0);
+        assert!(eng.hold_account_runs(true, &[]).is_err(), "exit invented a conversation");
     }
 
     /// The host passes its proxy to Claude and Codex only. Pi keeps its endpoint file.

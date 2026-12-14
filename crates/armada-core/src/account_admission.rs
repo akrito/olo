@@ -1,4 +1,4 @@
-//! Managed starts that overlap a pause. Only fixtures call this module.
+//! Managed starts that overlap a pause or a daemon update.
 use crate::db::{
     Db, DbError,
     handoff::{Change, Run, Start, caller::Admission},
@@ -12,6 +12,9 @@ use std::sync::{
     Arc, OnceLock,
     atomic::{AtomicBool, Ordering::SeqCst},
 };
+
+#[path = "account_pool.rs"]
+pub(super) mod account_pool;
 
 #[cfg(test)]
 #[path = "account_admission_tests.rs"]
@@ -434,8 +437,7 @@ enum Publication {
     AfterSet,
 }
 
-// Stand-in for the point where PtyManager allocates the ID before
-// starting the reader. Only this module can construct an attestation.
+// The launch callback records the ID before the reader starts.
 mod manager {
     use super::Registration;
 
@@ -445,6 +447,53 @@ mod manager {
         pub(super) fn terminal(self) -> &'a Registration {
             self.0
         }
+    }
+
+    // Only the PTY manager can construct LaunchIdentity. The observer
+    // that outlives the launch can withdraw evidence but never supply it.
+    pub(super) fn launch(
+        producer: super::Producer,
+        manager: &olo_armada_pty::PtyManager,
+        handle: &str,
+        cfg: &olo_armada_pty::PtySpawnConfig,
+        tx: std::sync::mpsc::Sender<olo_armada_pty::PtyEvent>,
+        ended: impl Fn(olo_armada_pty::session::TerminalEnd) + Send + Sync + 'static,
+    ) -> Result<super::Arc<olo_armada_pty::PtySession>, super::WaitFailure> {
+        use olo_armada_pty::session::TerminalEnd;
+        let start = producer.start().clone();
+        if start.spawn != cfg.run || cfg.run == 0 || cfg.cwd.to_str().is_none() {
+            return Err(super::WaitFailure::Uncertain);
+        }
+        let mut session = None;
+        let result = producer.submit(|recorder| {
+            let pty = manager.spawn_recorded(start.tree.clone(), handle.to_owned(), cfg, Some(tx), |id| {
+                let registration = Registration {
+                    endpoint: super::Start { tree: id.tree_id().into(), agent: start.agent.clone(), spawn: id.run() },
+                    pty: id.run(),
+                    pty_id: if id.handle() == handle { id.pty_id().into() } else { String::new() },
+                    cwd: id.cwd().to_str().unwrap_or_default().into(),
+                };
+                let observer = recorder.record(Attestation(&registration));
+                move |end| {
+                    observer.event(match end {
+                        TerminalEnd::Exited => super::Event::Exited(&registration),
+                        TerminalEnd::Replaced => super::Event::Replaced,
+                        TerminalEnd::ReaderLost => super::Event::ReaderLost(&registration),
+                    });
+                    ended(end);
+                }
+            })?;
+            let receipt = Registration {
+                endpoint: super::Start { tree: pty.tree_id.clone(), agent: start.agent.clone(), spawn: pty.run },
+                pty: pty.run,
+                pty_id: if pty.handle == handle { pty.pty_id.clone() } else { String::new() },
+                cwd: cfg.cwd.to_str().unwrap_or_default().into(),
+            };
+            session = Some(pty);
+            Ok(receipt)
+        });
+        result.ok_or(super::WaitFailure::Uncertain)??;
+        session.ok_or(super::WaitFailure::Uncertain)
     }
 
     #[cfg(test)]
@@ -608,8 +657,18 @@ mod issuance {
     }
 }
 
+trait Numbers {
+    fn next_spawn(&self) -> u64;
+}
+
+impl Numbers for Endpoints {
+    fn next_spawn(&self) -> u64 {
+        Endpoints::next_spawn(self)
+    }
+}
+
 struct Launches<'a> {
-    endpoints: &'a Endpoints,
+    endpoints: &'a dyn Numbers,
     admission: Admission<'a>,
     live: BTreeMap<String, Run>,
     intent: Option<Change>,
@@ -624,7 +683,7 @@ impl Drop for Launches<'_> {
 }
 
 impl<'a> Launches<'a> {
-    fn new(db: &'a Db, owner: Account<'a>, endpoints: &'a Endpoints) -> Self {
+    fn new(db: &'a Db, owner: Account<'a>, endpoints: &'a dyn Numbers) -> Self {
         Self { endpoints, intent: None, deferred: Deferred::default(), live: BTreeMap::new(), admission: Admission::new(db, owner), worker: Arc::new(Mutex::new(Gate { open: true, sign_in: owner.sign_in, generation: owner.generation, ..Gate::default() })) }
     }
 

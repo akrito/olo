@@ -1,0 +1,846 @@
+//! One admission queue per managed program. A caller owns the right to
+//! submit one start. The worker owns its result, even if the caller leaves.
+use super::*;
+use crate::{ArmadaEngine, pool::managed::{Parked, Roster, Selection, Session, WriterFile}};
+use olo_armada_proto::CliKind;
+use olo_armada_pty::{PtyEvent, PtySession, PtySpawnConfig, session::TerminalEnd};
+use std::sync::{Weak, mpsc::{self, Sender, Receiver}};
+
+type Result<T> = std::result::Result<T, String>;
+fn closed() -> String {
+    "Account Pool cannot verify this program's current runs.".into()
+}
+
+#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::engine) struct Source {
+    program: CliKind,
+    generation: u64,
+    id: String,
+    sign_in: u64,
+}
+
+impl From<Account<'_>> for Source {
+    fn from(owner: Account<'_>) -> Self {
+        Self { program: owner.program, generation: owner.generation, id: owner.id.into(), sign_in: owner.sign_in }
+    }
+}
+
+impl Source {
+    fn from_roster(program: CliKind, roster: &Roster) -> Result<Self> {
+        let account = roster.active().map_err(|_| closed())?;
+        Ok(Self { program, generation: roster.generation, id: account.id.clone(), sign_in: account.sign_in })
+    }
+
+    fn account(&self) -> Account<'_> {
+        Account { program: self.program, generation: self.generation, id: &self.id, sign_in: self.sign_in }
+    }
+
+    fn selection<'a>(&'a self, operation: &'a str) -> Selection<'a> {
+        Selection { cli: self.program, generation: self.generation, id: &self.id, operation }
+    }
+}
+
+impl Numbers for Weak<ArmadaEngine> {
+    fn next_spawn(&self) -> u64 {
+        self.upgrade().map_or(0, |engine| engine.endpoints.next_spawn())
+    }
+}
+
+enum Exit {
+    Reader(u64),
+    Session(u64, String),
+    Forwarded(String, i32),
+}
+
+enum Request {
+    Reserve { tree: String, agent: String, cwd: String, reply: Sender<Result<Producer>> },
+    Writer(u64, Session, Sender<()>),
+    Collect(u64),
+    Ending(u64, String),
+    End(Exit),
+    BeforeRestart(Option<(String, String, u64, String)>, Sender<bool>),
+    Saving(Sender<Option<Arc<std::os::fd::OwnedFd>>>),
+    Freeze(Sender<Result<Vec<ParkedRun>>>),
+    Thaw,
+}
+
+pub(in crate::engine) struct Worker {
+    source: Source,
+    gate: Arc<Mutex<Gate>>,
+    tx: Sender<Request>,
+}
+
+impl Worker {
+    pub(super) fn start(engine: &Arc<ArmadaEngine>, source: Source) -> Result<Arc<Self>> {
+        Self::resume(engine, source, None)
+    }
+
+    pub(super) fn resume(engine: &Arc<ArmadaEngine>, source: Source, carried: Option<(Run, String, Session)>) -> Result<Arc<Self>> {
+        let db = engine.db.clone();
+        let weak = Arc::downgrade(engine);
+        let (tx, rx) = mpsc::channel();
+        let (ready, wait) = mpsc::channel();
+        let owner = source.clone();
+        std::thread::Builder::new().name("account-admission".into()).spawn(move || {
+            let Ok(admission) = Admission::recover_idle(&db, owner.account()) else { return };
+            let mut starts = Launches::new(&db, owner.account(), &weak);
+            starts.admission = admission;
+            if ready.send(starts.worker.clone()).is_ok() {
+                serve(starts, &owner, &weak, rx, carried);
+            }
+        }).map_err(|e| e.to_string())?;
+        let gate = wait.recv().map_err(|_| closed())?;
+        Ok(Arc::new(Self { source, gate, tx }))
+    }
+
+    fn ask<T>(&self, request: impl FnOnce(Sender<T>) -> Request) -> Result<T> {
+        let (send, recv) = mpsc::channel();
+        self.tx.send(request(send)).map_err(|_| closed())?;
+        recv.recv().map_err(|_| closed())
+    }
+
+    pub(super) fn reserve(self: &Arc<Self>, tree: &str, agent: &str, cwd: &str) -> Result<Reservation> {
+        let producer = self.ask(|reply| Request::Reserve {
+            tree: tree.into(), agent: agent.into(), cwd: cwd.into(), reply,
+        })??;
+        Ok(Reservation { worker: self.clone(), start: producer.start().clone(), producer: Some(producer) })
+    }
+
+    // The reader reports -1 when it has no exit status. A lost
+    // reader cannot attest that the last writer is gone.
+    pub(super) fn reported_exit(&self, spawn: u64, terminal: &str, code: i32) {
+        if code >= 0 && spawn != 0 && !terminal.is_empty() {
+            let _ = self.tx.send(Request::End(Exit::Session(spawn, terminal.into())));
+        }
+    }
+
+    pub(super) fn ending(&self, spawn: u64, id: &str) {
+        let _ = self.tx.send(Request::Ending(spawn, id.into()));
+    }
+
+    pub(super) fn forwarded(&self, id: &str, code: i32) {
+        let _ = self.tx.send(Request::End(Exit::Forwarded(id.into(), code)));
+    }
+
+    pub(super) fn saving(&self) -> Result<Option<Arc<std::os::fd::OwnedFd>>> {
+        self.ask(Request::Saving)
+    }
+
+    pub(super) fn freeze(&self) -> Result<Vec<ParkedRun>> {
+        self.ask(Request::Freeze)?
+    }
+
+    pub(super) fn thaw(&self) {
+        let _ = self.tx.send(Request::Thaw);
+    }
+
+    pub(in crate::engine) fn retire(&self) {
+        let mut gate = self.gate.lock().unwrap();
+        gate.open = false;
+        // Zero is never a valid generation. Invalidate reads already in flight.
+        gate.generation = 0;
+    }
+}
+
+pub(in crate::engine) struct Reservation {
+    worker: Arc<Worker>,
+    start: Start,
+    pub(super) producer: Option<Producer>,
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        // Dropping an unused producer publishes cancellation. An unwinding
+        // launcher can leave an unknown result instead.
+        drop(self.producer.take());
+        let _ = self.worker.tx.send(Request::Collect(self.start.spawn));
+    }
+}
+
+impl Reservation {
+    pub(in crate::engine) fn number(&self) -> u64 {
+        self.start.spawn
+    }
+
+    fn attach(&self, session: Session) -> Result<()> {
+        self.worker.ask(|ack| Request::Writer(self.number(), session, ack))
+    }
+
+    pub(in crate::engine) fn launch(mut self, engine: &ArmadaEngine, handle: &str, cfg: &PtySpawnConfig, events: Sender<PtyEvent>) -> Result<Arc<PtySession>> {
+        let start = &self.start;
+        let Some(endpoint) = engine.endpoints.get(&start.tree, handle) else { return Err(closed()) };
+        if endpoint.is_closed() || endpoint.agent_id != start.agent || endpoint.spawn != start.spawn {
+            return Err(closed());
+        }
+        let spawn = start.spawn;
+        let tx = self.worker.tx.clone();
+        manager::launch(self.producer.take().unwrap(), &engine.ptys, handle, cfg, events, move |end| {
+            if end == TerminalEnd::Exited {
+                // The manager installed this observer on the exact terminal.
+                let _ = tx.send(Request::End(Exit::Reader(spawn)));
+            }
+        }).map_err(|e| match e {
+            WaitFailure::Launcher(LaunchFailure::NoFork(error) | LaunchFailure::Unknown(error)) => error.to_string(),
+            WaitFailure::Uncertain => closed(),
+        })
+    }
+}
+
+// A personal process can keep the directory busy. Let the program
+// worker keep answering requests while the writer waits for its exit.
+struct Saving {
+    complete: Receiver<bool>,
+    wait: Option<Arc<std::os::fd::OwnedFd>>,
+}
+
+struct Completion {
+    wait: Arc<std::os::fd::OwnedFd>,
+    wake: std::os::unix::net::UnixStream,
+}
+
+impl Completion {
+    fn new() -> Option<Self> {
+        let (wait, wake) = std::os::unix::net::UnixStream::pair().ok()?;
+        Some(Self { wait: Arc::new(wait.into()), wake })
+    }
+}
+
+fn save(writer: Session, ending: Option<Completion>) -> Saving {
+    let (wait, wake) = ending.or_else(Completion::new).map(|c| (c.wait, c.wake)).unzip();
+    let (tx, rx) = mpsc::channel();
+    let _ = std::thread::Builder::new().name("account-final-save".into()).spawn(move || {
+        let _ = tx.send(writer.finish().is_ok());
+        drop(wake);
+    });
+    Saving { complete: rx, wait }
+}
+
+fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>, rx: Receiver<Request>, carried: Option<(Run, String, Session)>) {
+    let mut frozen = false;
+    let mut ending: Option<Completion> = None;
+    let mut saving: Option<Saving> = None;
+    let mut writers = BTreeMap::new();
+    let mut terminals = BTreeMap::new();
+    if let Some((run, terminal, writer)) = carried {
+        writers.insert(run.spawn, writer);
+        terminals.insert(run.spawn, terminal);
+        starts.live.insert(run.agent.clone(), run);
+    }
+    for request in rx {
+        // A lost or negative reply stays closed. Only a positive final
+        // save allows this worker to start or transfer again.
+        if saving.as_ref().is_some_and(|reply| reply.complete.try_recv() == Ok(true)) {
+            saving = None;
+        }
+        match request {
+            Request::Ending(spawn, id) => {
+                if terminals.get(&spawn) == Some(&id) && ending.is_none() {
+                    ending = Completion::new();
+                }
+            }
+            Request::BeforeRestart(expected, reply) => {
+                let fits = match expected {
+                    Some((agent, tree, spawn, id)) => terminals.get(&spawn) == Some(&id)
+                        && starts.live.get(&agent).is_some_and(|run| run.tree == tree && run.spawn == spawn),
+                    None => starts.live.is_empty() && writers.is_empty(),
+                };
+                let _ = reply.send(fits && !frozen && saving.is_none() && starts.deferred.issued.is_empty()
+                    && starts.worker.lock().unwrap().open);
+            }
+            Request::Saving(reply) => {
+                let _ = reply.send(ending.as_ref().map(|e| e.wait.clone()).or_else(|| saving.as_ref().and_then(|save| save.wait.clone())));
+            }
+            Request::Reserve { tree, agent, cwd, reply } => {
+                let result = if frozen || saving.is_some() || cwd.is_empty() || !starts.deferred.issued.is_empty() || !starts.live.is_empty() || !writers.is_empty() {
+                    Err(closed())
+                } else {
+                    starts.issue(&tree, &agent, &cwd).map_err(|e| e.to_string()).and_then(|p| p.ok_or_else(closed))
+                };
+                if let Err(mpsc::SendError(Ok(producer))) = reply.send(result) {
+                    let spawn = producer.start().spawn;
+                    drop(producer);
+                    starts.collect(spawn);
+                }
+            }
+            Request::Writer(spawn, session, ack) => {
+                if !frozen && starts.deferred.issued.contains_key(&spawn)
+                    && let std::collections::btree_map::Entry::Vacant(entry) = writers.entry(spawn)
+                {
+                    entry.insert(session);
+                    let _ = ack.send(());
+                }
+            }
+            Request::Collect(spawn) => {
+                let Some(slot) = starts.deferred.issued.get(&spawn).cloned() else { continue };
+                // Stop detaches the terminal before the reader reports its
+                // exit. Keep its identity even if the first prompt has not
+                // produced a transcript yet. An exit can finish the writer
+                // without settling the pending start.
+                if let Some((_, terminal)) = slot.registered() && writers.contains_key(&spawn) {
+                    terminals.entry(spawn).or_insert_with(|| terminal.pty_id.clone());
+                }
+                if let Some(engine) = engine.upgrade() {
+                    source.inspect(&engine, &slot);
+                }
+                if starts.collect(spawn) && slot.registered().is_none() && let Some(writer) = writers.remove(&spawn) {
+                    saving = Some(save(writer, ending.take()));
+                }
+            }
+            Request::End(exit) => {
+                let spawn = match exit {
+                    Exit::Reader(spawn) => spawn,
+                    Exit::Session(spawn, id) if terminals.get(&spawn) == Some(&id) => spawn,
+                    Exit::Session(..) => continue,
+                    Exit::Forwarded(id, code) => {
+                        let Some(&spawn) = terminals.iter().find_map(|(spawn, terminal)| (terminal == &id).then_some(spawn)) else { continue };
+                        if code < 0 {
+                            ending = None;
+                            continue;
+                        }
+                        spawn
+                    }
+                };
+                terminals.remove(&spawn);
+                starts.live.retain(|_, run| run.spawn != spawn);
+                if let Some(writer) = writers.remove(&spawn) {
+                    saving = Some(save(writer, ending.take()));
+                }
+            }
+            Request::Freeze(reply) => {
+                // Do not turn a pending winner into an anonymous start during an update.
+                if frozen || ending.is_some() || saving.is_some() || !starts.worker.lock().unwrap().open || !starts.deferred.issued.is_empty()
+                    || starts.intent.is_some() || writers.len() != starts.live.len()
+                {
+                    let _ = reply.send(Err(closed()));
+                } else {
+                    let settled = starts.live.values().map(|run| {
+                        let id = terminals.get(&run.spawn).ok_or_else(closed)?;
+                        let writer = writers.get(&run.spawn).ok_or_else(closed)?.park().map_err(|_| closed())?;
+                        Ok(ParkedRun { run: run.clone(), pty_id: id.clone(), writer })
+                    }).collect::<Result<Vec<_>>>();
+                    frozen = settled.is_ok();
+                    if reply.send(settled).is_err() {
+                        frozen = false;
+                    }
+                }
+            }
+            Request::Thaw => frozen = false,
+        }
+    }
+}
+
+// The selector stays closed until all three programs pass the rollout checks.
+const ENABLED: bool = false;
+
+#[derive(Default)]
+pub(in crate::engine) struct Programs {
+    updating: AtomicBool,
+    by_program: Mutex<std::collections::HashMap<CliKind, Arc<Worker>>>,
+}
+
+impl Programs {
+    pub(in crate::engine) fn retire(&self, cli: CliKind) {
+        if let Some(worker) = self.by_program.lock().unwrap().get(&cli) {
+            worker.retire();
+        }
+    }
+
+    fn lookup(&self, source: &Source) -> Result<Option<Arc<Worker>>> {
+        let found = self.by_program.lock().unwrap().get(&source.program).cloned();
+        if let Some(worker) = &found && (worker.source != *source || !worker.gate.lock().unwrap().open) {
+            return Err(closed());
+        }
+        Ok(found)
+    }
+}
+
+impl Source {
+    fn read(engine: &ArmadaEngine, cli: CliKind) -> Result<Self> {
+        let Some(hold) = engine.account_hold(cli) else { return Err(closed()) };
+        if hold.reason != olo_armada_proto::AccountReason::Managed {
+            return Err(hold.line());
+        }
+        Self::from_roster(cli, &engine.pool.roster(cli).map_err(|_| closed())?)
+    }
+}
+
+impl ArmadaEngine {
+    fn takes_account_runs(&self) -> bool {
+        #[cfg(test)]
+        let enabled = ENABLED || (self.ownership.fixture.get().is_some() && matches!(self.pool, crate::pool::PoolAt::Named(_)));
+        #[cfg(not(test))]
+        let enabled = ENABLED;
+        enabled
+    }
+
+    pub(in crate::engine) fn managed_launch(&self, cli: CliKind) -> bool {
+        self.takes_account_runs() && self.account_hold(cli).is_some_and(|h| h.reason == olo_armada_proto::AccountReason::Managed)
+    }
+
+    // Check before stopping the old terminal. A new launch must still
+    // reserve its own run and verify the generation after the last save.
+    pub(in crate::engine) fn before_restart(&self, agent: &crate::db::StoredAgent) -> Result<()> {
+        let target = agent.manifest.cli;
+        let _lock = self.account_lock().map_err(|_| closed())?;
+        self.account_holds();
+        let source = Source::read(self, target)?;
+        let m = &agent.manifest;
+        let expected = self.ptys.get(&m.tree_id, &m.handle)
+            .filter(|pty| pty.is_alive())
+            .map(|pty| (agent.agent_id.clone(), m.tree_id.clone(), pty.run, pty.pty_id.clone()));
+        let programs = self.ownership.programs.get_or_init(Programs::default);
+        if programs.updating.load(SeqCst) {
+            return Err(closed());
+        }
+        let ready = match programs.lookup(&source)? {
+            Some(worker) => worker.ask(|reply| Request::BeforeRestart(expected, reply))?,
+            None => expected.is_none(),
+        };
+        ready.then_some(()).ok_or_else(closed)
+    }
+
+    pub(in crate::engine) fn scope_store(&self, store: &mut crate::conversations::Store, cli: CliKind) {
+        if !self.takes_account_runs() { return }
+        if let Some(programs) = self.ownership.programs.get()
+            && let Some(worker) = programs.by_program.lock().unwrap().get(&cli)
+        {
+            let root = worker.source.selection("0000000000000000").root(&self.pool, &self.home_dir);
+            store.managed(cli, &root.unwrap_or_else(|_| "/dev/null".into()));
+        } else if self.managed_launch(cli) {
+            // Until a worker has verified the generation, no personal
+            // conversation can establish the managed agent's identity.
+            store.managed(cli, std::path::Path::new("/dev/null"));
+        }
+    }
+
+    // Reserve outside RunHeld. An ordinary start still uses admit_program
+    // at dispatch, including when ownership changes during a wait.
+    pub(in crate::engine) fn reserve_account(self: &Arc<Self>, agent: &crate::db::StoredAgent, stop: &crate::pool::managed::Cancel) -> Result<Reservation> {
+        let m = &agent.manifest;
+        if !self.managed_launch(m.cli) { return Err(closed()) }
+        let _lock = self.account_lock().map_err(|_| closed())?;
+        self.account_holds();
+        let source = Source::read(self, m.cli)?;
+        let programs = self.ownership.programs.get_or_init(Programs::default);
+        let worker = match programs.lookup(&source)? {
+            Some(worker) => worker,
+            None => {
+                // Validation and recovery may touch SQLite. Do both outside
+                // the ownership lock and publish only to the original owner.
+                let worker = Worker::start(self, source.clone())?;
+                let _stable = self.stable_ownership();
+                if !self.account_hold(m.cli).is_some_and(|h| h.reason == olo_armada_proto::AccountReason::Managed) {
+                    return Err(closed());
+                }
+                let mut map = programs.by_program.lock().unwrap();
+                if programs.updating.load(SeqCst) {
+                    return Err(closed());
+                }
+                map.entry(m.cli).or_insert(worker).clone()
+            }
+        };
+        if worker.source != source {
+            return Err(closed());
+        }
+        drop(_lock);
+        // A restart may arrive while its previous writer is still saving.
+        // Wait on that save or Stop, outside the worker and ownership lock.
+        if let Some(done) = worker.saving()? {
+            stop.wait(Some(&done)).map_err(|_| closed())?;
+        }
+        stop.wait(None).map_err(|_| closed())?;
+        let reservation = worker.reserve(&m.tree_id, &agent.agent_id, &m.cwd)?;
+        reservation.recheck(self, agent)?;
+        Ok(reservation)
+    }
+}
+
+impl Reservation {
+    pub(in crate::engine) fn recheck(&self, engine: &ArmadaEngine, agent: &crate::db::StoredAgent) -> Result<Option<std::fs::File>> {
+        let cli = agent.manifest.cli;
+        let lock = engine.account_lock().map_err(|_| closed())?;
+        engine.account_holds();
+        if self.start.tree != agent.manifest.tree_id || self.start.agent != agent.agent_id
+            || self.worker.source != Source::read(engine, cli)? || !self.worker.gate.lock().unwrap().open
+        {
+            return Err(closed());
+        }
+        Ok(lock)
+    }
+}
+
+impl Source {
+    fn inspect(&self, engine: &ArmadaEngine, slot: &Issued) {
+        let Some((_, registered)) = slot.registered() else { return };
+        slot.inspect(|| {
+            let observations = self.conversation(engine, registered).into_iter().collect();
+            (registered.clone(), observations)
+        });
+    }
+
+    // A hook or a completed conversation lookup is only a nudge. Read
+    // again on the worker, with both ends of the lookup pinned to the run.
+    fn conversation(&self, engine: &ArmadaEngine, original: &Registration) -> Option<(String, String)> {
+        use crate::conversations::{Store, held_now};
+        let start = &original.endpoint;
+        let stored = engine.db.get_agent_by_id(&start.agent).ok()?;
+        let m = &stored.manifest;
+        if m.tree_id != start.tree || m.cli != self.program || m.cwd != original.cwd {
+            return None;
+        }
+        let endpoint = engine.endpoints.get(&start.tree, &m.handle)?;
+        let pty = engine.ptys.get(&start.tree, &m.handle)?;
+        if endpoint.agent_id != start.agent || endpoint.spawn != start.spawn || endpoint.is_closed()
+            || pty.pty_id != original.pty_id || pty.run != start.spawn || pty.personal || !pty.is_alive()
+        {
+            return None;
+        }
+        let session = stored.lineage.conversation_id.as_deref()?;
+        if stored.lineage.fresh_unconfirmed || session.is_empty() {
+            return None;
+        }
+        let mut store = Store::of(&engine.home_dir, &m.cwd, &m.env, &engine.reads_dir());
+        let root = self.selection(&format!("{:016x}", start.spawn)).root(&engine.pool, &engine.home_dir).ok()?;
+        store.managed(m.cli, &root);
+        match m.cli {
+            CliKind::Claude => {
+                if !store.claude_recorded(&m.cwd, session, stored.lineage.transcript_path.as_deref()?) {
+                    return None;
+                }
+            }
+            CliKind::Codex | CliKind::Antigravity => {
+                let mut pids = vec![pty.pid];
+                pids.extend(olo_armada_pty::tree::descendants(pty.pid as i32).into_iter().map(|(pid, _)| pid as u32));
+                if held_now(m.cli, &store, &m.cwd, &pids).as_slice() != [session]
+                    || (m.cli == CliKind::Antigravity && !crate::conversations::managed_record(m.cli, &store, &m.cwd, session))
+                {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+        let current = engine.db.get_agent(&start.tree, &m.handle).ok()?;
+        if current.agent_id != start.agent || current.manifest.cli != m.cli || current.manifest.cwd != m.cwd
+            || current.lineage.conversation_id.as_deref() != Some(session) || current.lineage.fresh_unconfirmed
+            || !Arc::ptr_eq(&endpoint, &engine.endpoints.get(&start.tree, &m.handle)?) || endpoint.is_closed()
+            || !Arc::ptr_eq(&pty, &engine.ptys.get(&start.tree, &m.handle)?) || !pty.is_alive()
+            || Source::read(engine, m.cli).ok()? != *self
+        {
+            return None;
+        }
+        Some((session.into(), m.cwd.clone()))
+    }
+}
+
+impl ArmadaEngine {
+    // After SIGKILL the reader may still owe us the exit status. Put
+    // the next start behind that event and the save it triggers. Read
+    // the code again after queuing Ending to cover an intervening exit.
+    pub(in crate::engine) fn account_taken_out(&self, pty: &PtySession) {
+        let Some(programs) = self.ownership.programs.get() else { return };
+        if !pty.personal && pty.exit_code().is_none() && pty.is_alive() {
+            for worker in programs.by_program.lock().unwrap().values() {
+                worker.ending(pty.run, &pty.pty_id);
+            }
+        }
+        if let Some(code) = pty.exit_code() {
+            self.account_terminal_ended(&pty.pty_id, code);
+        }
+    }
+
+    pub(in crate::engine) fn account_terminal_ended(&self, id: &str, code: i32) {
+        let Some(programs) = self.ownership.programs.get() else { return };
+        for worker in programs.by_program.lock().unwrap().values() {
+            worker.forwarded(id, code);
+        }
+    }
+
+    pub(in crate::engine) fn account_exit(&self, pty: &PtySession) {
+        let Some(programs) = self.ownership.programs.get() else { return };
+        let Some(code) = pty.exit_code() else { return };
+        if pty.personal {
+            return;
+        }
+        for worker in programs.by_program.lock().unwrap().values() {
+            worker.reported_exit(pty.run, &pty.pty_id, code);
+        }
+    }
+
+    pub(in crate::engine) fn account_conversation(&self, agent: &crate::db::StoredAgent) {
+        let Some(programs) = self.ownership.programs.get() else { return };
+        let m = &agent.manifest;
+        let Some(worker) = programs.by_program.lock().unwrap().get(&m.cli).cloned() else { return };
+        let Some(ep) = self.endpoints.get(&m.tree_id, &m.handle) else { return };
+        if ep.agent_id == agent.agent_id && worker.gate.lock().unwrap().pending.contains_key(&ep.spawn) {
+            let _ = worker.tx.send(Request::Collect(ep.spawn));
+        }
+    }
+}
+
+pub(super) struct ParkedRun {
+    run: Run,
+    pty_id: String,
+    writer: Parked,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Carry {
+    run: Run,
+    pty_id: String,
+    writer: WriterFile,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Transfer {
+    version: u32,
+    last: u64,
+    programs: Vec<(Source, Option<Carry>)>,
+}
+
+pub struct Update<'a> {
+    programs: &'a Programs,
+    frozen: Vec<Arc<Worker>>,
+    parked: Vec<ParkedRun>,
+    value: serde_json::Value,
+}
+
+impl Update<'_> {
+    // This consumes the guard. If exec returns, drop every duplicate,
+    // including any already marked for inheritance before an error.
+    pub fn exec(self, next: impl FnOnce() -> std::io::Error) -> std::io::Error {
+        for run in &self.parked {
+            if let Err(e) = run.writer.inherit() {
+                return e;
+            }
+        }
+        next()
+    }
+
+    pub fn plan(&self) -> serde_json::Value {
+        self.value.clone()
+    }
+}
+
+impl Drop for Update<'_> {
+    fn drop(&mut self) {
+        self.parked.clear();
+        for worker in &self.frozen {
+            worker.thaw();
+        }
+        self.programs.updating.store(false, SeqCst);
+    }
+}
+
+impl ArmadaEngine {
+    // Only announce the handoff format once this build can take a
+    // running program. A downgrade to an earlier preview must wait.
+    pub const TAKES_ACCOUNT_RUNS: bool = ENABLED;
+
+    pub fn hold_account_runs(&self, required: bool, terminals: &[olo_armada_pty::HandoffEntry]) -> Result<Option<Update<'_>>> {
+        if !required || !self.takes_account_runs() {
+            return Ok(None);
+        }
+        let programs = self.ownership.programs.get_or_init(Programs::default);
+        if programs.updating.swap(true, SeqCst) {
+            return Err(closed());
+        }
+        let mut update = Update { programs, frozen: Vec::new(), parked: Vec::new(), value: serde_json::Value::Null };
+        let workers: Vec<_> = programs.by_program.lock().unwrap().values().cloned().collect();
+        let mut entries = Vec::new();
+        for worker in workers {
+            let mut runs = worker.freeze()?;
+            update.frozen.push(worker.clone());
+            if runs.len() > 1 || worker.source != Source::read(self, worker.source.program)? {
+                return Err(closed());
+            }
+            let carried = if let Some(run) = runs.pop() {
+                let ep = self.endpoints.of_principal(&run.run.agent, run.run.spawn).ok_or_else(closed)?;
+                self.match_run(&worker.source, &run.run, &ep.handle, &run.pty_id, false)?;
+                let mut matching = terminals.iter().filter(|e| e.pty_id == run.pty_id || (!e.personal && e.run == run.run.spawn));
+                let entry = matching.next().ok_or_else(closed)?;
+                if matching.next().is_some() || entry.personal || entry.ended.is_some() || entry.tree_id != run.run.tree
+                    || entry.handle != ep.handle || entry.pty_id != run.pty_id || entry.run != run.run.spawn
+                {
+                    return Err(closed());
+                }
+                let carry = Carry { run: run.run.clone(), pty_id: run.pty_id.clone(), writer: run.writer.lend().map_err(|_| closed())? };
+                update.parked.push(run);
+                Some(carry)
+            } else {
+                None
+            };
+            entries.push((worker.source.clone(), carried));
+        }
+        let transfer = Transfer { version: 1, last: self.endpoints.last_spawn(), programs: entries };
+        self.check_roster(&transfer)?;
+        update.value = serde_json::to_value(transfer).map_err(|_| closed())?;
+        Ok(Some(update))
+    }
+
+    fn match_run(&self, source: &Source, run: &Run, handle: &str, id: &str, adopting: bool) -> Result<()> {
+        let agent = self.db.get_agent(&run.tree, handle).map_err(|_| closed())?;
+        let pty = self.ptys.get(&run.tree, handle).ok_or_else(closed)?;
+        if run.spawn == 0 || pty.run != run.spawn || pty.pty_id != id || id.is_empty() || pty.personal
+            || !(pty.is_alive() || adopting && pty.exit_code().is_some_and(|c| c >= 0))
+            || agent.agent_id != run.agent || agent.manifest.cli != source.program || agent.manifest.cwd != run.cwd
+            || agent.lineage.conversation_id.as_ref() != Some(&run.session) || agent.lineage.fresh_unconfirmed
+        {
+            return Err(closed());
+        }
+        Ok(())
+    }
+
+    fn check_roster(&self, transfer: &Transfer) -> Result<()> {
+        let mut seen = std::collections::HashSet::new();
+        for (source, entry) in &transfer.programs {
+            if !seen.insert(source.program) || Source::read(self, source.program)? != *source {
+                return Err(closed());
+            }
+            if let Some(entry) = entry && entry.run.spawn > transfer.last {
+                return Err(closed());
+            }
+        }
+        for pty in self.ptys.all().into_iter().filter(|p| !p.personal && p.is_alive()) {
+            let stored = self.db.get_agent(&pty.tree_id, &pty.handle).map_err(|_| closed())?;
+            if let Some(hold) = self.account_hold(stored.manifest.cli)
+                && (hold.reason != olo_armada_proto::AccountReason::Managed || !transfer.programs.iter().any(|(owner, entry)| {
+                    owner.program == stored.manifest.cli && entry.as_ref().is_some_and(|item| {
+                        item.run.agent == stored.agent_id && item.run.tree == pty.tree_id && item.run.spawn == pty.run && item.pty_id == pty.pty_id
+                    })
+                }))
+            {
+                return Err(closed());
+            }
+        }
+        Ok(())
+    }
+
+    /// Restore writers before the first inherited endpoint starts serving.
+    ///
+    /// # Safety
+    /// Only this process's authenticated update may supply the plan and
+    /// descriptors. The writer descriptors are taken once, on this thread.
+    pub unsafe fn take_account_runs(self: &Arc<Self>, value: Option<serde_json::Value>, endpoints: &[crate::endpoints::EndpointHandoff]) -> Result<()> {
+        if !self.takes_account_runs() {
+            return if value.is_none() { Ok(()) } else { Err(closed()) };
+        }
+        if value.is_none() && self.pool.required(&self.home_dir) == Ok(false) {
+            return Ok(());
+        }
+        let _lock = self.account_lock().map_err(|_| closed())?;
+        self.account_holds();
+        let transfer = match value {
+            Some(value) => serde_json::from_value::<Transfer>(value).map_err(|_| closed())?,
+            None => Transfer { version: 1, last: 0, programs: Vec::new() },
+        };
+        if transfer.version != 1 || transfer.last > i64::MAX as u64 {
+            return Err(closed());
+        }
+        self.check_roster(&transfer)?;
+        self.endpoints.include_spawn(transfer.last);
+        let programs = Programs::default();
+        for (source, item) in transfer.programs {
+            let cli = source.program;
+            let restored = if let Some(item) = item {
+                let run = item.run;
+                let mut matching = endpoints.iter().filter(|ep| ep.spawn == run.spawn || ep.agent_id == run.agent);
+                let ep = matching.next().ok_or_else(closed)?;
+                if matching.next().is_some() || ep.tree_id != run.tree || ep.agent_id != run.agent || ep.spawn != run.spawn {
+                    return Err(closed());
+                }
+                self.match_run(&source, &run, &ep.handle, &item.pty_id, true)?;
+                let operation = format!("{:016x}", run.spawn);
+                // SAFETY: this is the sole consumer of each inherited writer.
+                let writer = unsafe { Session::adopt(self, &self.pool, &self.home_dir, source.selection(&operation), item.writer) }.map_err(|_| closed())?;
+                Some((run, item.pty_id, writer))
+            } else {
+                None
+            };
+            let worker = Worker::resume(self, source, restored)?;
+            programs.by_program.lock().unwrap().insert(cli, worker);
+        }
+        self.ownership.programs.set(programs).map_err(|_| closed())?;
+        // Adoption starts the reader before the workers exist. Catch
+        // exits already reported by it before opening the first socket.
+        for pty in self.ptys.all() {
+            self.account_exit(&pty);
+        }
+        Ok(())
+    }
+}
+
+impl Reservation {
+    fn root(&self, engine: &ArmadaEngine) -> Result<std::path::PathBuf> {
+        self.worker.source.selection(&format!("{:016x}", self.number())).root(&engine.pool, &engine.home_dir).map_err(|_| closed())
+    }
+
+    // Take the writer before reading settings or deciding whether the
+    // agent can resume. Only the daemon can add a verified resume later.
+    pub(in crate::engine) fn prepare(
+        &self, engine: &Arc<ArmadaEngine>, agent: &crate::db::StoredAgent, stop: crate::pool::managed::Cancel,
+    ) -> Result<crate::conversations::Store> {
+        use crate::pool::managed::Launch;
+        let m = &agent.manifest;
+        let source = &self.worker.source;
+        if m.cli != source.program || agent.agent_id != self.start.agent || m.tree_id != self.start.tree {
+            return Err(closed());
+        }
+        let operation = format!("{:016x}", self.number());
+        let launch = Launch {
+            selection: source.selection(&operation),
+            pool: &engine.pool,
+            home: &engine.home_dir,
+            carried: &crate::skills::carried_for(&engine.home_dir),
+            workspace: None,
+            bucket: m.model.as_deref(),
+        };
+        if m.env.contains_key("HOME") {
+            return Err("Remove the HOME override before starting this managed program.".into());
+        }
+        let mut env = m.env.clone();
+        env.insert("HOME".into(), engine.home_dir.to_string_lossy().into_owned());
+        let cfg = PtySpawnConfig {
+            argv: crate::harness::build_spawn_argv(m, None),
+            cwd: m.cwd.clone().into(), cols: 120, rows: 40, env,
+            env_strip: m.env_strip.clone(), allow_token_pool: false,
+            init: engine.agent_init.lock().unwrap().clone(),
+            supervise: None, run: self.number(), personal: false,
+            inherit: Default::default(), job: None, gate: None,
+        };
+        let store = crate::conversations::Store::of(&engine.home_dir, &m.cwd, &m.env, &engine.reads_dir());
+        let prepared = launch.prepare(engine.clone(), cfg, store, vec![], stop.clone(), |_| {}).map_err(|e| e.to_string())?;
+        let (_, store, writer) = prepared.join().map_err(|_| closed())?.map_err(|_| {
+            engine.account_hold(m.cli).filter(|h| h.reason != olo_armada_proto::AccountReason::Managed)
+                .map_or_else(closed, |h| h.line())
+        })?;
+        self.attach(writer)?;
+        stop.wait(None).map_err(|_| closed())?;
+        let current = engine.db.get_agent(&m.tree_id, &m.handle).map_err(|_| closed())?;
+        if current.manifest != *m || current.agent_id != agent.agent_id {
+            return Err(closed());
+        }
+        self.recheck(engine, &current)?;
+        Ok(store)
+    }
+
+    pub(in crate::engine) fn configure(
+        &self, engine: &ArmadaEngine, agent: &crate::db::StoredAgent, cfg: &mut PtySpawnConfig,
+        resume: Option<&str>, workspace: &std::path::Path,
+    ) -> Result<()> {
+        use crate::pool::managed;
+        let m = &agent.manifest;
+        let root = self.root(engine)?;
+        if let Some(id) = resume {
+            let mut store = crate::conversations::Store::of(&engine.home_dir, &m.cwd, &m.env, &engine.reads_dir());
+            store.managed(m.cli, &root);
+            if !crate::conversations::managed_record(m.cli, &store, &m.cwd, id) {
+                return Err("Armada could not verify this conversation in the managed folder.".into());
+            }
+        }
+        managed::check_settings(m.cli, &cfg.argv, Some(workspace)).map_err(|_| closed())?;
+        managed::bind(m.cli, &root, cfg, &engine.home_dir, m.model.as_deref(), resume).map_err(|_| closed())
+    }
+}

@@ -1035,6 +1035,7 @@ impl ArmadaEngine {
                 now.lineage.transcript_path = Some(record.clone());
             }
         });
+        self.account_conversation(me);
     }
 
     /// `text`, a prompt the daemon is about to type into run `key`, agent `agent_id`'s (what
@@ -1070,7 +1071,7 @@ impl ArmadaEngine {
         let transcript = report
             .get("transcript_path")
             .and_then(Value::as_str)
-            .filter(|p| p.len() <= 4096 && std::path::Path::new(p).starts_with(self.home_dir.join(".claude/projects")) && p.ends_with(&format!("/{id}.jsonl")) && !p.contains("/../"));
+            .filter(|p| p.len() <= 4096 && std::path::Path::new(p).starts_with(self.store_of(&me.manifest).claude_projects()) && p.ends_with(&format!("/{id}.jsonl")) && !p.contains("/../"));
         let new_path = me.lineage.transcript_path.is_none() && transcript.is_some();
         // (Begun: a turn's hook, or a transcript on disk. Claude Code's `SessionStart` comes
         // before it has written one, which it does at its first turn: a run stopped before
@@ -1088,6 +1089,7 @@ impl ArmadaEngine {
                 }
             }
         });
+        self.account_conversation(me);
     }
 
     /// Whether `input` (a Read's) names exactly the whole text of one of `me`'s messages,

@@ -679,6 +679,89 @@ fn uri_path(uri: &str) -> Option<PathBuf> {
     Some(PathBuf::from(path.to_string_lossy().trim_end_matches('/')))
 }
 
+impl Store {
+    /// SessionStart can precede Claude's first transcript write. A hook
+    /// supplies the ID, but only a complete row in this project proves it.
+    pub(crate) fn claude_recorded(&self, cwd: &str, id: &str, reported: &str) -> bool {
+        use std::io::Read as _;
+        if id.is_empty() || id.len() > 64 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+            return false;
+        }
+        let path = self.claude_transcript(cwd, id);
+        if path != Path::new(reported) {
+            return false;
+        }
+        let Ok(file) = fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(&path) else { return false };
+        let Ok(before) = file.metadata() else { return false };
+        if !before.is_file() || before.len() == 0 {
+            return false;
+        }
+        let mut found = false;
+        let mut input = BufReader::new(file.take(1 << 20));
+        let mut line = Vec::new();
+        while let Ok(n) = input.read_until(b'\n', &mut line) {
+            if n == 0 || !line.ends_with(b"\n") {
+                break;
+            }
+            let Ok(row) = serde_json::from_slice::<serde_json::Value>(&line) else { return false };
+            if let Some(session) = row.get("sessionId") {
+                if session.as_str() != Some(id) {
+                    return false;
+                }
+                found = true;
+            }
+            line.clear();
+        }
+        found && fs::symlink_metadata(path).is_ok_and(|now| {
+            now.is_file() && now.dev() == before.dev() && now.ino() == before.ino() && now.len() >= before.len()
+        })
+    }
+}
+
+pub(crate) fn managed_record(cli: CliKind, store: &Store, cwd: &str, id: &str) -> bool {
+    if id.is_empty() || id.len() > 128 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')) {
+        return false;
+    }
+    if cli == CliKind::Claude {
+        return store.claude_transcript(cwd, id).to_str().is_some_and(|p| store.claude_recorded(cwd, id, p));
+    }
+    if cli == CliKind::Antigravity {
+        return owner(cli, store, cwd, id) == Owner::Its && !json_lines(&store.agy_log(id), 1).is_empty();
+    }
+    if cli != CliKind::Codex {
+        return false;
+    }
+    // Codex dates each rollout. An ID in an older filename or a second
+    // copy cannot pick the conversation for a new run.
+    let suffix = format!("-{id}.jsonl");
+    let mut dirs = vec![store.codex_sessions()];
+    let mut found = false;
+    while let Some(dir) = dirs.pop() {
+        let Ok(entries) = fs::read_dir(dir) else { return false };
+        for entry in entries {
+            let Ok(entry) = entry else { return false };
+            let Ok(kind) = entry.file_type() else { return false };
+            if kind.is_dir() {
+                dirs.push(entry.path());
+            } else if entry.file_name().as_encoded_bytes().ends_with(suffix.as_bytes()) {
+                if found || !kind.is_file() {
+                    return false;
+                }
+                let rows = json_lines(&entry.path(), 1);
+                let Some(row) = rows.first() else { return false };
+                if row["type"] != "session_meta" || row["payload"]["id"] != id
+                    || row.pointer("/payload/session_id").is_some_and(|other| other != id)
+                    || !row.pointer("/payload/cwd").and_then(|v| v.as_str()).is_some_and(|path| same_folder(Path::new(path), Path::new(cwd)))
+                {
+                    return false;
+                }
+                found = true;
+            }
+        }
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

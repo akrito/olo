@@ -39,6 +39,8 @@ pub const JOBS_FILE: &str = "handoff-jobs.json";
 
 #[derive(Serialize, Deserialize)]
 struct Plan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    account_runs: Option<serde_json::Value>,
     version: u32,
     token: String,
     endpoints: Vec<EndpointHandoff>,
@@ -135,12 +137,13 @@ fn token() -> String {
 /// Writes what the next build takes up, with the terminals file written for it just before
 /// (`terminals`), the people's socket where it is handed over (`people`, its descriptor),
 /// and the jobs' terminals file where one was (`jobs`); the token it is to be given.
-pub fn write(state_dir: &Path, engine: &ArmadaEngine, terminals: &Path, people: Option<(RawFd, FileId)>, jobs: Option<&Path>) -> std::io::Result<String> {
+pub fn write(state_dir: &Path, engine: &ArmadaEngine, terminals: &Path, people: Option<(RawFd, FileId)>, jobs: Option<&Path>, account_runs: Option<serde_json::Value>) -> std::io::Result<String> {
     let token = token();
     let terminals_file = Some(file_id(terminals).ok_or_else(|| std::io::Error::other("the terminals file isn't there"))?);
     let jobs_file = jobs.map(|jobs| file_id(jobs).ok_or_else(|| std::io::Error::other("the jobs' terminals file isn't there"))).transpose()?;
     let (codex_turns, agy_turns) = engine.open_turns();
     let plan = Plan {
+        account_runs,
         version: 2,
         token: token.clone(),
         endpoints: engine.endpoints.handoff(),
@@ -187,6 +190,7 @@ pub fn token_env() -> &'static str {
 /// What a start takes up, and whether it came from a build of this kind (else the
 /// terminals are a build from before's, to be ended by the sweep).
 pub struct TakenUp {
+    pub account_runs: Option<serde_json::Value>,
     pub terminals: Vec<HandoffEntry>,
     /// The jobs' terminals ([`JOBS_FILE`]).
     pub jobs: Vec<JobHandoff>,
@@ -299,6 +303,10 @@ impl Next {
         Some(Next { file, path: path.to_owned(), takes_peoples_socket, takes_job_terminals })
     }
 
+    pub fn takes_account_runs(&self) -> bool {
+        olo_armada_proto::handover::takes_account_runs(&self.file)
+    }
+
     pub fn takes_accounts(&self) -> bool {
         use olo_armada_proto::handover;
         handover::takes_accounts(&self.file, handover::ACCOUNT_DAEMON)
@@ -393,6 +401,7 @@ pub fn take(state_dir: &Path, terminals: Vec<HandoffEntry>, terminals_file: Opti
                 agy_turns: plan.agy_turns,
                 codex_submissions: plan.codex_submissions,
                 endpoints: plan.endpoints,
+                account_runs: plan.account_runs,
                 ours: true,
             }
         }
@@ -410,6 +419,7 @@ pub fn take(state_dir: &Path, terminals: Vec<HandoffEntry>, terminals_file: Opti
             agy_turns: OpenTurns::new(),
             codex_submissions: CodexSubmissions::new(),
             endpoints: Vec::new(),
+            account_runs: None,
             ours: false,
         },
     }
@@ -636,6 +646,7 @@ mod tests {
         let handed = |fd: RawFd, file: Option<FileId>| {
             olo_armada_pty::set_cloexec(fd, false);
             let plan = Plan {
+                account_runs: None,
                 version: 2,
                 token: "t0k".into(),
                 endpoints: Vec::new(),
@@ -713,6 +724,7 @@ mod tests {
         refused(handed(pipe[0], file_id(&sock)), "it isn't a Unix stream socket");
         // (Standard output is never taken, nor closed.)
         let plan = Plan {
+            account_runs: None,
             version: 2,
             token: "t0k".into(),
             endpoints: Vec::new(),
@@ -796,12 +808,14 @@ mod tests {
         let file = file_id(&dir);
         let turns = serde_json::json!({"pty": {"path": "rollout.jsonl", "turn": "one", "read_to": 128, "passing": false}});
         let plan = Plan {
+            account_runs: None,
             version: 2, token: "once".into(), endpoints: Vec::new(), terminals_file: file, people_fd: Some(7), people_file: file,
             jobs_file: None, agent_children: AgentChildren::new(), codex_turns: serde_json::from_value(turns.clone()).unwrap(),
             codex_submissions: CodexSubmissions::new(),
             agy_turns: serde_json::from_value(serde_json::json!({"agy": {"path": "transcript.jsonl", "turn": "1", "read_to": 72, "passing": false}})).unwrap(),
         };
         let wire = serde_json::to_vec(&plan).unwrap();
+        assert!(serde_json::from_slice::<serde_json::Value>(&wire).unwrap().get("account_runs").is_none());
         let mut read: Plan = serde_json::from_slice(&wire).unwrap();
         assert_eq!(read.agy_turns.len(), 1);
         read.agy_turns.clear();
@@ -810,7 +824,7 @@ mod tests {
         assert_eq!(serde_json::to_value(&codex.codex_turns).unwrap(), turns);
         std::fs::write(dir.join(PLAN_FILE), serde_json::to_vec(&codex).unwrap()).unwrap();
         let back = take(&dir, Vec::new(), file, Some("once".into()));
-        assert!(back.ours && back.agy_turns.is_empty());
+        assert!(back.ours && back.agy_turns.is_empty() && back.account_runs.is_none());
         assert_eq!(serde_json::to_value(back.codex_turns).unwrap(), turns);
 
         let older: BeforeTurns = serde_json::from_slice(&wire).unwrap();
@@ -833,10 +847,12 @@ mod tests {
             std::fs::write(dir.join("handoff.tmp"), "[]").unwrap();
             std::fs::rename(dir.join("handoff.tmp"), &terminals).unwrap();
         };
+        let runs = serde_json::json!({"version":1,"last":83,"programs":[]});
         let plan = |file: Option<FileId>| {
             std::fs::write(
                 dir.join(PLAN_FILE),
                 serde_json::to_vec(&Plan {
+                    account_runs: Some(runs.clone()),
                     version: 2,
                     token: "t0k".into(),
                     endpoints: Vec::new(),
@@ -877,13 +893,19 @@ mod tests {
         }
         plan(mine);
         let (_, read, there) = take_terminals::<HandoffEntry>(&terminals);
-        assert!(there && take(&dir, Vec::new(), read, Some("t0k".into())).ours, "the plan written with its terminals file wasn't taken up");
+        let taken = take(&dir, Vec::new(), read, Some("t0k".into()));
+        assert_eq!(taken.account_runs.as_ref(), Some(&runs));
+        assert!(there && taken.ours, "the plan written with its terminals file wasn't taken up");
         plan(mine);
         write_terminals();
         let (_, read, _) = take_terminals::<HandoffEntry>(&terminals);
-        assert!(!take(&dir, Vec::new(), read, Some("t0k".into())).ours, "a plan was taken up with another build's terminals file");
+        let taken = take(&dir, Vec::new(), read, Some("t0k".into()));
+        assert_eq!(taken.account_runs.as_ref(), None);
+        assert!(!taken.ours, "a plan was taken up with another build's terminals file");
         plan(mine);
-        assert!(!take(&dir, Vec::new(), mine, Some("other".into())).ours, "a plan was taken up with another token");
+        let taken = take(&dir, Vec::new(), mine, Some("other".into()));
+        assert_eq!(taken.account_runs.as_ref(), None);
+        assert!(!taken.ours, "a plan was taken up with another token");
     }
 
     /// A daemon on a state folder of its own (`older`: one a build before made, which never
