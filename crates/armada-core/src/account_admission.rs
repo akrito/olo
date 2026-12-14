@@ -251,21 +251,7 @@ impl Registration {
     }
 }
 
-// Only an empty cell means the launcher never called identify.
-enum Identification {
-    Terminal(Registration),
-    Contradiction,
-}
-
-// The worker keeps the exact ticket and the evidence. The waiter can
-// give up its reply without losing either one.
-struct Issued {
-    ticket: Ticket,
-    // Keep the first callback even if the launcher never returns a receipt.
-    identification: OnceLock<Identification>,
-    registration: OnceLock<Attempt>,
-    result: OnceLock<Outcome>,
-}
+use issuance::{Issued, Producer};
 
 // A synthetic witness stands for a file kept open by this run.
 type Witness = Arc<()>;
@@ -320,22 +306,6 @@ struct Binding {
 }
 
 impl Issued {
-    fn identify(&self, terminal: &Registration) {
-        let valid = terminal.matches(&self.ticket.start);
-        let first = if valid { Identification::Terminal(terminal.clone()) } else { Identification::Contradiction };
-        let duplicate = self.identification.set(first).is_err();
-        if !valid || duplicate {
-            self.event(Event::Replaced);
-        }
-    }
-
-    fn terminal(&self) -> Option<&Registration> {
-        match self.identification.get()? {
-            Identification::Terminal(terminal) => Some(terminal),
-            Identification::Contradiction => None,
-        }
-    }
-
     fn registered(&self) -> Option<(&Attempt, &Registration)> {
         Some((self.registration.get()?, self.terminal()?))
     }
@@ -464,70 +434,177 @@ enum Publication {
     AfterSet,
 }
 
-struct Producer(Arc<Issued>);
+// Stand-in for the point where PtyManager allocates the ID before
+// starting the reader. Only this module can construct an attestation.
+mod manager {
+    use super::Registration;
 
-impl Producer {
-    fn start(&self) -> &Start {
-        &self.0.ticket.start
-    }
+    pub(super) struct Attestation<'a>(&'a Registration);
 
-    // No borrow of admission or a held run crosses the launch.
-    fn submit(self, launch: impl FnOnce(&Issued) -> Result<Registration, LaunchFailure>) -> Option<Result<Registration, WaitFailure>> {
-        self.submit_at(launch, |_| {})
-    }
-
-    fn submit_at(
-        self,
-        launch: impl FnOnce(&Issued) -> Result<Registration, LaunchFailure>,
-        mut at: impl FnMut(Publication),
-    ) -> Option<Result<Registration, WaitFailure>> {
-        let ticket = &self.0.ticket;
-        if !ticket.claim() {
-            return None;
+    impl<'a> Attestation<'a> {
+        pub(super) fn terminal(self) -> &'a Registration {
+            self.0
         }
-        let attempt = ticket.attempt();
-        let (outcome, reply) = match launch(&self.0) {
-            Ok(pty) if pty.matches(self.start()) => {
-                at(Publication::BeforeSet);
-                if self.0.registration.set(attempt).is_err() {
-                    return Some(Err(WaitFailure::Uncertain));
-                }
-                at(Publication::AfterSet);
-                return Some(if self.0.publish(&pty) { Ok(pty) } else { Err(WaitFailure::Uncertain) });
-            }
-            // Even a malformed callback contradicts NoFork. Keep the original error.
-            Err(LaunchFailure::NoFork(error) | LaunchFailure::Unknown(error)) if self.0.identification.get().is_some() => {
-                return Some(Err(WaitFailure::Launcher(LaunchFailure::Unknown(error))));
-            }
-            Ok(_) if self.0.identification.get().is_some() => return Some(Err(WaitFailure::Uncertain)),
-            Ok(_) => (Outcome::Reply(attempt, Reply::Missing), Err(WaitFailure::Uncertain)),
-            Err(error) => {
-                let evidence = match &error {
-                    LaunchFailure::NoFork(_) => Reply::Rejected,
-                    LaunchFailure::Unknown(_) => Reply::Missing,
-                };
-                (Outcome::Reply(attempt, evidence), Err(WaitFailure::Launcher(error)))
-            }
+    }
+
+    #[cfg(test)]
+    pub(super) fn register(
+        recorder: super::issuance::Recorder<'_>,
+        input: &str,
+        reader: impl FnOnce(super::issuance::Observer, &Registration),
+    ) -> Registration {
+        let start = recorder.start();
+        let mut terminal = Registration {
+            endpoint: start.clone(),
+            pty: start.spawn,
+            pty_id: format!("managed-{}", start.spawn),
+            cwd: "/studio".into(),
         };
-        let _ = self.0.result.set(outcome);
-        Some(reply)
+        match input {
+            "valid" => {}
+            "wrong start" => terminal.endpoint.agent = "sam".into(),
+            "empty ID" => terminal.pty_id.clear(),
+            "wrong directory" => terminal.cwd = "/other".into(),
+            _ => panic!("unexpected fixture"),
+        }
+        let observer = recorder.record(Attestation(&terminal));
+        reader(observer, &terminal);
+        terminal
     }
 }
 
-impl Drop for Producer {
-    fn drop(&mut self) {
-        if self.0.identification.get().is_some() || self.0.registration.get().is_some() {
-            return;
+mod issuance {
+    use super::*;
+    use std::marker::PhantomData;
+
+    // An empty cell means the manager never supplied an identity.
+    enum Identification {
+        Terminal(Registration),
+        Contradiction,
+    }
+
+    // The worker keeps the exact ticket and the evidence. The waiter can
+    // give up its reply without losing either one.
+    pub(super) struct Issued {
+        pub(super) ticket: Ticket,
+        // Keep the first callback even if the launcher never returns a receipt.
+        identification: OnceLock<Identification>,
+        pub(super) registration: OnceLock<Attempt>,
+        pub(super) result: OnceLock<Outcome>,
+    }
+
+    impl Issued {
+        pub(super) fn terminal(&self) -> Option<&Registration> {
+            match self.identification.get()? {
+                Identification::Terminal(terminal) => Some(terminal),
+                Identification::Contradiction => None,
+            }
         }
-        self.0.ticket.worker.lock().unwrap().bindings.remove(&self.0.ticket.start.spawn);
-        // Withdrawal can cancel only a ticket that never won. If the
-        // launcher unwinds after a win, we still owe an observation.
-        self.0.result.get_or_init(|| {
+
+        pub(super) fn called(&self) -> bool {
+            self.identification.get().is_some()
+        }
+    }
+
+    // Only the synchronous manager call borrows the producer. Neither
+    // the queued fork request nor the terminal reader can retain this borrow.
+    pub(super) struct Recorder<'a>(&'a Producer, PhantomData<std::rc::Rc<()>>);
+
+    impl Recorder<'_> {
+        pub(super) fn start(&self) -> &Start {
+            self.0.start()
+        }
+
+        pub(super) fn record(self, id: manager::Attestation<'_>) -> Observer {
+            let Producer(slot, cwd) = self.0;
+            let terminal = id.terminal();
+            let valid = terminal.matches(&slot.ticket.start) && &terminal.cwd == cwd;
+            let first = if valid { Identification::Terminal(terminal.clone()) } else { Identification::Contradiction };
+            if slot.identification.set(first).is_err() || !valid {
+                slot.event(Event::Replaced);
+            }
+            Observer(Arc::downgrade(slot))
+        }
+    }
+
+    pub(super) struct Observer(std::sync::Weak<Issued>);
+
+    impl Observer {
+        pub(super) fn event(&self, event: Event<'_>) -> bool {
+            self.0.upgrade().is_some_and(|slot| slot.event(event))
+        }
+    }
+
+    pub(super) struct Producer(Arc<Issued>, String);
+
+    impl Producer {
+        pub(super) fn issue(ticket: Ticket, cwd: &str) -> (Self, Arc<Issued>) {
+            let slot = Arc::new(Issued { ticket, identification: OnceLock::new(), registration: OnceLock::new(), result: OnceLock::new() });
+            (Self(slot.clone(), cwd.to_owned()), slot)
+        }
+
+        pub(super) fn start(&self) -> &Start {
+            &self.0.ticket.start
+        }
+
+        // No borrow of admission or a held run crosses the launch.
+        pub(super) fn submit(self, launch: impl FnOnce(Recorder<'_>) -> Result<Registration, LaunchFailure>) -> Option<Result<Registration, WaitFailure>> {
+            self.submit_at(launch, |_| {})
+        }
+
+        pub(super) fn submit_at(
+            self,
+            launch: impl FnOnce(Recorder<'_>) -> Result<Registration, LaunchFailure>,
+            mut at: impl FnMut(Publication),
+        ) -> Option<Result<Registration, WaitFailure>> {
             let ticket = &self.0.ticket;
+            if !ticket.claim() {
+                return None;
+            }
             let attempt = ticket.attempt();
-            let won = ticket.worker.lock().unwrap().won(&ticket.start);
-            Outcome::Reply(attempt, if won { Reply::Missing } else { Reply::Cancelled })
-        });
+            let (outcome, reply) = match launch(Recorder(&self, PhantomData)) {
+                Ok(pty) if pty.matches(self.start()) => {
+                    at(Publication::BeforeSet);
+                    if self.0.registration.set(attempt).is_err() {
+                        return Some(Err(WaitFailure::Uncertain));
+                    }
+                    at(Publication::AfterSet);
+                    return Some(if self.0.publish(&pty) { Ok(pty) } else { Err(WaitFailure::Uncertain) });
+                }
+                // Even a malformed callback contradicts NoFork. Keep the original error.
+                Err(LaunchFailure::NoFork(error) | LaunchFailure::Unknown(error)) if self.0.identification.get().is_some() => {
+                    return Some(Err(WaitFailure::Launcher(LaunchFailure::Unknown(error))));
+                }
+                Ok(_) if self.0.identification.get().is_some() => return Some(Err(WaitFailure::Uncertain)),
+                Ok(_) => (Outcome::Reply(attempt, Reply::Missing), Err(WaitFailure::Uncertain)),
+                Err(error) => {
+                    let evidence = match &error {
+                        LaunchFailure::NoFork(_) => Reply::Rejected,
+                        LaunchFailure::Unknown(_) => Reply::Missing,
+                    };
+                    (Outcome::Reply(attempt, evidence), Err(WaitFailure::Launcher(error)))
+                }
+            };
+            let _ = self.0.result.set(outcome);
+            Some(reply)
+        }
+    }
+
+    impl Drop for Producer {
+        fn drop(&mut self) {
+            if self.0.identification.get().is_some() || self.0.registration.get().is_some() {
+                return;
+            }
+            self.0.ticket.worker.lock().unwrap().bindings.remove(&self.0.ticket.start.spawn);
+            // Withdrawal can cancel only a ticket that never won. If the
+            // launcher unwinds after a win, we still owe an observation.
+            self.0.result.get_or_init(|| {
+                let ticket = &self.0.ticket;
+                let attempt = ticket.attempt();
+                let won = ticket.worker.lock().unwrap().won(&ticket.start);
+                Outcome::Reply(attempt, if won { Reply::Missing } else { Reply::Cancelled })
+            });
+        }
     }
 }
 
@@ -551,12 +628,12 @@ impl<'a> Launches<'a> {
         Self { endpoints, intent: None, deferred: Deferred::default(), live: BTreeMap::new(), admission: Admission::new(db, owner), worker: Arc::new(Mutex::new(Gate { open: true, sign_in: owner.sign_in, generation: owner.generation, ..Gate::default() })) }
     }
 
-    fn issue(&mut self, tree: &str, agent: &str) -> Result<Option<Producer>, DbError> {
+    fn issue(&mut self, tree: &str, agent: &str, cwd: &str) -> Result<Option<Producer>, DbError> {
         let Some(ticket) = self.reserve(tree, agent)? else { return Ok(None) };
         self.worker.lock().unwrap().bindings.insert(ticket.start.spawn, Binding::default());
-        let slot = Arc::new(Issued { ticket, identification: OnceLock::new(), registration: OnceLock::new(), result: OnceLock::new() });
-        self.deferred.issued.insert(slot.ticket.start.spawn, slot.clone());
-        Ok(Some(Producer(slot)))
+        let (producer, slot) = Producer::issue(ticket, cwd);
+        self.deferred.issued.insert(slot.ticket.start.spawn, slot);
+        Ok(Some(producer))
     }
 
     fn collect(&mut self, spawn: u64) -> bool {
@@ -589,7 +666,7 @@ impl<'a> Launches<'a> {
                 // write must retain the same evidence through its retry.
                 return slot.result.set(outcome.clone()).is_ok();
             }
-            if slot.identification.get().is_some() {
+            if slot.called() {
                 return false;
             }
             match slot.result.get() {
@@ -729,7 +806,7 @@ impl<'a> Paused<'a> {
         // only once this worker has collected the missing reply.
         let gate = self.launches.worker.lock().unwrap();
         queue.issued.iter().all(|(id, slot)| {
-            slot.identification.get().is_none() && matches!(gate.pending.get(id), Some((_, Dispatch::Uncertain)))
+            !slot.called() && matches!(gate.pending.get(id), Some((_, Dispatch::Uncertain)))
         }).then(|| Draft(self.epoch.clone()))
     }
 
