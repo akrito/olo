@@ -1463,10 +1463,9 @@ impl Camera {
                     .child(n.to_string()),
             )
         });
-        // (Over the countdown, the top of the preview says what it is for
-        // and how to call it off; for another program's request, from the
-        // moment it comes.)
-        let what = self.pending().then(|| {
+        // The confirmation already explains the request and offers Cancel.
+        // Its tab can cover a second line of text on the preview.
+        let what = (self.pending() && self.confirming.is_none()).then(|| {
             let said = match (self.outside.is_some(), self.mode) {
                 (false, Mode::Photo) => tr!("Taking a photo. Press Escape to cancel."),
                 (false, Mode::Video) => tr!("Starting a video. Press Escape to cancel."),

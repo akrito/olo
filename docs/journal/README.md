@@ -17,6 +17,7 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *11:34* — Dana can answer Sam’s question with one click. The terminal stays locked and the message about the side gate stays in the draft.
 
 ![Quick Answers in Armada’s Agent tab](2026-12-14/113455-quick-answers-in-armada-s-agent-tab.png)
+
 ### A recording error in German
 
 *11:18* — Camera explains in German that it couldn’t save a video because the camera sent no picture.

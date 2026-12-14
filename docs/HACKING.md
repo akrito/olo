@@ -17139,7 +17139,8 @@ recording's bubble does.
   the palette's) brings the window forward and counts down from the
   person's timer, at least 3 seconds, with the shutter as Cancel and
   "Another program asked for a photo. Press Escape to cancel." at the
-  top of the preview from the moment it comes. With Preferences ▸ Camera
+  top of the preview. Camera hides this notice while the confirmation
+  is open and shows it again during the countdown. With Preferences ▸ Camera
   ▸ Confirm on Screen (`CameraSettings::confirm_on_screen`, off by
   default; an `Option`, as `save_as_previewed` is, so an older client
   saving another setting leaves it as it was: app_server's
@@ -17264,8 +17265,10 @@ recording's bubble does.
   A stand-in streams a moving pattern at the size asked for while it
   holds a lock on its file (another program holding it is "busy") and
   creates `.KEY.streaming` beside it. When the stream closes, Camera
-  removes the marker only if it still names the file it created. Removing
-  the stand-in file unplugs the camera. The tests (`apps/camera/src/tests.rs`,
+  removes the marker only if it still names the file it created.
+  A crash or re-exec can leave the marker behind. Use a fresh folder
+  for the next run and `OLO_CAMERA_FAKE=1` to check an in-place reload.
+  Removing the stand-in file unplugs the camera. The tests (`apps/camera/src/tests.rs`,
   `apps/camera/tests/capture.rs`) wait on those folders with inotify
   (`apps/camera/tests/watch`), and on `olo-camera`'s own output, with a
   75-second hang guard and no sleeps.
