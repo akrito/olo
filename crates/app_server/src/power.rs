@@ -1076,6 +1076,8 @@ impl<B: Backend> AnvilState<B> {
         // other screen is lit: `apply_mirroring`. It also syncs the panel.)
         self.apply_mirroring();
         self.sync_lid_panel();
+        // (Locked: the keyboard to the password box, which moved.)
+        self.lock_guard_focus();
     }
 
     /// Whether `output` is dark whatever it is set to: the built-in

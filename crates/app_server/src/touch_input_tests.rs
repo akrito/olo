@@ -449,6 +449,59 @@ fn lock_cycle(rig: &mut Rig, start: impl FnOnce(&mut Rig), locked: impl FnOnce(&
     assert!(rig.state.overview.is_none() && !rig.state.hints.active(), "an overlay survived unlock");
 }
 
+/// Locked, with a lock window on every display, as olo-lock covers them:
+/// the keyboard goes to the one on the first display that can be seen,
+/// where the password box is. The built-in panel turned down to dark
+/// passes it to the next, and brightened takes it back (typing went to
+/// the dark panel while the box was on the monitor: found on a laptop
+/// with a monitor, 2026-12-14).
+#[test]
+fn the_keyboard_goes_to_the_lock_on_a_display_that_can_be_seen() {
+    isolated("input_handler::touch_input_tests::the_keyboard_goes_to_the_lock_on_a_display_that_can_be_seen", || {
+        let mut rig = Rig::start();
+        rig.state.displays_changed();
+        rig.attach("DP-1");
+        let (server, peer) = UnixStream::pair().unwrap();
+        let locker = rig.state.display_handle.insert_client(server, std::sync::Arc::new(ClientState::default())).unwrap();
+        rig.state.lock.use_test_locker(locker.id());
+        let connection = Connection::from_socket(peer).unwrap();
+        let mut queue = connection.new_event_queue();
+        let qh = queue.handle();
+        let mut client = Client { frame: true, ..Client::default() };
+        let _registry = connection.display().get_registry(&qh, ());
+        Window::roundtrip(&mut rig, &connection, &mut queue, &mut client);
+        Window::roundtrip(&mut rig, &connection, &mut queue, &mut client);
+        let lock = client.locker.as_ref().unwrap().lock(&qh, ());
+        let outputs: Vec<_> = client.outputs.values().map(|o| o.wl.clone()).collect();
+        let covers: Vec<_> = outputs
+            .iter()
+            .map(|wl| {
+                let surface = client.compositor.as_ref().unwrap().create_surface(&qh, ());
+                let role = lock.get_lock_surface(&surface, wl, &qh, ());
+                (surface, role)
+            })
+            .collect();
+        Window::roundtrip(&mut rig, &connection, &mut queue, &mut client);
+        assert!(rig.state.lock.locked());
+        // Which display's lock window has the keyboard.
+        let typed_on = |rig: &Rig| {
+            let focus = rig.state.seat.get_keyboard().unwrap().current_focus();
+            let Some(crate::focus::KeyboardFocusTarget::Surface(s)) = focus else { return None };
+            rig.state.space.outputs().find(|o| rig.state.lock.surface_for(o) == Some(&s)).map(|o| o.name())
+        };
+        assert_eq!(typed_on(&rig).as_deref(), Some("DSI-1"));
+        rig.state.set_brightness(0.0);
+        let now = typed_on(&rig);
+        assert!(now.is_some() && now.as_deref() != Some("DSI-1"), "the dark panel kept the keyboard: {now:?}");
+        rig.state.set_brightness(0.6);
+        assert_eq!(typed_on(&rig).as_deref(), Some("DSI-1"));
+        drop(covers);
+        lock.unlock_and_destroy();
+        Window::roundtrip(&mut rig, &connection, &mut queue, &mut client);
+        assert!(!rig.state.lock.locked());
+    });
+}
+
 fn lock_by_shortcut(rig: &mut Rig, key: u32) {
     rig.state.press_physical(&[29, 125, key]);
     assert!(rig.state.lock.locked(), "the overlay took the Lock shortcut");
