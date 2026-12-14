@@ -30105,3 +30105,6 @@ Use a key already in 1Password
 
 Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
 請在 1Password 中選擇「複製機密資料參照」。1Password 會詢問是否允許 Weather 存取。
+
+Weather couldn’t find out which password manager is chosen. It tries again in a minute.
+Weather 無法確定所選的密碼管理器，將在一分鐘後重試。

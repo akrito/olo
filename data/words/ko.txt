@@ -30105,3 +30105,6 @@ Use a key already in 1Password
 
 Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
 1Password의 ‘비밀 참조 복사’로 얻은 참조를 입력하세요. 1Password가 Weather를 허용할지 묻습니다.
+
+Weather couldn’t find out which password manager is chosen. It tries again in a minute.
+Weather에서 선택된 암호 관리자를 확인하지 못했습니다. 1분 후에 다시 시도합니다.

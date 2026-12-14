@@ -30105,3 +30105,6 @@ Use a key already in 1Password
 
 Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
 1Passwordの「シークレット参照をコピー」で取得した参照を指定します。Weatherを許可するかどうか、1Passwordが確認します。
+
+Weather couldn’t find out which password manager is chosen. It tries again in a minute.
+Weatherは選択されているパスワードマネージャを確認できませんでした。1分後にもう一度試します。

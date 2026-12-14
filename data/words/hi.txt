@@ -30387,3 +30387,6 @@ Use a key already in 1Password
 
 Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
 1Password में “गोपनीय मान का संदर्भ कॉपी करें” से मिला संदर्भ दें। 1Password पूछेगा कि Weather को अनुमति दें या नहीं।
+
+Weather couldn’t find out which password manager is chosen. It tries again in a minute.
+Weather यह पता नहीं लगा सका कि कौन-सा पासवर्ड मैनेजर चुना गया है। यह एक मिनट में फिर कोशिश करेगा।

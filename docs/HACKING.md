@@ -32623,11 +32623,15 @@ needs 1Password's closed core.
 
 `onepassword::resolve_here(reference, integration, version)` reads a
 reference's secret for an app that has no account of its own to name
-(Weather's key with 1Password chosen): each account `accounts::local()`
-lists, in turn, until one has the vault and item, the first error if
-none does, `NoAccount` if none is signed in. It stops at
-`DesktopAppUnavailable` or `ConnectionDropped` (the person declined),
-so the person isn't asked again for another account.
+(Weather's key with 1Password chosen). It looks in each account
+`accounts::local()` lists, in turn, for the reference's vault and item
+(by ID or name, `VaultsList` and `ItemsList`), and resolves the
+reference in the first account that has both. A missing vault or item
+is the only reason it moves on to the next account. Any other error is
+the answer: `DesktopAppUnavailable`, `ConnectionDropped` (the person
+declined), a limit reached or a reply it can't read, so the person
+isn't asked again for another account. It answers `NotFound` when no
+account has them and `NoAccount` when none is signed in.
 `OLO_1PASSWORD_SOCKET` points it at a stand-in.
 
 `onepassword::accounts::local()` lists the accounts signed in to the
@@ -35840,11 +35844,23 @@ once the person allows Weather that secret ("The keychain"). With
 1Password chosen, it is read from the 1Password app
 (`onepassword::resolve_here`, as "Olo Weather"), which asks the person
 whether to allow Weather; the Data Provider dialog and the fetch's
-"Waiting for 1Password…" name 1Password then. Weather asks app_server
-which manager is chosen each time it reads the key (`key::manager_now`)
-and follows a change while it runs: a reference refused by the manager
-chosen before is read again from the new one. Either waits for the
-manager to be unlocked. The key is held in memory while Weather runs, zeroed when
+"Waiting for 1Password…" name 1Password then. Weather follows the manager app_server
+names (`olo_kit::settings::watch`), and a key read through a reference
+belongs to the manager it came from (`key::Keys`, by `key::Binding`:
+the provider, the key's source and the manager). When another manager
+is chosen, the key is let go of. A read still under way for the manager
+before is retired: its key and its forecast count for nothing, and the
+place is fetched again from the new manager at once. What the manager
+before refused is asked of the new one, and an open Data Provider
+dialog changes its words, keeping what its fields hold. A read made
+before app_server has named the manager asks it (`key::manager_now`).
+Outside Olo that is Olo Passwords. Inside Olo, an app_server that
+doesn't answer is `Error::Settings`: no manager is asked, and Weather
+tries again in a minute. A refused key, like a provider's limit, is
+every place's: the other places wait too, and those with no fresh
+forecast say why, so the person isn't asked once for each place.
+Refresh or a change of settings asks again. Either manager may wait to
+be unlocked. The key is held in memory while Weather runs, zeroed when
 dropped, and written nowhere else. With no key, the forecast's place
 says what's needed and offers Give a Key….
 
@@ -35878,7 +35894,13 @@ fresh forecast from the app still appears immediately. A widget never
 asks 1Password for a reference, because 1Password would show the
 person a window to allow or unlock it. With 1Password chosen, the
 widget shows the app's forecasts and asks the person to open Weather
-once they are 30 minutes old. Tests can use the "demo" provider for a
+once they are 30 minutes old. The widget's state (the key it read, its
+wait for an unlock, its next try) is for one provider, key source and,
+for a reference, one manager: when Preferences changes the manager,
+app_server rewrites its settings file, the kit wakes the widget
+(`olo_kit::glance::serve` follows that file), and the widget starts
+again for the new manager. It asks app_server which manager is chosen
+only when that file has changed since it last asked. Tests can use the "demo" provider for a
 forecast without a key.
 
 **A place's own name** (Ben, 2026-11-15: "in the weather app i should

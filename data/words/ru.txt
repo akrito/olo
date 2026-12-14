@@ -30945,3 +30945,6 @@ Use a key already in 1Password
 
 Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
 Укажите ссылку из команды «Скопировать ссылку на секрет» в 1Password. 1Password спросит, разрешить ли доступ приложению Weather.
+
+Weather couldn’t find out which password manager is chosen. It tries again in a minute.
+Weather не удалось узнать, какой менеджер паролей выбран. Повторная попытка через минуту.

@@ -30389,3 +30389,6 @@ Usar uma chave já salva no 1Password
 
 Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
 Use a referência fornecida por Copiar referência do segredo no 1Password. O 1Password pede sua permissão para o Weather.
+
+Weather couldn’t find out which password manager is chosen. It tries again in a minute.
+O Weather não conseguiu saber qual gerenciador de senhas está escolhido. Ele tentará de novo em um minuto.

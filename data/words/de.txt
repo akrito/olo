@@ -30384,3 +30384,6 @@ Einen Schlüssel aus 1Password verwenden
 
 Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
 Seine Geheimnis-Referenz, wie „Geheimnis-Referenz kopieren“ in 1Password sie liefert. 1Password fragt, ob Weather zugreifen darf.
+
+Weather couldn’t find out which password manager is chosen. It tries again in a minute.
+Weather konnte nicht ermitteln, welcher Passwortmanager gewählt ist. Es versucht es in einer Minute erneut.

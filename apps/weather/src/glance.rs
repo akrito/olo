@@ -51,12 +51,30 @@ pub fn serve() -> std::process::ExitCode {
     // provider follows: `olo_kit::glance::serve`.)
     let watched = vec![crate::settings_path(), provider::cache_dir(), olo_keychain::unlock_path()];
     let mut st = State::default();
-    olo_kit::glance::serve("weather", watched, move |asked| make(asked, demo, &mut st, provider::now(), &key::manager_now))
+    // The manager chosen, asked of app_server again only when its
+    // settings file has changed since (the kit wakes the widget then).
+    let desktop = std::env::var_os("OLO_APP_SERVER_SETTINGS").map(std::path::PathBuf::from).unwrap_or_else(|| olo_kit::config_dir().join("app_server.json"));
+    let mut known: Option<(Option<std::time::SystemTime>, PasswordManager)> = None;
+    let mut manager = move || {
+        let at = std::fs::metadata(&desktop).and_then(|m| m.modified()).ok();
+        if let Some((then, m)) = known
+            && then == at
+        {
+            return Ok(m);
+        }
+        let m = key::manager_now()?;
+        known = Some((at, m));
+        Ok(m)
+    };
+    olo_kit::glance::serve("weather", watched, move |asked| make(asked, demo, &mut st, provider::now(), &mut manager))
 }
 
 #[derive(Default)]
 struct State {
-    source: Option<(String, key::Source)>,
+    /// What the state is for: the provider, where its key is, and for a
+    /// reference the manager it is read from (None when app_server didn't
+    /// say). Anything else and it starts again.
+    source: Option<(String, key::Source, Option<PasswordManager>)>,
     /// The counter read before Passwords answered Locked or could not be reached.
     waiting_at: Option<u64>,
     /// The key, once read from Passwords.
@@ -68,8 +86,8 @@ struct State {
 
 /// Every widget asked for, from the forecast (fetched first if it's old),
 /// and when to look again. `manager` says which password manager is
-/// chosen, asked only when the key is to be read.
-fn make(asked: &[Request], demo: bool, st: &mut State, now: i64, manager: &dyn Fn() -> PasswordManager) -> (Vec<(u32, Timeline)>, Option<Duration>) {
+/// chosen, asked only when the key is a reference.
+fn make(asked: &[Request], demo: bool, st: &mut State, now: i64, manager: &mut dyn FnMut() -> Result<PasswordManager, Error>) -> (Vec<(u32, Timeline)>, Option<Duration>) {
     let settings: Settings =
         if demo { Settings { provider: "demo".into(), places: vec![Place::demo()], ..Settings::default() } } else { olo_kit::store::load(&crate::settings_path()).unwrap_or_default() };
     let say = |detail: &str| asked.iter().map(|r| (r.widget, message(detail, now))).collect::<Vec<_>>();
@@ -85,10 +103,15 @@ fn make(asked: &[Request], demo: bool, st: &mut State, now: i64, manager: &dyn F
     let Some(place) = settings.places.get(settings.chosen).or(settings.places.first()).cloned() else {
         return (say("Add a place in Weather"), None);
     };
-    if st.source.as_ref().is_none_or(|(p, k)| *p != settings.provider || *k != settings.key) {
-        *st = State { source: Some((settings.provider.clone(), settings.key.clone())), ..State::default() };
-    }
     let provider = provider::by_id(&settings.provider);
+    let manager = match &settings.key {
+        key::Source::Reference { .. } if provider.needs_key() => manager(),
+        _ => Ok(PasswordManager::Olo),
+    };
+    let chosen = manager.as_ref().ok().copied().filter(|_| matches!(settings.key, key::Source::Reference { .. }));
+    if st.source.as_ref().is_none_or(|(p, k, m)| *p != settings.provider || *k != settings.key || *m != chosen) {
+        *st = State { source: Some((settings.provider.clone(), settings.key.clone(), chosen)), ..State::default() };
+    }
     let mut forecast = provider::cached(provider, &place).filter(|f| f.provider == settings.provider);
     let old = forecast.as_ref().is_none_or(|f| now - f.fetched >= crate::FRESH);
     // The watch is already armed. Sample before asking so an unlock
@@ -118,8 +141,14 @@ fn make(asked: &[Request], demo: bool, st: &mut State, now: i64, manager: &dyn F
                 if matches!(e, Error::PasswordsAbsent(_)) {
                     st.waiting_at = generation;
                 }
-                // (Unreachable: again in 5 minutes; anything else, 15.)
-                st.retry_at = Some(now + if matches!(e, Error::Unreachable(_)) { 300 } else { 900 });
+                // (Unreachable: again in 5 minutes; no word from app_server
+                // on the manager, in a minute; anything else, 15.)
+                let wait = match e {
+                    Error::Unreachable(_) => 300,
+                    Error::Settings => 60,
+                    _ => 900,
+                };
+                st.retry_at = Some(now + wait);
                 st.error = Some(e.to_string());
             }
         }
@@ -137,13 +166,13 @@ fn make(asked: &[Request], demo: bool, st: &mut State, now: i64, manager: &dyn F
     (made, Some(Duration::from_secs((next - now) as u64)))
 }
 
-fn fetch(provider: &'static dyn provider::Provider, settings: &Settings, place: &Place, st: &mut State, manager: &dyn Fn() -> PasswordManager) -> Result<Forecast, Error> {
+fn fetch(provider: &'static dyn provider::Provider, settings: &Settings, place: &Place, st: &mut State, manager: Result<PasswordManager, Error>) -> Result<Forecast, Error> {
     let key = match &st.key {
         Some(k) => k.clone(),
         None if !provider.needs_key() => Arc::new(Zeroizing::new(String::new())),
         None if settings.key == key::Source::None => return Err(Error::Key(olo_kit::words::tr("Open Weather to set up its data provider").into())),
         None => {
-            let k = Arc::new(key::background(provider, &settings.key, manager())?);
+            let k = Arc::new(key::background(provider, &settings.key, manager?)?);
             st.key = Some(k.clone());
             k
         }
@@ -420,8 +449,9 @@ mod tests {
         };
         save(key::Source::Kept);
         let mut state = State::default();
+        let chosen = std::cell::RefCell::new(Ok(PasswordManager::Olo));
         let mut show = |now| {
-            let (rows, next) = make(&[ask("now", &[]), ask("hours", &[])], false, &mut state, now, &|| PasswordManager::Olo);
+            let (rows, next) = make(&[ask("now", &[]), ask("hours", &[])], false, &mut state, now, &mut || chosen.borrow().clone());
             (rows[0].1.at(now).unwrap().tip.clone(), next)
         };
         let stale = crate::tomorrow::parse(&serde_json::json!({"forecast":{"timelines":{}}}), 0).unwrap();
@@ -473,6 +503,23 @@ mod tests {
 
         save(key::Source::Reference { reference: "op://sam/weather/key".into() });
         assert!(show(100_002).0.contains("Update Passwords to use the Weather widget"));
+        assert_eq!(calls.try_iter().collect::<Vec<_>>(), ["background_reference"]);
+
+        // With 1Password chosen, Olo Passwords' refusal and its 15
+        // minutes go with it, and nothing is asked: 1Password is the app's.
+        *chosen.borrow_mut() = Ok(PasswordManager::OnePassword);
+        assert!(show(100_003).0.contains("Open Weather to read its key from 1Password"));
+        // An app_server that doesn't say which is chosen: nothing is
+        // asked, and the widget looks again in a minute.
+        *chosen.borrow_mut() = Err(Error::Settings);
+        let unknown = show(100_004);
+        assert!(unknown.0.contains("couldn’t find out which password manager"), "{unknown:?}");
+        assert_eq!(unknown.1, Some(Duration::from_secs(60)));
+        assert!(calls.try_recv().is_err());
+        // Olo Passwords chosen again is asked at once, as the waits before
+        // were another manager's.
+        *chosen.borrow_mut() = Ok(PasswordManager::Olo);
+        assert!(show(100_005).0.contains("Update Passwords to use the Weather widget"));
         assert_eq!(calls.try_iter().collect::<Vec<_>>(), ["background_reference"]);
     }
 

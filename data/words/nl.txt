@@ -30384,3 +30384,6 @@ Een al in 1Password bewaarde sleutel gebruiken
 
 Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
 Gebruik de verwijzing die 1Password geeft bij Geheimverwijzing kopiëren. 1Password vraagt of Weather toegang mag hebben.
+
+Weather couldn’t find out which password manager is chosen. It tries again in a minute.
+Weather kon niet nagaan welke wachtwoordbeheerder is gekozen. Het probeert het over een minuut opnieuw.

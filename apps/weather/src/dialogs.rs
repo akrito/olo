@@ -283,6 +283,30 @@ impl KeyDialog {
         self.manager == olo_protocol::PasswordManager::OnePassword
     }
 
+    /// Another manager was chosen in Preferences while the dialog is open
+    /// (or app_server named it only now): its words follow. What is typed
+    /// in the fields stays as it is.
+    pub fn set_manager(&mut self, manager: olo_protocol::PasswordManager, cx: &mut Cx<Self>) {
+        if manager == self.manager {
+            return;
+        }
+        let bad = self.wrong && self.note == self.bad_reference();
+        self.manager = manager;
+        if bad {
+            self.note = self.bad_reference().into();
+        }
+        cx.invalidate();
+    }
+
+    /// What is said of a reference that isn't one.
+    fn bad_reference(&self) -> &'static str {
+        olo_kit::words::tr(if self.onepassword() {
+            "A reference looks like op://vault/item/field (1Password’s Copy Secret Reference gives one)."
+        } else {
+            "A reference looks like op://vault/item/field (Passwords’ Copy Secret Reference gives one)."
+        })
+    }
+
     fn chosen(&self) -> &'static dyn provider::Provider {
         provider::all()[self.provider.min(provider::all().len() - 1)]
     }
@@ -296,12 +320,7 @@ impl KeyDialog {
         if self.by_reference {
             let r = self.reference.read(cx).text().trim().to_owned();
             if !key::is_reference(&r) {
-                self.note = olo_kit::words::tr(if self.onepassword() {
-                    "A reference looks like op://vault/item/field (1Password’s Copy Secret Reference gives one)."
-                } else {
-                    "A reference looks like op://vault/item/field (Passwords’ Copy Secret Reference gives one)."
-                })
-                .into();
+                self.note = self.bad_reference().into();
                 self.wrong = true;
                 return cx.invalidate();
             }
