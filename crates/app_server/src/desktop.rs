@@ -1731,12 +1731,19 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     /// ←/→ (`dx`) along the chosen row, ↑/↓ (`dy`) to the row of the
     /// workspace above or below, starting at its front-most (on the same
-    /// display, grouped by display, if it has any there).
+    /// display, grouped by display, if it has any there). ↓ on the bottom
+    /// row of ⌘Tab or ⌥Tab (with one row, at once) opens the chosen app's
+    /// windows in the app Overview (`twitch_app_overview`); ⌘\`'s rows
+    /// are one app's windows already, and its ↓ only moves.
     pub fn twitch_move(&mut self, dx: i32, dy: i32) {
         let Some(t) = self.twitch.as_mut() else { return };
         if dy != 0 {
             let row = (t.row as i32 + dy).clamp(0, t.rows.len() as i32 - 1) as usize;
             if row == t.row {
+                let chosen = (dy > 0 && t.apps).then(|| t.rows[t.row].1[t.index]);
+                if let Some(w) = chosen.and_then(|id| self.window_by_id(id)) {
+                    self.twitch_app_overview(w.app_id());
+                }
                 return;
             }
             let on = |id: &u64| t.on.get(id).copied().unwrap_or(0);

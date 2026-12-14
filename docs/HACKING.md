@@ -11085,7 +11085,17 @@ in `tick`, not while switching), so ⌘Tab goes back and forth between the
 last two apps wherever they are and ⌥Tab between the last two here (the
 apps on the workspaces showing, every display's); ←/→
 walk the chosen row and ↑/↓ go to the row above or below (its most
-recent first). Twitcher's keys are shortcuts of the profile (Switch
+recent first). ↓ on ⌘Tab's or ⌥Tab's bottom row, so at once with one
+row, opens the chosen app's windows in the app Overview, as ↓ does in a
+Mac's app switcher (`twitch_app_overview`, Ben's choice on #80).
+Twitcher goes away first with everything put back, as Esc leaves it,
+so Esc in the app Overview leaves things as they were before ⌘Tab.
+Letting go of ⌘ then changes nothing, since Twitcher is gone, and keys
+pressed while ⌘ is still held (Esc, the arrows, a window's letter) go
+to the app Overview first. Twitcher stays up where the app Overview has
+nothing to show (only minimized windows) or can't come out (Olo
+Rescue). ⌘\`'s rows are one app's windows already, so its ↓ only
+moves. Twitcher's keys are shortcuts of the profile (Switch
 Applications ⌘Tab, Alt+Tab on Windows, Ctrl+Tab on BeOS; Switch
 Applications Here ⌥Tab; Switch Windows ⌘\`), and the keymap keeps the
 modifiers of whichever began switching (`keymap::Switching`): letting go

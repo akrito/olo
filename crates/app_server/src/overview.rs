@@ -700,8 +700,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// away), nor while a press or drag holds the pointer or a finger
     /// (a window being moved, a tab dragged, a button held down).
     fn open_overview_of(&mut self, app: Option<String>) {
-        let grabbed = self.pointer.is_grabbed() || self.seat.get_touch().is_some_and(|t| t.is_grabbed());
-        if self.lock.locked() || self.twitch.is_some() || self.rescue.is_some() || grabbed || self.overview.as_ref().is_some_and(|o| !o.leaving()) {
+        if self.twitch.is_some() || !self.overview_may_open() {
             return;
         }
         if app.as_deref() == Some("") {
@@ -744,6 +743,28 @@ impl<B: Backend + 'static> AnvilState<B> {
         // Off whatever window the pointer was over.
         self.warp_pointer(self.pointer.current_location());
         self.overview_hover();
+    }
+
+    /// Whether an overview may come out now, Twitcher aside (see
+    /// [`Self::open_overview_of`]).
+    fn overview_may_open(&self) -> bool {
+        let grabbed = self.pointer.is_grabbed() || self.seat.get_touch().is_some_and(|t| t.is_grabbed());
+        !(self.lock.locked() || self.rescue.is_some() || grabbed || self.overview.as_ref().is_some_and(|o| !o.leaving()))
+    }
+
+    /// ↓ on the bottom row of ⌘Tab or ⌥Tab: `app`'s windows in the app
+    /// Overview, as ↓ in a Mac's app switcher shows them (Ben, 2026-12-14,
+    /// on #80). Twitcher goes away first and puts everything back as it
+    /// was before ⌘Tab, so Esc in the app Overview leaves things as they
+    /// were. Twitcher stays up where the app Overview has nothing to show
+    /// (an app with only minimized windows) or may not come out now
+    /// (Olo Rescue).
+    pub(crate) fn twitch_app_overview(&mut self, app: String) {
+        if app.is_empty() || !self.overview_may_open() || self.overview_members(Some(&app)).iter().all(|m| m.windows.is_empty()) {
+            return;
+        }
+        self.twitch_cancel();
+        self.open_app_overview(app);
     }
 
     /// The panes and where each window goes in them, as things are now:
@@ -1457,6 +1478,55 @@ mod tests {
             rig.state.overview_names_changed();
             assert_eq!(rig.state.overview_info().windows[0].title, "Garden");
             assert!(!rig.state.keeps_awake(), "a new title laid the app Overview out again");
+        });
+    }
+
+    /// ↓ in Twitcher, as Ben chose on #80. On ⌘Tab's top row it moves
+    /// down a row. On the bottom row it puts Twitcher away and opens the
+    /// chosen app's windows in the app Overview, which letting go of ⌘
+    /// leaves out. ⌘\`'s ↓ only moves. Fails if ↓ stops moving between
+    /// rows, opens nothing or the full Overview, or opens one from ⌘\`.
+    #[test]
+    fn down_on_twitchers_bottom_row_opens_the_chosen_apps_windows() {
+        crate::test_panels::isolated("overview::tests::down_on_twitchers_bottom_row_opens_the_chosen_apps_windows", || {
+            let mut rig = crate::test_panels::Rig::start();
+            // Workspace 1: app 0's two windows. Workspace 2: apps 1 and 2.
+            let mut windows: Vec<_> = (0..4).map(|n| crate::input_handler::touch_input_tests::Window::framed(&mut rig, n)).collect();
+            windows[3].app_id(&mut rig, "olo.test.touch-0");
+            for w in rig.state.all_windows() {
+                *w.meta().grouping.borrow_mut() = crate::shell::groups::Grouping::Alone;
+            }
+            let of = |state: &crate::state::AnvilState<crate::test_panels::TestBackend>, app: &str| state.all_windows().into_iter().filter(|w| w.app_id() == app).collect::<Vec<_>>();
+            for app in ["olo.test.touch-1", "olo.test.touch-2"] {
+                let w = of(&rig.state, app)[0].clone();
+                rig.state.move_to_workspace(&w, 1);
+            }
+            let first = of(&rig.state, "olo.test.touch-0")[0].clone();
+            rig.state.restore(&first);
+
+            // (The keymap's actions for ⌘`, ↓, Esc, ⌘Tab, ↑ and letting go
+            // of ⌘: `keymap_action`.)
+            rig.state.twitch_step(false, true, false);
+            assert_eq!(rig.state.twitch.as_ref().map(|t| t.rows.len()), Some(1));
+            rig.state.twitch_move(0, 1);
+            assert!(rig.state.twitch.is_some() && rig.state.overview.is_none(), "↓ in ⌘` opened an overview");
+            rig.state.twitch_cancel();
+
+            rig.state.twitch_step(true, true, false);
+            rig.state.twitch_move(0, -1);
+            assert_eq!(rig.state.twitch.as_ref().map(|t| (t.rows.len(), t.row)), Some((2, 0)));
+            rig.state.twitch_move(0, 1);
+            let t = rig.state.twitch.as_ref().expect("↓ off the top row put Twitcher away");
+            assert_eq!(t.row, 1);
+            assert!(rig.state.overview.is_none());
+            let chosen = rig.state.window_by_id(t.rows[1].1[t.index]).unwrap().app_id();
+            rig.state.twitch_move(0, 1);
+            assert!(rig.state.twitch.is_none());
+            let o = rig.state.overview.as_ref().expect("↓ on the bottom row opened no overview");
+            assert_eq!(o.app.as_deref(), Some(chosen.as_str()));
+            assert_eq!(rig.state.overview_info().windows.len(), 1);
+            rig.state.twitch_done();
+            assert!(rig.state.overview.as_ref().is_some_and(|o| !o.leaving()), "letting go of ⌘ put the app Overview away");
         });
     }
 
