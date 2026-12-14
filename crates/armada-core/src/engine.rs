@@ -3546,7 +3546,11 @@ impl ArmadaEngine {
                         }
 
                         // Trigger any deferred rolling restart now that this agent reached Idle safely!
-                        if matches!(stored.state, AgentState::Idle) && !stored.state.on_box() {
+                        if matches!(stored.state, AgentState::Idle)
+                            && !stored.state.on_box()
+                            && eng.pending_restarts.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&key)
+                            && !eng.restart_must_defer(&stored)
+                        {
                             let deferred = eng.pending_restarts.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
                             if let Some((reason, caller)) = deferred {
                                 eng.spawn_rolling_restart(vec![key.clone()], reason, caller);
@@ -8953,17 +8957,43 @@ impl ArmadaEngine {
         self.schedule_safe_rolling_restart(targets, reason, caller);
     }
 
+    /// True when a rolling restart must defer instead of interrupting this agent mid-turn
+    /// or mid-prompt/box.
+    fn restart_must_defer(&self, ag: &StoredAgent) -> bool {
+        if matches!(ag.state, AgentState::Working | AgentState::Starting) || ag.state.on_box() {
+            return true;
+        }
+        if ag.manifest.cli != CliKind::Codex {
+            return false;
+        }
+        let (tree, handle) = (&ag.manifest.tree_id, &ag.manifest.handle);
+        let Some(sess) = self.ptys.get(tree, handle).filter(|s| s.is_alive() && !s.personal) else {
+            return false;
+        };
+        let bottom = sess.active_bottom_text(u16::MAX);
+        if olo_agent_screen::classify(olo_agent_screen::Agent::Codex, &bottom) == olo_agent_screen::State::Working {
+            return true;
+        }
+        let key = (tree.clone(), handle.clone());
+        let (typing_or_waiting, record) = self.with_run(&key, |m| {
+            let busy = m.typed.is_some() || m.codex_return.as_ref().is_some_and(|first| first.waiting_for_acceptance(&bottom, ag));
+            let record = m.turn_record.as_ref().map(|(_, r)| Arc::clone(r));
+            (busy, record)
+        });
+        typing_or_waiting || record.is_some_and(|r| r.lock().unwrap_or_else(|e| e.into_inner()).under_way_now())
+    }
+
     /// Safe drain-first rolling restart:
     /// - Immediately restarts agents that are Idle / AuthExpired / QuotaExhausted / ProviderCapacity / Stopped.
-    /// - NEVER kills a `Working` or `on_box()` agent mid-turn — defers it to `pending_restarts` so the
-    ///   monitor restarts & resumes it cleanly the moment its current turn finishes!
+    /// - NEVER kills a `Working` or `on_box()` agent mid-turn; defers it to `pending_restarts` so the
+    ///   monitor restarts & resumes it cleanly the moment its current turn finishes.
     fn schedule_safe_rolling_restart(&self, targets: Vec<(String, String)>, reason: &str, caller: CallerContext) {
         if targets.is_empty() {
             return;
         }
         let mut ready_now = Vec::new();
         for (tree_id, handle) in targets {
-            let busy = self.db.get_agent(&tree_id, &handle).is_ok_and(|ag| matches!(ag.state, AgentState::Working | AgentState::Starting) || ag.state.on_box());
+            let busy = self.db.get_agent(&tree_id, &handle).is_ok_and(|ag| self.restart_must_defer(&ag));
             if busy {
                 self.pending_restarts.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.clone(), handle.clone()), (reason.to_owned(), caller.clone()));
                 let _ = self.emit(
@@ -8999,6 +9029,12 @@ impl ArmadaEngine {
                 let held = eng.hold_run(&tree_id, &handle, RunWork::Restart);
                 let Ok(mut ag) = eng.db.get_agent(&tree_id, &handle) else { continue };
                 let Ok(_admitted) = eng.admit_program(ag.manifest.cli) else { continue };
+                // Re-check under the run hold: if a turn started or a box opened during
+                // the stagger window, re-defer instead of interrupting mid-turn.
+                if eng.restart_must_defer(&ag) {
+                    eng.pending_restarts.lock().unwrap_or_else(|e| e.into_inner()).insert((tree_id.clone(), handle.clone()), (reason.clone(), caller.clone()));
+                    continue;
+                }
                 // (Not ended where its start would be refused: its conversation is a person's
                 // to choose first.)
                 if ag.manifest.cli != CliKind::Command
@@ -10196,6 +10232,8 @@ pub(crate) mod tests {
     mod codex_wait_tests;
     #[path = "codex_filter_handover_tests.rs"]
     mod codex_filter_handover_tests;
+    #[path = "codex_restart_resume_tests.rs"]
+    mod codex_restart_resume_tests;
     mod tree_restore;
     use super::*;
     use olo_armada_proto::{AuthLevel, BoardSection, CliKind, Effort, InboxKind, PresenceEntry, TreeManifest, UserIdentity, UserProfile, WaitState};

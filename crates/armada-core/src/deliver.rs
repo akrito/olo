@@ -700,6 +700,14 @@ impl Typed {
         matches!(self.submit, Submit::Adopted { .. })
     }
 
+    pub(super) fn is_submitted(&self) -> bool {
+        self.submit == Submit::Submitted
+    }
+
+    pub(super) fn unsent_ids(&self) -> Option<Vec<String>> {
+        (!self.taken && !self.fixed && !self.is_submitted()).then(|| self.ids.clone())
+    }
+
     pub(super) fn adopt(draft: CodexSubmission, human_input: u64, by_clock: Instant) -> Self {
         let CodexSubmission::Draft { ids, field, input, supervised, rules } = draft else { unreachable!() };
         Self {
@@ -899,7 +907,7 @@ impl ArmadaEngine {
     /// What the daemon puts in `tree`/`handle`'s queue of its own accord: an entry of
     /// `kind` like any other, taken in its place by the same roads, from `envelope`, with
     /// what it is (`of`). Where it can't be kept, none.
-    fn keep_entry(&self, tree: &str, handle: &str, body: &str, envelope: &MessageEnvelope, kind: InboxKind, of: &crate::db::EntryOf) -> Option<InboxItem> {
+    pub(super) fn keep_entry(&self, tree: &str, handle: &str, body: &str, envelope: &MessageEnvelope, kind: InboxKind, of: &crate::db::EntryOf) -> Option<InboxItem> {
         let item = self.db.add_entry_of(tree, handle, body, envelope, false, kind, None, of).ok()?;
         self.keep_long_text(tree, handle, &item);
         self.mark_kept(tree, handle);
