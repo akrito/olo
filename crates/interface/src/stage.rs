@@ -370,8 +370,11 @@ enum Wheel {
 struct Showing {
     commit: Option<Commit>,
     scrollers: FxHashMap<u64, Scroller>,
-    /// Something changed since the last frame drawn.
+    /// Damage since the last attempt to draw.
     dirty: bool,
+    /// A failed attempt still owes a whole repaint. An input answer
+    /// with no new damage must not restart a parked window's retries.
+    missed: bool,
     /// How long the looper worked on what the next frame shows (its
     /// commits since the last frame drawn): the frame's `ui` time.
     work: Duration,
@@ -384,6 +387,22 @@ struct Showing {
     resized_at: Option<Instant>,
     stats: FrameStats,
     scene: Scene,
+}
+
+impl FrameRegion {
+    /// Only the platform knows whether a submitted buffer reached the
+    /// display. Report a miss even when there was no image to draw into.
+    pub(crate) fn present<T>(self, draw: impl FnOnce(Option<Vec<Bounds<ScaledPixels>>>) -> Option<T>, missed: impl FnOnce()) -> Option<T> {
+        let shown = match self {
+            Self::None => None,
+            Self::All => draw(None),
+            Self::Part(part) => draw(Some(part)),
+        };
+        if shown.is_none() {
+            missed();
+        }
+        shown
+    }
 }
 
 /// A part of the window is to be drawn again.
@@ -400,7 +419,7 @@ pub(crate) struct Stage {
     window: RefCell<Option<Box<dyn PlatformWindow>>>,
     link: WindowLink,
     showing: RefCell<Showing>,
-    waker: RefCell<Option<Rc<dyn Fn()>>>,
+    waker: RefCell<Option<Rc<dyn Fn(bool)>>>,
     /// Pointer motion not yet taken by the looper: the latest stands for
     /// all of it.
     motion: RefCell<Latest<(PlatformInput, u64, bool)>>,
@@ -482,6 +501,7 @@ impl Stage {
                 commit: None,
                 scrollers: FxHashMap::default(),
                 dirty: false,
+                missed: false,
                 work: Duration::ZERO,
                 damage: Vec::new(),
                 size,
@@ -622,10 +642,10 @@ impl Stage {
         drop(window);
     }
 
-    fn wake(&self) {
+    fn wake(&self, fresh_damage: bool) {
         let waker = self.waker.borrow().clone();
         if let Some(waker) = waker {
-            waker();
+            waker(fresh_damage);
         }
     }
 
@@ -657,8 +677,11 @@ impl Stage {
             // (Not the last of it yet: the looper says again when it
             // has taken that.)
             self.pace.holding.store(true, Ordering::SeqCst);
-        } else if self.showing.borrow().dirty {
-            self.wake();
+        } else {
+            let showing = self.showing.borrow();
+            if showing.dirty || showing.missed {
+                self.wake(false);
+            }
         }
     }
 
@@ -867,7 +890,7 @@ impl Stage {
         if let Some(rect) = moved {
             add_damage(&mut showing.dirty, &mut showing.damage, rect);
             self.report(&showing.scrollers);
-            self.wake();
+            self.wake(true);
         }
         whose
     }
@@ -919,6 +942,7 @@ impl Stage {
             *self.externals.borrow_mut() = commit.externals.clone();
         }
         self.answered.set(self.answered.get().max(commit.answered));
+        let fresh_damage;
         {
             let mut showing = self.showing.borrow_mut();
             let showing = &mut *showing;
@@ -979,6 +1003,7 @@ impl Stage {
             if showing.commit.as_ref().is_none_or(|before| !Arc::ptr_eq(&before.motion, &commit.motion) || before.layers.len() != commit.layers.len()) {
                 *self.inside.borrow_mut() = None;
             }
+            fresh_damage = showing.dirty || told;
             showing.work += commit.work;
             showing.commit = Some(commit);
         }
@@ -988,7 +1013,7 @@ impl Stage {
         if !self.answering() {
             self.pace.holding.store(false, Ordering::SeqCst);
         }
-        self.wake();
+        self.wake(fresh_damage);
     }
 
     /// An offscreen window's frame, drawn now whole from what was last
@@ -1010,7 +1035,7 @@ impl Stage {
         if showing.commit.is_none() || showing.resized_at.is_some() || answered != self.sent.get() {
             return false;
         }
-        let needs_draw = showing.dirty;
+        let needs_draw = showing.dirty || showing.missed;
         drop(showing);
         !needs_draw || self.draw_frame(RequestFrameOptions { force_render: false, started: false })
     }
@@ -1127,7 +1152,7 @@ impl Stage {
         }
         // The looper's answer to input just sent is on its way: what
         // there is to draw is drawn with it ([`INPUT_HOLD`]).
-        if showing.dirty && !options.force_render && showing.resized_at.is_none() && self.answering() {
+        if (showing.dirty || showing.missed) && !options.force_render && showing.resized_at.is_none() && self.answering() {
             let waited = self.input_at.get().elapsed();
             if waited < INPUT_HOLD {
                 // (Drawn when the hold is over whether or not the looper
@@ -1146,7 +1171,7 @@ impl Stage {
             self.answered.set(self.sent.get());
             self.pace.holding.store(false, Ordering::SeqCst);
         }
-        if !showing.dirty {
+        if !showing.dirty && !showing.missed {
             // (Commits that changed nothing to draw made no frame: the
             // next one that does doesn't take their work for its own.)
             showing.work = Duration::ZERO;
@@ -1172,25 +1197,31 @@ impl Stage {
         // image keeps what it last held, so most frames draw a small
         // part of the window, or a few apart (a line typed in and the
         // status line under it), and tell app_server only those.
-        let changed = (!showing.damage.is_empty()).then(|| std::mem::take(&mut showing.damage));
+        // The last attempt may have drawn into an image we never showed.
+        // Keep its whole repaint separate from damage that can wake it.
+        let changed = (!showing.missed && !showing.damage.is_empty()).then(|| std::mem::take(&mut showing.damage));
         let work = std::mem::take(&mut showing.work);
         {
             let window = self.window.borrow();
             let Some(window) = window.as_ref() else { return false };
-            let part = match window.begin_frame(changed.as_deref()) {
-                FrameRegion::None => return false,
-                FrameRegion::All => None,
-                FrameRegion::Part(part) => Some(part),
-            };
-            let begun = started.elapsed();
+            let region = window.begin_frame(changed.as_deref());
             let scene = &mut showing.scene;
-            scene.clear();
-            assemble(commit, &showing.scrollers, scene, part.as_deref());
-            scene.finish();
-            let assembled = started.elapsed();
-            if !window.draw(scene) {
+            let Some((part, begun, assembled)) = region.present(
+                |part| {
+                    let begun = started.elapsed();
+                    scene.clear();
+                    assemble(commit, &showing.scrollers, scene, part.as_deref());
+                    scene.finish();
+                    let assembled = started.elapsed();
+                    window.draw(scene).then_some((part, begun, assembled))
+                },
+                || window.missed_frame(),
+            ) else {
+                showing.missed = true;
+                showing.dirty = false;
+                showing.damage.clear();
                 return false;
-            }
+            };
             let drawn = started.elapsed();
             window.completed_frame();
             if crate::stats::frame_phases() {
@@ -1242,6 +1273,7 @@ impl Stage {
             }
         }
         showing.dirty = false;
+        showing.missed = false;
         showing.damage.clear();
         let whole = work + started.elapsed();
         // Where each scroller showed its content in this frame, and where
@@ -1269,10 +1301,7 @@ impl Stage {
         }
         if springing {
             // (An end springing back: the next frame moves it on.)
-            let waker = self.waker.borrow().clone();
-            if let Some(waker) = waker {
-                waker();
-            }
+            self.wake(true);
         }
         true
     }

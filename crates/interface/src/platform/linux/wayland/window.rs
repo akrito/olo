@@ -31,7 +31,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 
 use crate::platform::{
     PlatformAtlas, PlatformWindow,
-    blade::{BladeContext, BladeRenderer, BladeSurfaceConfig},
+    blade::{BladeContext, BladeRenderer, BladeSurfaceConfig, FrameRetry},
     linux::wayland::{display::WaylandDisplay, serial::SerialKind},
 };
 use crate::{
@@ -325,6 +325,9 @@ struct FrameLoop {
     /// first (so a frame kept back and drawn half a millisecond later,
     /// as most are, wakes nothing).
     frame_after: Cell<Option<(calloop::RegistrationToken, std::time::Instant)>>,
+    // Input and resize holds can replace frame_after independently.
+    retry: FrameRetry,
+    retry_timer: Cell<Option<(calloop::RegistrationToken, std::time::Instant)>>,
     /// Olo: when a frame was last drawn, and whether the timer that
     /// lets a rested window's swapchain go is set (`rest_later`).
     drawn_at: Cell<std::time::Instant>,
@@ -546,6 +549,7 @@ pub enum ImeInput {
 impl Drop for WaylandWindow {
     fn drop(&mut self) {
         self.0.frames.closed.set(true);
+        self.0.reset_retry();
         // Olo: what the window's callbacks hold (its views, through
         // the kit's handlers and an app's close-from-its-tab) goes with it,
         // not once the task below runs: nothing may come after that to
@@ -850,6 +854,8 @@ impl WaylandWindow {
                 wheel: RefCell::new(None),
                 wheel_held: Cell::new(false),
                 frame_after: Cell::new(None),
+                retry: FrameRetry::default(),
+                retry_timer: Cell::new(None),
                 drawn_at: Cell::new(std::time::Instant::now()),
                 resting_timer: Cell::new(false),
                 hovered: Cell::new(false),
@@ -973,6 +979,7 @@ impl WaylandWindowStatePtr {
             let first = !state.acknowledged_first_configure;
             state.acknowledged_first_configure = true;
             drop(state);
+            self.reset_retry();
             self.frames.needs_commit.set(true);
             if first {
                 self.frame();
@@ -1000,6 +1007,7 @@ impl WaylandWindowStatePtr {
                 let first = !state.acknowledged_first_configure;
                 state.acknowledged_first_configure = true;
                 drop(state);
+                self.reset_retry();
                 self.frames.needs_commit.set(true);
                 if first {
                     self.frame();
@@ -1107,7 +1115,7 @@ impl WaylandWindowStatePtr {
         // Committing ack_configure + set_window_geometry with no buffer
         // attached violates xdg-shell: Mutter warns of invalid window geometry
         // and treats the later first buffer as unacknowledged.)
-        let held = !drew && (frames.size_undrawn.get() || !frames.drawn.get());
+        let held = !drew && (frames.retry.pending() || frames.size_undrawn.get() || !frames.drawn.get());
         if !drew && !held && frames.needs_commit.get() {
             self.state.borrow().surface.commit();
         }
@@ -1378,10 +1386,12 @@ impl WaylandWindowStatePtr {
             }
             // (What was acknowledged applies with the next commit: at
             // once, but a resize by hand's sizes paced by the display.)
+            let pending = self.frames.retry.pending();
+            self.reset_retry();
             self.frames.needs_commit.set(true);
             if request_frame_callback {
                 self.frame();
-            } else if resizing {
+            } else if resizing && !pending {
                 self.schedule_frame();
             } else if !out_of_sight_only {
                 self.draw_soon();
@@ -1770,6 +1780,42 @@ impl WaylandWindowStatePtr {
         popup.reposition(&positioner, 0);
         positioner.destroy();
         state.popup_placed = size;
+    }
+
+    fn reset_retry(&self) {
+        self.frames.retry.reset();
+        if let Some(timer) = self.frames.retry_timer.take() {
+            cancel_timer(&self.frames.handle, timer);
+        }
+    }
+
+    fn can_draw(&self) -> bool {
+        if self.frames.closed.get() {
+            return false;
+        }
+        let state = self.state.borrow();
+        let size = state.renderer.drawn_size();
+        state.acknowledged_first_configure && self.frames.retry.ready(state.suspended, size.width.0, size.height.0)
+    }
+
+    fn retry_frame(&self) {
+        if self.frames.retry_timer.get().is_some() || !self.can_draw() {
+            return;
+        }
+        let Some(delay) = self.frames.retry.missed(self.state.borrow().renderer.retry_after()) else { return };
+        let this = self.downgrade();
+        let due = std::time::Instant::now() + delay;
+        let timer = self.frames.handle.insert_source(calloop::timer::Timer::from_deadline(due), move |_, _, _| {
+            if let Some(this) = this.upgrade() {
+                this.frames.retry_timer.set(None);
+                // The failed present may have left no callback to wake us.
+                if this.can_draw() {
+                    this.draw_soon();
+                }
+            }
+            calloop::timer::TimeoutAction::Drop
+        });
+        self.frames.retry_timer.set(timer.ok().map(|t| (t, due)));
     }
 
     /// Olo: a frame, `after` from now, unless one is drawn first (what
@@ -2300,11 +2346,16 @@ impl PlatformWindow for WaylandWindow {
         self.0.frames.text_rendering.get()
     }
 
-    fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
+    fn frame_waker(&self) -> Option<Rc<dyn Fn(bool)>> {
         let this = self.0.downgrade();
-        Some(Rc::new(move || {
+        Some(Rc::new(move |fresh_damage| {
             if let Some(this) = this.upgrade() {
-                this.schedule_frame();
+                if fresh_damage && this.frames.retry.pending() {
+                    this.reset_retry();
+                    this.draw_soon();
+                } else {
+                    this.schedule_frame();
+                }
             }
         }))
     }
@@ -2346,8 +2397,7 @@ impl PlatformWindow for WaylandWindow {
     }
 
     fn begin_frame(&self, damage: Option<&[Bounds<crate::ScaledPixels>]>) -> crate::FrameRegion {
-        // (As `draw`: nothing before the first configure.)
-        if self.0.frames.closed.get() || !self.0.state.borrow().acknowledged_first_configure {
+        if !self.0.can_draw() {
             return crate::FrameRegion::None;
         }
         self.borrow_mut().renderer.begin_frame(damage)
@@ -2376,14 +2426,6 @@ impl PlatformWindow for WaylandWindow {
             state.viewport_source = Some(drawn);
         }
         if !state.renderer.draw(scene) {
-            let retry = state.renderer.needs_reconfigure();
-            drop(state);
-            // Olo: present failed with `ERROR_OUT_OF_DATE_KHR`: schedule a
-            // redraw so the unpresented frame is re-rendered onto the
-            // reconfigured swapchain right away.
-            if retry {
-                self.0.frame_after(std::time::Duration::from_millis(16));
-            }
             return false;
         }
         self.0.frames.drawn.set(true);
@@ -2404,8 +2446,12 @@ impl PlatformWindow for WaylandWindow {
         true
     }
 
+    fn missed_frame(&self) {
+        self.0.retry_frame();
+    }
+
     fn completed_frame(&self) {
-        // (The frame's present committed it.)
+        self.0.reset_retry();
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {

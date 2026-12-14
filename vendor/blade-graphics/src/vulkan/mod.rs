@@ -113,6 +113,7 @@ pub struct Surface {
     next_semaphore: vk::Semaphore,
     swapchain: Swapchain,
     full_screen_exclusive: bool,
+    invalid_extent: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -564,7 +565,13 @@ impl crate::traits::CommandDevice for Context {
                 .core
                 .queue_submit(queue.raw, &[vk_info], vk::Fence::null())
         };
-        encoder.check_gpu_crash(ret);
+        if encoder.check_gpu_crash(ret).is_none() {
+            // No submission will signal the semaphore that present waits on.
+            encoder.present = None;
+            encoder.present_damage.clear();
+            encoder.present_status = crate::PresentStatus::Failed;
+            return SyncPoint { progress };
+        }
 
         if let Some(presentation) = encoder.present.take() {
             let khr_swapchain = self.device.swapchain.as_ref().unwrap();
@@ -588,9 +595,15 @@ impl crate::traits::CommandDevice for Context {
                 Ok(true) => crate::PresentStatus::Suboptimal,
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => crate::PresentStatus::OutOfDate,
                 Err(vk::Result::ERROR_SURFACE_LOST_KHR) => crate::PresentStatus::SurfaceLost,
-                Err(_) => crate::PresentStatus::Ok,
+                Err(vk::Result::ERROR_DEVICE_LOST) => {
+                    let _ = encoder.check_gpu_crash(ret);
+                    crate::PresentStatus::Failed
+                }
+                Err(e) => {
+                    log::error!("Can't present the window: {e:?}");
+                    crate::PresentStatus::Failed
+                }
             };
-            let _ = encoder.check_gpu_crash(ret);
         }
 
         SyncPoint { progress }
