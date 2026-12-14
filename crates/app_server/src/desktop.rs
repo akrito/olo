@@ -2459,7 +2459,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     pub fn keeps_awake(&self) -> bool {
         self.pacer.busy()
             || (self.pointer.is_grabbed() && !self.pointer.with_grab(|_, g| g.is::<smithay::desktop::PopupPointerGrab<Self>>()).unwrap_or(false))
-            || self.overview.is_some()
+            || self.overview.as_ref().is_some_and(|o| o.animating(std::time::Instant::now()))
             || self.twitch.is_some()
             || self.hints.active()
             || crate::spotlight::active()

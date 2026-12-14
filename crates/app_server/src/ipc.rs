@@ -666,6 +666,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             Request::Ping
                 | Request::OwnInput
                 | Request::ListWindows
+                | Request::Overview { show: None }
                 | Request::PaletteContext
                 | Request::LayerClients
                 | Request::Subscribe

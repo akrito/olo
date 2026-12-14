@@ -257,7 +257,7 @@ like pixel alignment is.
    time. Woken looks come no sooner than a frame after the last, aimed at
    the display's next vblank. Nothing rests while something of
    app_server's own moves (`keeps_awake`: a scroll being paced or its
-   glide, a window dragged, the overview, Twitcher, hints, the spotlight,
+   glide, a window dragged, an overview transition, Twitcher, hints, the spotlight,
    the level indicator, a glow fading): a frame of it may change nothing
    to see, and a glide paced by looks went on at ten frames a second.
    A menu open isn't one (a popup's pointer grab, unlike a drag's):
@@ -11286,6 +11286,12 @@ the hints' badges. They are the windows themselves, scaled
 workspaces are unmapped, and get frame callbacks from
 `overview_frames`. Windows showing glide from where they are (`Cell::from`,
 eased) and back on leaving; the rest, the panes and the letters fade.
+Once the windows settle, the displays can rest. Reading the overview
+leaves them asleep. When a window on another workspace commits, even
+to ask for a frame without drawing, app_server wakes the display with
+its preview. During a drag the preview can cross displays while its
+original display still sends the callbacks.
+
 Click or drag the name below a preview as you would the window. If the
 rows don't fit or no preview has room for an ellipsis, the pane gives
 that space back to the pictures. Only the pictures respond to a drag

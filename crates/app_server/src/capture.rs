@@ -588,21 +588,28 @@ impl Captures {
         !self.casts.is_empty()
     }
 
-    /// What the sessions open show that `output`'s frames must keep
-    /// live: its shared workspaces and the IDs of windows shared directly
-    /// on any display.
+    /// Shared workspaces on this display and directly shared windows on any display.
+    fn followed_targets<'a>(&'a self, output: &'a Output, last: u32) -> impl Iterator<Item = Target> + 'a {
+        self.casts.iter().filter_map(move |c| match target(&c.session.as_ref()) {
+            Some((Target::Workspace(i), Some(o))) if o == *output => Some(Target::Workspace(i.min(last))),
+            Some((Target::Window(id), _)) => Some(Target::Window(id)),
+            _ => None,
+        })
+    }
+
+    /// Check a single commit without collecting all the parked windows.
+    pub(crate) fn follows(&self, output: &Output, last: u32, id: u64, workspace: Option<u32>) -> bool {
+        self.followed_targets(output, last).any(|t| t == Target::Window(id) || Some(t) == workspace.map(Target::Workspace))
+    }
+
     pub fn followed(&self, output: &Output, last: u32) -> (HashSet<u32>, HashSet<u64>) {
         let (mut workspaces, mut windows) = (HashSet::new(), HashSet::new());
-        for c in &self.casts {
-            match target(&c.session.as_ref()) {
-                Some((Target::Workspace(i), Some(o))) if o == *output => {
-                    workspaces.insert(i.min(last));
-                }
-                Some((Target::Window(id), _)) => {
-                    windows.insert(id);
-                }
-                _ => {}
-            }
+        for target in self.followed_targets(output, last) {
+            match target {
+                Target::Workspace(i) => workspaces.insert(i),
+                Target::Window(id) => windows.insert(id),
+                Target::Output => continue,
+            };
         }
         (workspaces, windows)
     }

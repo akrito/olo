@@ -311,14 +311,25 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
         }
         on_commit_buffer_handler::<Self>(surface);
         self.backend_data.early_import(surface);
-        self.wake_for(surface);
+        let mut root = surface.clone();
+        while let Some(parent) = get_parent(&root) {
+            root = parent;
+        }
+        let mapped = self.window_for_surface(&root);
+        let parked = if mapped.is_none() && smithay::wayland::compositor::get_role(&root) == Some(smithay::wayland::shell::xdg::XDG_TOPLEVEL_ROLE) {
+            self.parked.0.borrow().iter().find(|w| w.wl_surface().as_deref() == Some(&root)).cloned()
+        } else {
+            None
+        };
+        if let Some(window) = mapped.as_ref().or(parked.as_ref()) {
+            self.wake_for(window, parked.is_some());
+        } else {
+            // A popup, layer or pointer can appear on any display.
+            self.backend_data.wake(None);
+        }
 
         if !is_sync_subsurface(surface) {
-            let mut root = surface.clone();
-            while let Some(parent) = get_parent(&root) {
-                root = parent;
-            }
-            if let Some(window) = self.window_for_surface(&root) {
+            if let Some(window) = mapped {
                 window.0.on_commit();
 
                 if &root == surface {
@@ -379,16 +390,13 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                         tracing::debug!(target: "olo::rounds", window = window.id(), geometry = ?self.space.element_geometry(&window), "drag window committed");
                     }
                 }
-            } else if &root == surface && smithay::wayland::compositor::get_role(surface) == Some(smithay::wayland::shell::xdg::XDG_TOPLEVEL_ROLE) {
-                let parked = self.parked.0.borrow().iter().find(|w| w.wl_surface().as_deref() == Some(surface)).cloned();
-                if let Some(window) = parked {
-                    let (_, unmapped) = shown_transition(surface);
-                    if unmapped && window.meta().fullscreen.replace(false) {
-                        if let Some(before) = window.meta().before_fullscreen.take() {
-                            window.meta().saved_location.set(before.loc);
-                        }
-                        self.clear_fullscreen_surface(surface, None);
+            } else if &root == surface && let Some(window) = parked {
+                let (_, unmapped) = shown_transition(surface);
+                if unmapped && window.meta().fullscreen.replace(false) {
+                    if let Some(before) = window.meta().before_fullscreen.take() {
+                        window.meta().saved_location.set(before.loc);
                     }
+                    self.clear_fullscreen_surface(surface, None);
                 }
             }
         }
@@ -539,23 +547,28 @@ impl<BackendData: Backend> WlrLayerShellHandler for AnvilState<BackendData> {
 }
 
 impl<BackendData: Backend> AnvilState<BackendData> {
-    /// `surface` changed: the displays its window is on look again if
-    /// resting (`Backend::wake`); every display, for what isn't a
-    /// window's (a popup, a layer, the pointer). A window showing nowhere
-    /// (another workspace, hidden) wakes none.
-    pub fn wake_for(&mut self, surface: &WlSurface) {
-        let mut root = surface.clone();
-        while let Some(parent) = get_parent(&root) {
-            root = parent;
-        }
-        match self.window_for_surface(&root) {
-            Some(w) => {
-                let on = self.space.outputs_for_element(&w);
-                if !on.is_empty() {
-                    self.backend_data.wake(Some(&on));
-                }
+    /// A commit can request a frame even without damage. A parked window
+    /// gets its callbacks on the display showing its preview or share.
+    fn wake_for(&mut self, window: &WindowElement, parked: bool) {
+        if self.overview.as_ref().and_then(|o| o.dragged()).is_some_and(|id| id == window.id()) {
+            // The picture can cross displays while callbacks stay on the original.
+            self.backend_data.wake(None);
+        } else if !parked {
+            let on = self.space.outputs_for_element(window);
+            if !on.is_empty() {
+                self.backend_data.wake(Some(&on));
             }
-            None => self.backend_data.wake(None),
+        } else if let Some(cell) = self.overview.as_ref().and_then(|o| o.cells.iter().find(|c| c.window == *window))
+            && let Some(output) = self.space.outputs().find(|o| o.name() == cell.output)
+        {
+            self.backend_data.wake(Some(std::slice::from_ref(output)));
+        } else if self.captures.live()
+            && let Some(output) = self.display_of(window)
+        {
+            let workspace = window.meta().workspace.get().filter(|_| !window.meta().minimized.get());
+            if self.captures.follows(&output, self.settings.workspace_count.saturating_sub(1), window.id(), workspace) {
+                self.backend_data.wake(Some(std::slice::from_ref(&output)));
+            }
         }
     }
 

@@ -362,6 +362,15 @@ impl Overview {
         self.closing.is_some()
     }
 
+    // The last frame of the closing animation puts the desktop back in overview_tick.
+    pub(crate) fn animating(&self, now: Instant) -> bool {
+        self.interrupted || self.leaving() || now.saturating_duration_since(self.moved_at.unwrap_or(self.opened)) < OPEN
+    }
+
+    pub(crate) fn dragged(&self) -> Option<u64> {
+        self.drag.as_ref().filter(|d| d.moved).map(|d| d.id)
+    }
+
     /// Gone: left, and back to the desktop.
     fn done(&self, now: Instant) -> bool {
         self.closing.is_some_and(|(at, _)| now.saturating_duration_since(at) >= CLOSE)
@@ -450,7 +459,7 @@ impl Overview {
         let mut windows = Vec::new();
         let mut back = Vec::new();
         let mut ring_over = Vec::new();
-        let dragged = self.drag.as_ref().filter(|d| d.moved).map(|d| d.id);
+        let dragged = self.dragged();
         let cells: Vec<&Cell> = {
             // (A window dragged from another display's pane is drawn here
             // too, under the pointer.)
@@ -780,6 +789,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         let Some(o) = self.overview.as_mut().filter(|o| !o.leaving()) else { return };
         // Leaving first, so what the choice sets off doesn't leave again.
         o.closing = Some((now, o.progress(now)));
+        self.backend_data.wake(None);
         if let Some(w) = chosen.filter(|w| w.alive()) {
             self.restore_visible_tab(&w);
         }
@@ -801,6 +811,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     pub fn overview_interrupted(&mut self) {
         if let Some(o) = self.overview.as_mut().filter(|o| !o.leaving() && !o.moving) {
             o.interrupted = true;
+            self.backend_data.wake(None);
         }
     }
 
@@ -823,8 +834,10 @@ impl<B: Backend + 'static> AnvilState<B> {
             let id = o.cell_at(pos).map(|c| c.window.id());
             if id != o.hovered {
                 o.hovered = id;
-                if id.is_some() {
-                    o.selected = None;
+                // Pointer motion wakes the displays it crossed. A keyboard
+                // selection on a third display can lose its ring here too.
+                if id.is_some() && o.selected.take().is_some() {
+                    self.backend_data.wake(None);
                 }
             }
         }
@@ -1043,6 +1056,43 @@ mod tests {
 
     fn r(x: f64, y: f64, w: f64, h: f64) -> Rect {
         Rectangle::new((x, y).into(), (w, h).into())
+    }
+
+    #[test]
+    fn reading_the_overview_leaves_the_displays_asleep() {
+        crate::test_panels::isolated("overview::tests::reading_the_overview_leaves_the_displays_asleep", || {
+            let mut rig = crate::test_panels::Rig::start();
+            let (connection, _peer) = crate::ipc::Conn::test_pair();
+            rig.state.open_overview();
+            rig.state.backend_data.woken.clear();
+            let reply = rig.state.handle_ipc(olo_protocol::Request::Overview { show: None }, &connection);
+            assert!(matches!(reply, Some(olo_protocol::Reply::Overview { overview }) if overview.shown));
+            assert!(rig.state.backend_data.woken.is_empty(), "reading the panes woke the displays");
+        });
+    }
+
+    #[test]
+    fn settled_overview_lets_the_displays_rest() {
+        crate::test_panels::isolated("overview::tests::settled_overview_lets_the_displays_rest", || {
+            let mut rig = crate::test_panels::Rig::start();
+            let state = &mut rig.state;
+            assert!(!state.keeps_awake());
+            state.open_overview();
+            let o = state.overview.as_mut().unwrap();
+            assert!(o.animating(o.opened));
+            o.opened -= OPEN;
+            assert!(!state.keeps_awake(), "a still overview kept both displays drawing");
+            state.overview_resized();
+            let o = state.overview.as_mut().unwrap();
+            assert!(o.animating(o.moved_at.unwrap()));
+            *o.moved_at.as_mut().unwrap() -= OPEN;
+            assert!(!state.keeps_awake(), "the last move kept the overview drawing");
+            state.close_overview(None);
+            assert!(state.keeps_awake());
+            state.overview.as_mut().unwrap().closing.as_mut().unwrap().0 -= CLOSE;
+            state.overview_tick();
+            assert!(!state.keeps_awake());
+        });
     }
 
     #[test]

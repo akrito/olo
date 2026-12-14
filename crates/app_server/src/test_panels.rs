@@ -26,12 +26,16 @@ pub(crate) const HEIGHT: i32 = 480;
 #[derive(Default)]
 pub(crate) struct TestBackend {
     pub(crate) off: std::collections::HashSet<String>,
+    pub(crate) woken: std::collections::HashSet<String>,
     monitors: Vec<Output>,
 }
 
 impl Backend for TestBackend {
     fn seat_name(&self) -> String {
         "panels".into()
+    }
+    fn wake(&mut self, outputs: Option<&[Output]>) {
+        self.woken.extend(outputs.unwrap_or(&self.monitors).iter().map(Output::name));
     }
     fn set_output_on(&mut self, output: &Output, on: bool) {
         if on {

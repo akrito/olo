@@ -359,6 +359,51 @@ impl Window {
 }
 
 #[test]
+fn overview_wakes_the_display_showing_a_parked_window() {
+    use wayland_client::Proxy;
+
+    isolated("input_handler::touch_input_tests::overview_wakes_the_display_showing_a_parked_window", || {
+        let mut rig = Rig::start();
+        let mut client = Window::framed(&mut rig, 1);
+        let window = rig.state.space.elements().next().unwrap().clone();
+        rig.state.move_to_workspace(&window, 1);
+        client.sync(&mut rig);
+        let damage = |rig: &mut Rig, client: &mut Window| {
+            rig.state.backend_data.woken.clear();
+            client._surface.damage(0, 0, 1, 1);
+            client._surface.commit();
+            client.sync(rig);
+            std::mem::take(&mut rig.state.backend_data.woken)
+        };
+        assert!(damage(&mut rig, &mut client).is_empty(), "a hidden window woke a display");
+        rig.state.open_overview();
+        assert_eq!(rig.state.overview_info().windows[0].output, rig.panels[1].name());
+        client.sync(&mut rig);
+        assert_eq!(damage(&mut rig, &mut client), [rig.panels[1].name()].into());
+
+        // Even without damage, the next frame must reach the client.
+        rig.state.backend_data.woken.clear();
+        let frame = client._surface.frame(&client.queue.handle(), ());
+        client._surface.commit();
+        client.sync(&mut rig);
+        assert_eq!(rig.state.backend_data.woken, [rig.panels[1].name()].into());
+        rig.state.pre_repaint(&rig.panels[1], rig.state.clock.now());
+        client.sync(&mut rig);
+        assert!(!frame.is_alive(), "the parked window missed its frame");
+        // A surface without a window has no display to narrow the wake to.
+        let unknown = client.client.compositor.as_ref().unwrap().create_surface(&client.queue.handle(), ());
+        rig.state.backend_data.woken.clear();
+        unknown.commit();
+        client.sync(&mut rig);
+        assert_eq!(rig.state.backend_data.woken, rig.panels.iter().map(|p| p.name()).collect());
+
+        rig.state.plug_display("DSI-2", false).unwrap();
+        assert_eq!(rig.state.overview_info().windows[0].output, rig.panels[0].name());
+        assert_eq!(damage(&mut rig, &mut client), [rig.panels[0].name()].into());
+    });
+}
+
+#[test]
 fn each_panel_owns_its_touch_switch_and_pointer_gesture() {
     isolated("input_handler::touch_input_tests::each_panel_owns_its_touch_switch_and_pointer_gesture", || {
         let mut rig = Rig::start();
