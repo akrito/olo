@@ -2137,12 +2137,13 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             // a time (`swipe.rs`).
             S::Swipe { fingers, dx, dy } => {
                 self.swipe_begin(fingers, time);
-                self.swipe_update(dx, dy, time);
-                self.swipe_end(false, time);
+                self.swipe_update(dx, dy, self.swipe_moves.after(None));
+                self.swipe_end(false, self.swipe_moves.after(None));
             }
             S::SwipeBegin { fingers } => self.swipe_begin(fingers, time),
-            S::SwipeMove { dx, dy } => self.swipe_update(dx, dy, time),
-            S::SwipeEnd { cancelled } => self.swipe_end(cancelled, time),
+            // (On the swipe's own clock: `swipe::Moves::after`.)
+            S::SwipeMove { dx, dy, ms } => self.swipe_update(dx, dy, self.swipe_moves.after(ms)),
+            S::SwipeEnd { cancelled, ms } => self.swipe_end(cancelled, self.swipe_moves.after(ms)),
             S::Keysym { keysym, pressed } => {
                 let _ = (serial, time, pointer);
                 self.keysym_input(keysym, pressed);

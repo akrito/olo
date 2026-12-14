@@ -965,31 +965,48 @@ pub enum SyntheticEvent {
     /// [`Self::SwipeMove`] and [`Self::SwipeEnd`] would make it. app_server
     /// keeps the swipes it uses: sideways with the fingers Preferences ▸
     /// Touchpad & Mouse gives workspaces (four unless set to three), the
-    /// workspace going to the next one when `dx` is more than half the
-    /// display's width to the left, to the one before when it is more
-    /// than half to the right; three fingers up (`dy` negative) open the
-    /// Overview, down close it. Every other swipe goes to the window under
-    /// the pointer (pointer-gestures' swipe): a kit window takes one of
-    /// three fingers or more to the right as Back, to the left as Forward.
-    /// An app_server from before it refuses the request whole.
+    /// workspace going to the next one when `dx` is more than 200 points
+    /// to the left (half of app_server's `swipe::WORKSPACE_TRAVEL`), to
+    /// the one before when it is more than 200 to the right; three
+    /// fingers up (`dy` negative) open the Overview, down close it. Every
+    /// other swipe goes to the window under the pointer (pointer-gestures'
+    /// swipe): a kit window takes one of three fingers or more to the
+    /// right as Back, to the left as Forward. Slow: it lands where `dx`,
+    /// `dy` leave it, never as a flick. An app_server from before it
+    /// refuses the request whole.
     Swipe { fingers: u32, dx: f64, dy: f64 },
     /// Fingers put down on the touchpad to swipe: what the swipe is for
     /// is decided once they have moved a little ([`Self::SwipeMove`]).
     /// A swipe already going on ends first, cancelled. An app_server from
     /// before it refuses the request whole.
     SwipeBegin { fingers: u32 },
-    /// The swipe's fingers moved by `dx`, `dy` points: a workspace being
+    /// The swipe's fingers moved by `dx`, `dy` points, `ms` milliseconds
+    /// after the swipe's last event (100 unless given): a workspace being
     /// switched follows them, as the Overview being opened or closed does.
-    /// Nothing without a swipe begun.
-    SwipeMove { dx: f64, dy: f64 },
-    /// The swipe's fingers lifted: a workspace being switched settles on
-    /// the nearer of the two showing, the Overview opens or closes as it
-    /// is more or less than half out. `cancelled`: as a touchpad cancels
-    /// one (another finger put down), everything goes back as it was.
+    /// A synthetic swipe keeps this time of its own, however fast the
+    /// requests come, so its speed is exactly what they say. Nothing
+    /// without a swipe begun.
+    SwipeMove {
+        dx: f64,
+        dy: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ms: Option<u32>,
+    },
+    /// The swipe's fingers lifted, `ms` milliseconds after its last event
+    /// (100 unless given): a workspace being switched settles on the
+    /// nearer of the two showing, the Overview opens or closes as it is
+    /// more or less than half out. Fingers lifted within 50 ms of a move
+    /// and moving fast (0.3 points a millisecond or more) carry on as
+    /// momentum scrolling glides, and it lands where they would have come
+    /// to rest: a flick. `cancelled`: as a touchpad calls one off (the
+    /// fingers lifted one by one, or another put down); app_server's own
+    /// swipes land the same either way, a window's is sent as called off.
     /// Nothing without a swipe begun.
     SwipeEnd {
         #[serde(default)]
         cancelled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ms: Option<u32>,
     },
     /// Press or let go of the key that types `keysym` (an XKB keysym) on
     /// the keyboard's layout, with Shift (or AltGr) as that takes; one

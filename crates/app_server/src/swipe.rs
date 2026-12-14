@@ -3,13 +3,23 @@
 //! Sideways, with the fingers Preferences ▸ Touchpad & Mouse gives
 //! workspaces (`TouchpadSettings::workspace_swipe`: four unless set to
 //! three), the display under the pointer slides to the workspace beside
-//! it as the fingers go, and settles on the nearer of the two when they
+//! it as the fingers go ([`WORKSPACE_TRAVEL`] for a whole one, however
+//! wide the display), and settles on the nearer of the two when they
 //! lift: the switch is made then, and the rest of the way is an
 //! animation. Three fingers up open the Overview and down close it,
 //! following the fingers the same way. Every other swipe reaches the
 //! window under the pointer as it came: a kit window takes three fingers
 //! or more sideways as Back and Forward (`olo_interface`'s `swiped_to`),
 //! so whichever count workspaces don't have keeps doing that.
+//!
+//! As on a Mac, fingers still moving as they lift carry on: where a
+//! swipe lands is where they would have come to rest gliding as momentum
+//! scrolling does (`momentum::flick`, `momentum::coast`), so a short
+//! flick switches as well as a long, slow swipe. A swipe libinput calls
+//! off lands the same way: it does that when the fingers lift one by one
+//! (the last more than 100 ms after the first), which people do all the
+//! time, and taking it back then undid swipes that had plainly gone far
+//! enough.
 //!
 //! What a swipe is for is decided once its fingers have moved [`DECIDE`]
 //! points: until then its begin is held back from the window, and sent
@@ -24,10 +34,14 @@
 //! it at rest: a display rests as soon as its slide has settled.
 //!
 //! Agents and tests swipe as a touchpad does: `SyntheticEvent::SwipeBegin`,
-//! `SwipeMove` and `SwipeEnd`, or a whole `Swipe`.
+//! `SwipeMove` and `SwipeEnd`, or a whole `Swipe`. A synthetic swipe keeps
+//! its own time ([`Moves::after`]): each move and the lift come as many
+//! milliseconds after the event before as they say, so a flick is the
+//! same however fast the requests arrive.
 
 use std::{
     cell::RefCell,
+    collections::VecDeque,
     time::{Duration, Instant},
 };
 
@@ -56,6 +70,15 @@ const DECIDE: f64 = 8.0;
 /// How far three fingers go up to bring the Overview all the way out
 /// (points of the pointer's travel), and down to put it all the way away.
 pub const OVERVIEW_TRAVEL: f64 = 400.0;
+
+/// How far the fingers go sideways to slide a whole workspace across
+/// (points of the pointer's travel), on any display: half of it, or a
+/// flick, switches.
+pub const WORKSPACE_TRAVEL: f64 = 400.0;
+
+/// How long after the event before it a synthetic swipe's move or lift
+/// comes, unless it says: slow enough that it lands where it was left.
+const SYNTHETIC_MS: u32 = 100;
 
 /// How long a workspace takes to settle from a whole display away after
 /// the fingers lift (from nearer, less, down to [`SETTLE_LEAST`] of it).
@@ -136,16 +159,60 @@ impl Slide {
     }
 
     /// Where `travel` points of the fingers put the workspace showing:
-    /// with them, a display's width at most; past the first or the last
-    /// workspace, giving less and less ([`PULL`]).
+    /// the display's width for [`WORKSPACE_TRAVEL`], and no further;
+    /// past the first or the last workspace, giving less and less
+    /// ([`PULL`]).
     fn follow(&self, travel: f64) -> f64 {
-        let beside = if travel > 0.0 { self.before.is_some() } else { self.after.is_some() };
+        let along = travel * self.width / WORKSPACE_TRAVEL;
+        let beside = if along > 0.0 { self.before.is_some() } else { self.after.is_some() };
         if beside {
-            travel.clamp(-self.width, self.width)
+            along.clamp(-self.width, self.width)
         } else {
             let most = PULL * self.width;
-            travel.signum() * most * travel.abs() / (travel.abs() + most)
+            along.signum() * most * along.abs() / (along.abs() + most)
         }
+    }
+}
+
+/// The swipe going on's events: when it began and its fingers' moves
+/// since (event time in microseconds, and how far), the last
+/// `momentum::WINDOW` of them, to tell a flick when
+/// they lift.
+#[derive(Debug, Default)]
+pub struct Moves {
+    began: u64,
+    moves: VecDeque<(u64, f64, f64)>,
+}
+
+impl Moves {
+    fn begin(&mut self, time: InputTime) {
+        self.began = time.micros();
+        self.moves.clear();
+    }
+
+    fn moved(&mut self, time: InputTime, dx: f64, dy: f64) {
+        let t = time.micros();
+        self.moves.push_back((t, dx, dy));
+        while self.moves.front().is_some_and(|m| t.saturating_sub(m.0) > crate::momentum::WINDOW.as_micros() as u64) {
+            self.moves.pop_front();
+        }
+    }
+
+    /// A synthetic swipe's next event's time: `ms` after the last one
+    /// ([`SYNTHETIC_MS`] unless given).
+    pub fn after(&self, ms: Option<u32>) -> InputTime {
+        let last = self.moves.back().map_or(self.began, |m| m.0);
+        InputTime::from_micros(last + u64::from(ms.unwrap_or(SYNTHETIC_MS)) * 1000)
+    }
+
+    /// How much further the fingers lifting at `time` carry it (points,
+    /// x and y): where a flick would glide to rest, nothing if they were
+    /// slow or resting.
+    fn carry(&mut self, time: InputTime) -> (f64, f64) {
+        let lift = time.micros();
+        let moves = std::mem::take(&mut self.moves);
+        let speed = crate::momentum::flick(moves.iter().map(|m| (Duration::from_micros(lift.saturating_sub(m.0)), m.1, m.2)));
+        speed.map_or((0.0, 0.0), |(vx, vy)| (crate::momentum::coast(vx), crate::momentum::coast(vy)))
     }
 }
 
@@ -232,12 +299,16 @@ impl<B: Backend + 'static> AnvilState<B> {
         if self.swipe.is_some() {
             self.swipe_end(true, time);
         }
+        self.swipe_moves.begin(time);
         self.swipe = Some(Swipe::Deciding { fingers, serial: SCOUNTER.next_serial(), time, dx: 0.0, dy: 0.0 });
     }
 
     /// The swipe's fingers moved by `dx`, `dy` points.
     pub fn swipe_update(&mut self, dx: f64, dy: f64, time: InputTime) {
         let pointer = self.pointer.clone();
+        if self.swipe.is_some() {
+            self.swipe_moves.moved(time, dx, dy);
+        }
         self.swipe = match self.swipe.take() {
             None => None,
             Some(Swipe::Deciding { fingers, serial, time: began, dx: x, dy: y }) => {
@@ -262,9 +333,12 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     /// The swipe's fingers lifted (`cancelled`: the touchpad called it
-    /// off, as when another finger comes down).
+    /// off, as when they lift one by one or another comes down; what
+    /// app_server keeps lands as if they lifted, a window's is sent as
+    /// called off).
     pub fn swipe_end(&mut self, cancelled: bool, time: InputTime) {
         let pointer = self.pointer.clone();
+        let (carry_x, carry_y) = self.swipe_moves.carry(time);
         match self.swipe.take() {
             None | Some(Swipe::Kept) => {}
             // (Too short to say: the window's, as it would have been, but
@@ -279,11 +353,11 @@ impl<B: Backend + 'static> AnvilState<B> {
                 }
             }
             Some(Swipe::Window) => pointer.gesture_swipe_end(self, &GestureSwipeEndEvent { serial: SCOUNTER.next_serial(), time, cancelled }),
-            Some(Swipe::Workspaces { output, .. }) => self.settle_slide(&output, cancelled),
+            Some(Swipe::Workspaces { output, travel }) => self.settle_slide(&output, travel, carry_x),
             Some(Swipe::Overview { from, up }) => {
-                let at = (from + up / OVERVIEW_TRAVEL).clamp(0.0, 1.0);
-                // (Called off: as it was.)
-                self.let_go_overview(if cancelled { from >= 0.5 } else { at >= 0.5 });
+                // (Up is negative y.)
+                let at = from + (up - carry_y) / OVERVIEW_TRAVEL;
+                self.let_go_overview(at >= 0.5);
             }
         }
     }
@@ -359,22 +433,25 @@ impl<B: Backend + 'static> AnvilState<B> {
         SLIDE.with(|s| *s.borrow_mut() = Some(slide));
     }
 
-    /// The fingers sliding display `output` lifted: it switches to the
-    /// workspace beside if that is more than half in (not when the swipe
-    /// was called off), and either way settles from where they left it.
-    fn settle_slide(&mut self, name: &str, cancelled: bool) {
-        let Some((offset, width)) = slide_mut(name, |s| (s.offset, s.width)) else { return };
+    /// The fingers sliding display `output` lifted, `travel` points from
+    /// where they began and `carry` more to go as a flick: it switches to
+    /// the workspace beside if that would be more than half in where they
+    /// carried it, and either way settles from where they left it.
+    fn settle_slide(&mut self, name: &str, travel: f64, carry: f64) {
+        // (A flick back carries it to where the swipe began, not past.)
+        let carried = if (travel + carry) * travel < 0.0 { 0.0 } else { travel + carry };
+        let Some((offset, width, lands)) = slide_mut(name, |s| (s.offset, s.width, s.follow(carried))) else { return };
         let Some(output) = self.space.outputs().find(|o| o.name() == name).cloned() else {
             end_slide(name);
             return;
         };
         let showing = self.showing(&output);
         let has = |before: bool| slide_mut(name, |s| if before { s.before.is_some() } else { s.after.is_some() }).unwrap_or(false);
-        let to = if cancelled || offset.abs() <= width / 2.0 {
+        let to = if lands.abs() <= width / 2.0 {
             None
-        } else if offset > 0.0 && has(true) {
+        } else if lands > 0.0 && has(true) {
             Some((showing - 1, offset - width))
-        } else if offset < 0.0 && has(false) {
+        } else if lands < 0.0 && has(false) {
             Some((showing + 1, offset + width))
         } else {
             None

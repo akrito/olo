@@ -1,9 +1,9 @@
 //! Touchpad swipes on a headless app_server, made as agents make them
 //! (`SyntheticEvent::SwipeBegin`, `SwipeMove`, `SwipeEnd` and `Swipe`):
 //! a workspace follows the fingers and settles on the nearer one, three
-//! fingers up and down open and close the Overview, and the window under
-//! the pointer gets every swipe app_server doesn't use, as Preferences ▸
-//! Touchpad & Mouse sets it.
+//! fingers up and down open and close the Overview, a flick goes as far
+//! as a long swipe, and the window under the pointer gets every swipe
+//! app_server doesn't use, as Preferences ▸ Touchpad & Mouse sets it.
 
 #[path = "../../../tools/dev/test_dir.rs"]
 mod test_dir;
@@ -385,19 +385,38 @@ fn pump_until(deadline: Instant, queue: &mut EventQueue<Client>, client: &mut Cl
 
 const WHITE: [u8; 3] = [255, 255, 255];
 
+/// How far the fingers go to slide a whole workspace across, on any
+/// display (app_server's `swipe::WORKSPACE_TRAVEL`).
+const TRAVEL: f64 = 400.0;
+
 /// Four fingers (Preferences' default for workspaces) moved `dx` to the
 /// side and held there.
 fn held(dx: f64) -> Vec<S> {
-    vec![S::SwipeBegin { fingers: 4 }, S::SwipeMove { dx, dy: 0.0 }]
+    vec![S::SwipeBegin { fingers: 4 }, S::SwipeMove { dx, dy: 0.0, ms: None }]
+}
+
+/// The fingers lifting, slowly (as they would after resting).
+fn lift() -> S {
+    S::SwipeEnd { cancelled: false, ms: None }
+}
+
+/// A swipe of `fingers` going `dx`, `dy` in all in 32 ms, a touchpad's
+/// report every 8 ms, lifted `rest` ms after the last.
+fn quick(fingers: u32, dx: f64, dy: f64, rest: u32) -> Vec<S> {
+    let mut events = vec![S::SwipeBegin { fingers }];
+    events.extend((0..4).map(|_| S::SwipeMove { dx: dx / 4.0, dy: dy / 4.0, ms: Some(8) }));
+    events.push(S::SwipeEnd { cancelled: false, ms: Some(rest) });
+    events
 }
 
 /// The workspace showing slides with the fingers, the one beside it coming
 /// in with its own colour and windows, and when they lift it settles on
 /// the nearer of the two: back where it was from a quarter of the way,
-/// the next one from three quarters; the one before for fingers to the
-/// right; and no further than the last. A slide drawn from the wrong
-/// side, a window left behind while its workspace slides, a switch made
-/// at less than half or one past the last workspace would fail here.
+/// the next one from three quarters, called off by the touchpad or not;
+/// the one before for fingers to the right; and no further than the
+/// last. A slide drawn from the wrong side, a window left behind while
+/// its workspace slides, a switch made at less than half, a called-off
+/// swipe taken back or one past the last workspace would fail here.
 #[test]
 fn a_workspace_follows_the_fingers_and_settles_on_the_nearer_one() {
     let server = Server::start();
@@ -412,9 +431,10 @@ fn a_workspace_follows_the_fingers_and_settles_on_the_nearer_one() {
     assert_eq!(before.at(cx, cy), WHITE, "the window shows before the swipe");
     assert_eq!(before.at(wide - 40.0, cy), FIRST);
 
-    // A quarter of the way to the next workspace, held.
+    // A quarter of the way to the next workspace, held: a quarter of the
+    // display, however wide.
     let quarter = wide / 4.0;
-    server.swipe(held(-quarter));
+    server.swipe(held(-TRAVEL / 4.0));
     let mid = server.shot();
     assert_eq!(mid.at(cx - quarter, cy), WHITE, "the window moved with the fingers");
     assert_eq!(mid.at(f64::from(c.x + c.width) - 10.0, cy), FIRST, "nothing is left where the window was");
@@ -423,27 +443,28 @@ fn a_workspace_follows_the_fingers_and_settles_on_the_nearer_one() {
     assert!(app.swipes().is_empty(), "the window was sent a swipe app_server kept");
 
     // Let go short of half: back where it was.
-    server.swipe(vec![S::SwipeEnd { cancelled: false }]);
+    server.swipe(vec![lift()]);
     assert_eq!(server.workspace(), 0);
 
     // Past half: the next one.
-    server.swipe(held(-0.75 * wide));
+    server.swipe(held(-0.75 * TRAVEL));
     assert_eq!(server.workspace(), 0, "nothing switches while the fingers are down");
-    server.swipe(vec![S::SwipeEnd { cancelled: false }]);
+    server.swipe(vec![lift()]);
     assert_eq!(server.workspace(), 1);
 
-    // Called off past half: back where it was.
-    server.swipe(held(-0.75 * wide));
-    server.swipe(vec![S::SwipeEnd { cancelled: true }]);
-    assert_eq!(server.workspace(), 1);
+    // Past half and called off (the fingers lifted one by one): the
+    // next one all the same.
+    server.swipe(held(-0.75 * TRAVEL));
+    server.swipe(vec![S::SwipeEnd { cancelled: true, ms: None }]);
+    assert_eq!(server.workspace(), 2);
 
-    // To the right: the one before, the window's.
-    server.swipe(vec![S::Swipe { fingers: 4, dx: 0.75 * wide, dy: 0.0 }]);
-    assert_eq!(server.workspace(), 0);
+    // To the right: the one before.
+    server.swipe(vec![S::Swipe { fingers: 4, dx: 0.75 * TRAVEL, dy: 0.0 }]);
+    assert_eq!(server.workspace(), 1);
 
     // From the last of the four, as far as the fingers go: it stays.
     server.ask(Request::SwitchWorkspace { index: 3, output: None });
-    server.swipe(vec![S::Swipe { fingers: 4, dx: -2.0 * wide, dy: 0.0 }]);
+    server.swipe(vec![S::Swipe { fingers: 4, dx: -2.0 * TRAVEL, dy: 0.0 }]);
     assert_eq!(server.workspace(), 3);
     assert!(app.swipes().is_empty());
 }
@@ -455,10 +476,10 @@ fn a_workspace_follows_the_fingers_and_settles_on_the_nearer_one() {
 #[test]
 fn three_fingers_up_open_the_overview_and_down_close_it() {
     let server = Server::start();
-    let up = |by: f64| vec![S::SwipeBegin { fingers: 3 }, S::SwipeMove { dx: 0.0, dy: -by }];
+    let up = |by: f64| vec![S::SwipeBegin { fingers: 3 }, S::SwipeMove { dx: 0.0, dy: -by, ms: None }];
     server.swipe(up(60.0));
     assert!(server.overview_shown(), "the Overview comes out with the fingers");
-    server.swipe(vec![S::SwipeEnd { cancelled: false }]);
+    server.swipe(vec![lift()]);
     assert!(!server.overview_shown(), "a short swipe up leaves the Overview away");
 
     server.swipe(vec![S::Swipe { fingers: 3, dx: 0.0, dy: -300.0 }]);
@@ -467,10 +488,52 @@ fn three_fingers_up_open_the_overview_and_down_close_it() {
     server.swipe(vec![S::Swipe { fingers: 3, dx: 0.0, dy: -300.0 }]);
     assert!(server.overview_shown());
 
-    server.swipe(vec![S::SwipeBegin { fingers: 3 }, S::SwipeMove { dx: 0.0, dy: 60.0 }, S::SwipeEnd { cancelled: false }]);
+    server.swipe(vec![S::SwipeBegin { fingers: 3 }, S::SwipeMove { dx: 0.0, dy: 60.0, ms: None }, lift()]);
     assert!(server.overview_shown(), "a short swipe down leaves it out");
     server.swipe(vec![S::Swipe { fingers: 3, dx: 0.0, dy: 300.0 }]);
     assert!(!server.overview_shown());
+
+    // Called off past half (the fingers lifted one by one): out all the same.
+    server.swipe(vec![S::SwipeBegin { fingers: 3 }, S::SwipeMove { dx: 0.0, dy: -300.0, ms: None }, S::SwipeEnd { cancelled: true, ms: None }]);
+    assert!(server.overview_shown(), "a swipe the touchpad called off was taken back");
+}
+
+/// Fingers still moving fast as they lift carry on, as a flick does on a
+/// Mac: a short quick swipe switches the workspace and opens or closes
+/// the Overview as a long one does, but not if they rested before
+/// lifting, and a flick back from past half stays where it began. A
+/// swipe judged by where the fingers stopped alone, a flick carried
+/// past where its swipe began, or a rest that still flicked would fail
+/// here.
+#[test]
+fn a_flick_goes_as_far_as_a_long_swipe() {
+    let server = Server::start();
+    let short = TRAVEL / 8.0;
+
+    // An eighth of the way, resting before the lift: it stays.
+    server.swipe(quick(4, -short, 0.0, 100));
+    assert_eq!(server.workspace(), 0, "fingers that rested flicked");
+    // The same, lifted as they went: the next one.
+    server.swipe(quick(4, -short, 0.0, 8));
+    assert_eq!(server.workspace(), 1, "a flick to the left stayed");
+
+    // Past half, then flicked back: where it began, not on to the one
+    // before.
+    let mut back = held(-0.75 * TRAVEL);
+    back.extend(quick(4, short, 0.0, 8).into_iter().skip(1));
+    server.swipe(back);
+    assert_eq!(server.workspace(), 1, "a flick back went on past where the swipe began");
+
+    server.swipe(quick(4, short, 0.0, 8));
+    assert_eq!(server.workspace(), 0, "a flick to the right stayed");
+
+    // The Overview: a short swipe up rested, then flicked; down flicked.
+    server.swipe(quick(3, 0.0, -short, 100));
+    assert!(!server.overview_shown(), "fingers that rested flicked the Overview out");
+    server.swipe(quick(3, 0.0, -short, 8));
+    assert!(server.overview_shown(), "a flick up left the Overview away");
+    server.swipe(quick(3, 0.0, short, 8));
+    assert!(!server.overview_shown(), "a flick down left the Overview out");
 }
 
 /// The window under the pointer gets the swipes app_server doesn't use:
@@ -491,7 +554,7 @@ fn the_window_gets_the_swipes_app_server_does_not_use() {
     server.swipe(vec![S::Swipe { fingers: 4, dx: -200.0, dy: 0.0 }]);
     assert!(app.swipes().is_empty(), "four fingers switch workspaces");
     // (Begun and moved a point: sent whole as it lifts.)
-    server.swipe(vec![S::SwipeBegin { fingers: 4 }, S::SwipeMove { dx: -1.0, dy: 0.0 }, S::SwipeEnd { cancelled: false }]);
+    server.swipe(vec![S::SwipeBegin { fingers: 4 }, S::SwipeMove { dx: -1.0, dy: 0.0, ms: None }, lift()]);
     assert_eq!(app.swipes(), [(4, -1.0, false)]);
 
     server.set_workspace_swipe(3);

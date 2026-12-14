@@ -184,6 +184,8 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     pub pinching: bool,
     /// The touchpad swipe going on, and what it is for (`swipe.rs`).
     pub swipe: Option<crate::swipe::Swipe>,
+    /// Its events so far, to tell a flick as the fingers lift.
+    pub swipe_moves: crate::swipe::Moves,
     /// The touch screen's fingers being the pointer where they went down
     /// on what takes no touch (an app with no `wl_touch`, as every Olo
     /// app, or app_server's own frames and tabs): one drags or taps, two
@@ -1756,6 +1758,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             pacer: Default::default(),
             pinching: false,
             swipe: None,
+            swipe_moves: Default::default(),
             touch_pointer: None,
             touch_sent: false,
             touch_hides_pointer: false,

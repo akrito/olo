@@ -12956,9 +12956,11 @@ as asked, whoever pressed (`tsession down` and `up` are two
 connections), and a connection that ends leaves what it put down down,
 unless it owns its input (`Request::OwnInput`: let go when it ends). `SyntheticEvent::Swipe { fingers, dx, dy }` is a touchpad's
 swipe, begun, moved and ended at once, for agents and tests; `SwipeBegin
-{ fingers }`, `SwipeMove { dx, dy }` and `SwipeEnd { cancelled }` make
-one a step at a time, so a test can look at the screen with the fingers
-still down (a connection that ends mid-swipe calls it off if it owns its
+{ fingers }`, `SwipeMove { dx, dy, ms }` and `SwipeEnd { cancelled, ms }`
+make one a step at a time, so a test can look at the screen with the
+fingers still down. A synthetic swipe keeps its own time: each move and
+the lift come `ms` after the event before (100 unless given), so a test
+flicks exactly, however fast its requests arrive (a connection that ends mid-swipe calls it off if it owns its
 input, `ipc::HeldInput::Swipe`). app_server keeps the swipes it uses
 (workspaces and the Overview, below, "The touchpad") and the window
 under the pointer gets the rest: a kit window takes one of three fingers
@@ -15855,18 +15857,30 @@ devices in a JSON file (`OLO_HEADLESS_INPUT_DEVICES`, as
 have moved 8 points (`DECIDE`), holding its begin back from the window
 until then. Sideways with the fingers Preferences gives workspaces
 (Touchpad & Mouse ▸ Gestures ▸ Three fingers: `workspace_swipe`, 4
-unless 3), the display under the pointer slides with them, one point
-of the pointer's travel to one point of the screen, and the workspace
-beside comes in: its parked windows where they were left, its colour
-under the wallpaper (`swipe::beside_fill`). Deskbar, the desktop and
-windows on every workspace stay put. When the fingers lift the switch
-is made if the workspace beside is more than half in, and the rest is
-a settle of up to 260 ms, so `Request::Workspaces` already says the new
+unless 3), the display under the pointer slides with them, 400 points
+of the pointer's travel to its whole width however wide it is
+(`WORKSPACE_TRAVEL`; one point to one, the first try, was 1280 points
+to switch on a 4K display at 1.5), and the workspace beside comes in:
+its parked windows where they were left, its colour under the
+wallpaper (`swipe::beside_fill`). Deskbar, the desktop and windows on
+every workspace stay put. When the fingers lift the switch is made if
+the workspace beside would be more than half in, and the rest is a
+settle of up to 260 ms, so `Request::Workspaces` already says the new
 one; past the first or last workspace the slide gives a little
 (`PULL`) and comes back. Three fingers up bring the Overview out as
 they go (`hold_overview`: 400 points is all the way, `OVERVIEW_TRAVEL`)
-and down put it away; it stays where it is more than half way when
-they lift, and a swipe up while it is leaving takes it back from there.
+and down put it away; it stays where it would be more than half way
+when they lift, and a swipe up while it is leaving takes it back from
+there. "Would be": fingers still moving as they lift carry on, as on a
+Mac. Their speed is measured as momentum scrolling measures a scroll's
+(`momentum::flick`, on the events' own times) and the swipe lands
+where a glide from it would come to rest (`momentum::coast`), so a
+short flick does what a long swipe does; a flick back stops where the
+swipe began. A swipe the touchpad calls off lands the same way:
+libinput calls one off when the fingers lift one by one, the last
+more than 100 ms after the first (`DEFAULT_GESTURE_SWITCH_TIMEOUT` in
+its `evdev-mt-touchpad-gestures.c`), and taking those back, as the
+first try did, undid swipes that had plainly gone far enough.
 The slide is drawn by `render::space_elements` from a thread-local
 (`swipe::drawn`), so the many paths that draw a display need no new
 argument; the full-screen shortcut is skipped while a display slides.

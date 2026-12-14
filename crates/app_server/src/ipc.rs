@@ -153,7 +153,7 @@ impl HeldInput {
             Self::Key(key) => S::Key { key, pressed: false },
             Self::Keysym(keysym) => S::Keysym { keysym, pressed: false },
             Self::Button(button) => S::Button { button, pressed: false },
-            Self::Swipe => S::SwipeEnd { cancelled: true },
+            Self::Swipe => S::SwipeEnd { cancelled: true, ms: None },
         }
     }
 }

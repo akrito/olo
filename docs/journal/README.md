@@ -8,7 +8,7 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ### Workspaces follow the fingers
 
-*08:30* — Four fingers sideways slide the workspace with them, and the next one comes in beside it with its windows where they were left. When the fingers lift, the workspace more than half in stays.
+*08:30* — Four fingers sideways slide the workspace with them, and the next one comes in beside it with its windows where they were left. When the fingers lift, the workspace more than half in stays, or the one a flick heads for.
 
 ![Workspaces follow the fingers](2026-12-14/083059-workspaces-follow-the-fingers.png)
 
