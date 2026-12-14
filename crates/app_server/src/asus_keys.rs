@@ -25,7 +25,7 @@
 //! keyboard and a P typed on another are never the display key, and a
 //! keyboard that goes takes what it held with it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// ASUS's USB vendor id.
 const ASUS: u32 = 0x0b05;
@@ -35,9 +35,11 @@ pub const N_KEY: &str = olo_protocol::keyboards::ASUS_LAPTOP;
 const KEY_P: u32 = 25;
 pub const KEY_LEFTMETA: u32 = 125;
 pub const KEY_PROG1: u32 = 148;
-/// The firmware's Super and its P come this close (1.0 ms at most in 20
-/// presses); a person's chord never did (2.0 ms at the quickest in 22).
-const DISPLAY_KEY_WITHIN_US: u64 = 1_500;
+/// The firmware's Super and its P come this far apart (0.8 to 1.0 ms in
+/// 20 presses); a person's chord never did (2.0 ms at the quickest in
+/// 22). Not the same instant: two events at one time, or P before Super,
+/// are not the firmware's.
+const DISPLAY_KEY_GAP_US: std::ops::RangeInclusive<u64> = 500..=1_500;
 
 /// What a key of the row is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,8 +50,10 @@ pub enum Route {
     Swallow,
     /// The display key: Preferences ▸ Display, and `release` (the key
     /// the firmware's Super was passed on as: Super, or Alt where this
-    /// keyboard's Alt and Super change places) let go of now.
-    Display { release: u32 },
+    /// keyboard's Alt and Super change places) let go of now, unless it
+    /// is `None`: another keyboard holds that key too, and it stays down
+    /// for that one.
+    Display { release: Option<u32> },
     /// ASUS's own key.
     Control,
 }
@@ -72,6 +76,10 @@ struct Held {
 #[derive(Debug, Default)]
 pub struct Keyboards {
     held: BTreeMap<String, Held>,
+    /// The Alt and Super keys (as the keyboards sent them) each keyboard
+    /// is holding, while an ASUS laptop's keyboard is there to let go of
+    /// one early.
+    modifiers: BTreeMap<String, BTreeSet<u32>>,
 }
 
 /// Whether a device is an ASUS laptop's own keyboard.
@@ -87,8 +95,31 @@ impl Keyboards {
     /// A keyboard gone: what it held goes with it.
     pub fn remove(&mut self, device: impl FnOnce() -> String) {
         if !self.held.is_empty() {
-            self.held.remove(&device());
+            let device = device();
+            self.held.remove(&device);
+            self.modifiers.remove(&device);
         }
+    }
+
+    /// An Alt or Super key of any keyboard going down or up, so that the
+    /// display key's early release never lets go of one another keyboard
+    /// is still holding (the seat has one Super, however many keyboards).
+    pub fn note_modifier(&mut self, device: impl FnOnce() -> String, key: u32, pressed: bool) {
+        if self.held.is_empty() || !matches!(key, 56 | 100 | 125 | 126) {
+            return;
+        }
+        if pressed {
+            self.modifiers.entry(device()).or_default().insert(key);
+        } else if let Some(keys) = self.modifiers.get_mut(&device()) {
+            keys.remove(&key);
+        }
+    }
+
+    /// Whether a keyboard other than `device` holds what `sent` is (the
+    /// key itself, or the one that changes places with it).
+    fn held_elsewhere(&self, device: &str, sent: u32) -> bool {
+        let swapped = crate::keymap::swap_alt_super(sent);
+        self.modifiers.iter().any(|(other, keys)| other != device && (keys.contains(&sent) || keys.contains(&swapped)))
     }
 
     /// A key from `device` at `micros` (the kernel's time): what it is.
@@ -100,7 +131,8 @@ impl Keyboards {
         if self.held.is_empty() {
             return Route::Pass;
         }
-        let Some(held) = self.held.get_mut(&device()) else { return Route::Pass };
+        let device = device();
+        let Some(held) = self.held.get_mut(&device) else { return Route::Pass };
         match (key, pressed) {
             (KEY_LEFTMETA, true) => {
                 held.super_down = Some((micros, as_sent(KEY_LEFTMETA)));
@@ -111,11 +143,12 @@ impl Keyboards {
                 if std::mem::take(&mut held.taken_super) { Route::Swallow } else { Route::Pass }
             }
             (KEY_P, true) => match held.super_down {
-                Some((at, sent)) if display_key && micros.saturating_sub(at) <= DISPLAY_KEY_WITHIN_US => {
+                Some((at, sent)) if display_key && micros.checked_sub(at).is_some_and(|gap| DISPLAY_KEY_GAP_US.contains(&gap)) => {
                     held.super_down = None;
                     held.taken_p = true;
                     held.taken_super = true;
-                    Route::Display { release: sent }
+                    let release = (!self.held_elsewhere(&device, sent)).then_some(sent);
+                    Route::Display { release }
                 }
                 _ => Route::Pass,
             },
@@ -158,7 +191,7 @@ mod tests {
                 Route::Pass => seat.push((as_sent(key), pressed)),
                 Route::Swallow => {}
                 Route::Display { release } => {
-                    seat.push((release, false));
+                    seat.extend(release.map(|release| (release, false)));
                     opened.push("display");
                 }
                 Route::Control => opened.push("power"),
@@ -218,6 +251,12 @@ mod tests {
         for gap in [2_000, 4_000, 9_000, 11_000] {
             assert_eq!(typed_with(&mut px13(), &chord(gap), true, |k| k), typed_as_is, "on: a chord of {gap} µs is Super+P");
         }
+        // Two events at one instant are not the firmware's; nor is a P
+        // that comes before the Super (a clock that went back).
+        for (super_at, p_at) in [(5_000_000, 5_000_000), (5_000_000, 4_999_000), (5_000_000, 5_000_400)] {
+            let keys = [("event5", KEY_LEFTMETA, true, super_at), ("event5", KEY_P, true, p_at), ("event5", KEY_P, false, 5_150_000), ("event5", KEY_LEFTMETA, false, 5_200_000)];
+            assert_eq!(typed_with(&mut px13(), &keys, true, |k| k), typed_as_is, "on: Super at {super_at}, P at {p_at}");
+        }
     }
 
     /// With the laptop keyboard's Alt and Super swapped, the firmware's
@@ -252,5 +291,90 @@ mod tests {
         k.remove(|| "event5".into());
         assert!(k.add("event5".into(), "ASUSTeK Computer Inc. N-KEY Device", 0x0b05));
         assert_eq!(typed(&mut k, &[("event5", KEY_P, true, 20_001_000)], swapped).0, [(KEY_P, true)]);
+    }
+
+    /// The seat has one Super however many keyboards hold it: F7 on the
+    /// laptop lets go of Super at once, but never one an external
+    /// keyboard is still holding, in either order of the two, through the
+    /// real keymap; and a keyboard unplugged mid-press stops holding.
+    #[test]
+    fn f7_never_lets_go_of_a_super_another_keyboard_holds() {
+        use crate::keymap::{Focus, Keymap, Options, Out};
+        use olo_protocol::shortcuts::CommandKey;
+        use std::time::{Duration, Instant};
+        const EXTERNAL: &str = "event26";
+        struct Rig {
+            keys: Keyboards,
+            keymap: Keymap,
+            down: BTreeSet<u32>,
+            now: Instant,
+        }
+        impl Rig {
+            fn new() -> Rig {
+                Rig { keys: px13(), keymap: Keymap::default(), down: BTreeSet::new(), now: Instant::now() }
+            }
+            fn feed(&mut self, key: u32, pressed: bool) {
+                self.now += Duration::from_millis(10);
+                let opts = Options { command: CommandKey::Command, caps_lock_control: true, frame_tabs: false, palette_on_tap: false, hints: false, double_press: Duration::from_millis(400) };
+                for out in self.keymap.feed(key, pressed, self.now, opts, Focus::Olo) {
+                    if let Out::Key(k, down) = out {
+                        if down { self.down.insert(k) } else { self.down.remove(&k) };
+                    }
+                }
+            }
+            /// A key as app_server's input handler takes it.
+            fn key(&mut self, device: &str, key: u32, pressed: bool, micros: u64) -> bool {
+                self.keys.note_modifier(|| device.to_owned(), key, pressed);
+                match self.keys.route(|| device.to_owned(), key, pressed, micros, true, |k| k) {
+                    Route::Pass => self.feed(key, pressed),
+                    Route::Swallow | Route::Control => {}
+                    Route::Display { release } => {
+                        if let Some(release) = release {
+                            self.feed(release, false);
+                        }
+                        return true;
+                    }
+                }
+                false
+            }
+        }
+
+        // The external keyboard's Super is down first, then F7.
+        let mut r = Rig::new();
+        r.key(EXTERNAL, KEY_LEFTMETA, true, 1_000_000);
+        let held = r.down.clone();
+        assert!(!held.is_empty(), "Super is held");
+        r.key("event5", KEY_LEFTMETA, true, 2_000_000);
+        assert!(r.key("event5", KEY_P, true, 2_001_000), "F7 opens Display");
+        assert_eq!(r.down, held, "the external Super is still held");
+        r.key("event5", KEY_P, false, 2_200_000);
+        r.key("event5", KEY_LEFTMETA, false, 3_000_000);
+        assert_eq!(r.down, held, "the firmware's late release changes nothing");
+        r.key(EXTERNAL, KEY_LEFTMETA, false, 4_000_000);
+        assert!(r.down.is_empty(), "and its own release lets go");
+
+        // F7 first, then the external keyboard's Super, held across the
+        // firmware's late release.
+        let mut r = Rig::new();
+        r.key("event5", KEY_LEFTMETA, true, 2_000_000);
+        assert!(r.key("event5", KEY_P, true, 2_001_000));
+        assert!(r.down.is_empty(), "F7 let go of its own Super");
+        r.key(EXTERNAL, KEY_LEFTMETA, true, 2_500_000);
+        let held = r.down.clone();
+        assert!(!held.is_empty());
+        r.key("event5", KEY_LEFTMETA, false, 3_000_000);
+        assert_eq!(r.down, held, "the late release is taken, not the external Super");
+        r.key(EXTERNAL, KEY_LEFTMETA, false, 4_000_000);
+        assert!(r.down.is_empty());
+
+        // The external keyboard is unplugged with Super down: F7 after
+        // that is a plain F7 and lets go of its own.
+        let mut r = Rig::new();
+        r.key(EXTERNAL, KEY_LEFTMETA, true, 1_000_000);
+        r.keys.remove(|| EXTERNAL.to_owned());
+        r.keys.add("event5".into(), "ASUSTeK Computer Inc. N-KEY Device", 0x0b05);
+        r.key("event5", KEY_LEFTMETA, true, 2_000_000);
+        assert!(r.key("event5", KEY_P, true, 2_001_000));
+        assert_eq!(r.keys.modifiers.keys().collect::<Vec<_>>(), ["event5"], "only the laptop's keyboard still holds anything");
     }
 }

@@ -30082,5 +30082,5 @@ ASUS 顯示器鍵
 Fn+F7 opens Display Preferences
 Fn+F7 開啟顯示器偏好設定
 
-This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A Super+P you press yourself is left as it is.
-這個鍵盤的顯示器鍵會先傳送 Super，一毫秒後再傳送 P。開啟後，間隔這麼近的這兩個鍵會開啟偏好設定 ▸ 顯示器。你自己按下的 Super+P 保持不變。
+This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A very quick Super+P you press yourself can open it too.
+這個鍵盤的顯示器鍵會先傳送 Super，一毫秒後再傳送 P。開啟後，間隔這麼近的這兩個鍵會開啟偏好設定 ▸ 顯示器。你自己按得非常快的 Super+P 也可能開啟它。

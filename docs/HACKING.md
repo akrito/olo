@@ -11577,10 +11577,11 @@ in a box of its own with the row's settings. "Press 🌐 alone to show
 emoji" is one setting for every Apple keyboard, so it is shown once,
 in the first box with the row. "Use F1, F2, etc. as standard function
 keys" is each keyboard's. `OLO_KEYBOARDS_DEMO=1` lists the layout lint's
-made-up keyboards (a MacBook's own and the A2520, both with the row), to
-look at headless (`OLO_KEYBOARDS_DEMO=asus`: an ASUS laptop's own alone,
-with its display key's box); `ui_lint_keyboards_tab` lints the tab with them, and
-`ui_lint_asus_keyboards_tab` with the ASUS laptop's.
+made-up keyboards (a MacBook's own and the A2520, both with the row; with
+`OLO_KEYBOARDS_DEMO=asus`, an ASUS laptop's own with the A2520 plugged
+into it) to look at headless. `ui_lint_keyboards_tab` lints the tab with
+each, and the settings index is made from both (all three on one tab
+would not fit the smallest screen).
 
 **The power button** (Preferences ▸ Keyboard ▸ Power Button, Ben
 2026-11-08; `olo_protocol::power_button`, app_server's
@@ -13728,20 +13729,29 @@ vendor node and the ASUS interface send nothing for F7; its scancodes
 are Left Meta's and P's). So the key is the person's to turn on
 (Preferences ▸ Keyboard ▸ Keyboards ▸ "ASUS Display Key",
 `KeyboardSettings::asus_display_key`, off to begin with). Turned on,
-from that keyboard, a P within 1.5 ms of its Super opens Preferences ▸
-Display. Recorded on the PX13 (2026-12-15), Super to P took 0.8 to 1.0 ms
+from that keyboard, a P 0.5 to 1.5 ms after its Super (not at the same
+instant, not before it) opens Preferences ▸ Display. Recorded on the PX13 (2026-12-15), Super to P took 0.8 to 1.0 ms
 in 20 presses of Fn+F7, and 2, 4, 9, 11, 18 ms and up in 22 chords pressed
 as fast as a person could; the margin is under a millisecond, which is
 why it starts off. app_server lets Super go at once (no palette) and
 takes the late release of Super and the release of P. A Super+P a person
-types stays Super+P, and every one does while the setting is off. Each
-keyboard's keys are tracked
+types stays Super+P unless it comes as quickly as the firmware's (the
+quickest of 22 chords was 2 ms), and every one does while the setting is
+off. The setting is `None` from a client built before it: app_server
+keeps what it has (`keep_omitted_rex_settings`), while Preferences'
+Defaults and Revert send `Some(false)` (as for `drag_windows`). Each keyboard's keys are tracked
 apart (`asus_keys::Keyboards`, by libinput's id), so a Super on the
 laptop's keyboard and a P on another are never the display key, and a
 keyboard that goes takes what it held with it. Super is let go as it
 was passed on: where this keyboard's Alt and Super change places, its
 Super went to the seat as Alt, so F7 lets go of Alt, the key recorded
-when Super went down. The keyboard's name, which that swap needs, is
+when Super went down, and not at all where another keyboard holds that
+key too (`Keyboards::note_modifier` follows each keyboard's Alt and
+Super while an ASUS keyboard is there), so the early release never lets
+go of an external keyboard's Super; the firmware's own release is still
+taken. Fn+F7, the ASUS key and the other keys that open a program
+(emoji, notifications, search, overview, Display) open nothing over the
+lock screen. The keyboard's name, which that swap needs, is
 read only for Alt and Super, never for each key typed. ASUS's own key
 (KEY_PROG1, F12) opens Preferences ▸ Power. Any keyboard's emoji key
 (KEY_EMOJI_PICKER, 585) opens the emoji picker.

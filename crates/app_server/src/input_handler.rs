@@ -138,21 +138,29 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         // (asus_keys.rs).
         let pressed = evt.state() == KeyState::Pressed;
         let swap = &self.settings.keyboard.swap_alt_super;
-        match self.asus_rows.route(|| evt.device().id(), key, pressed, Event::time(&evt).micros(), self.settings.keyboard.asus_display_key, |key| as_swapped(swap, || evt.device().name(), key)) {
+        self.asus_rows.note_modifier(|| evt.device().id(), key, pressed);
+        match self.asus_rows.route(|| evt.device().id(), key, pressed, Event::time(&evt).micros(), self.settings.keyboard.asus_display_key(), |key| as_swapped(swap, || evt.device().name(), key)) {
             crate::asus_keys::Route::Pass => {}
             crate::asus_keys::Route::Swallow => return KeyAction::None,
             crate::asus_keys::Route::Display { release } => {
                 // (The firmware's Super is let go now, not a tap: no
                 // palette; its own release later is taken. Let go as it
                 // was passed on: Alt, where this keyboard's Alt and Super
-                // change places.)
+                // change places; not at all where another keyboard holds
+                // it too. Nothing opens over the lock screen.)
                 self.keymap.command_used();
-                let _ = self.physical_key(release, false, Event::time(&evt));
-                self.spawn_program("olo-preferences", &["display"]);
+                if let Some(release) = release {
+                    let _ = self.physical_key(release, false, Event::time(&evt));
+                }
+                if !self.lock.locked() {
+                    self.spawn_program("olo-preferences", &["display"]);
+                }
                 return KeyAction::None;
             }
             crate::asus_keys::Route::Control => {
-                self.spawn_program("olo-preferences", &["power"]);
+                if !self.lock.locked() {
+                    self.spawn_program("olo-preferences", &["power"]);
+                }
                 return KeyAction::None;
             }
         }

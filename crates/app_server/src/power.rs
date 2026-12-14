@@ -246,11 +246,13 @@ impl Power {
         };
         let (keyboard, keyboard_level, keyboard_changed) = if is_session {
             let k = olo_system::backlight::keyboard();
-            let level = k.as_ref().and_then(|k| k.level());
+            // Armed before the level is read: a change between the two
+            // reaches the channel, and nothing is lost to the gap.
             let changed = k.as_ref().and_then(|k| {
                 let (tx, rx) = calloop::channel::channel();
                 k.watch_hw_changed(move |raw| tx.send(raw).is_ok()).map(|()| rx)
             });
+            let level = k.as_ref().and_then(|k| k.level());
             (k, level, changed)
         } else {
             (None, Some(0.5), None)
@@ -1382,7 +1384,10 @@ impl<B: Backend> AnvilState<B> {
             },
             _ => return false,
         };
-        if pressed {
+        // The keys that open a program open none over the lock screen
+        // (the others, brightness and volume, are as useful there).
+        let opens_a_program = matches!(key, keys::SWITCH_VIDEO_MODE | keys::EMOJI_PICKER | keys::NOTIFICATION_CENTER | keys::SCALE | keys::SEARCH);
+        if pressed && !(opens_a_program && self.lock.locked()) {
             action(self);
         }
         true
@@ -1467,14 +1472,17 @@ impl<B: Backend> AnvilState<B> {
     /// levels): kept as the level, so waking the displays doesn't put the
     /// one before back, and shown as the light keys show theirs.
     pub fn keyboard_changed_by_hardware(&mut self, raw: u32) {
-        let (Some(k), Some(before)) = (&self.power.keyboard, self.power.keyboard_level) else { return };
+        let Some(k) = &self.power.keyboard else { return };
+        // (Without a level, the first read failed: this one is the first
+        // Olo knows.)
+        let before = self.power.keyboard_level;
         // (Olo's own writes come back as the same raw level: nothing new.)
-        if olo_system::backlight::to_raw(before, k.max) == raw {
+        if before.is_some_and(|before| olo_system::backlight::to_raw(before, k.max) == raw) {
             return;
         }
         let level = olo_system::backlight::to_level(raw, k.max);
         info!(raw, "the keyboard's light changed by its hardware");
-        if before > 0.0 {
+        if let Some(before) = before.filter(|before| *before > 0.0) {
             self.power.keyboard_was = before;
         }
         self.power.keyboard_level = Some(level);
