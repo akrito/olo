@@ -11343,7 +11343,10 @@ one, or the one the Palette opened over or `RunShortcut` names; the
 Palette offers it only with a window in front, `acts_on_window`). A
 `RunShortcut` naming a window that has gone answers "no such window"
 and does nothing, rather than act on the window with the keyboard,
-when its shortcut is done to a window (`acts_on_window`); a window
+when its shortcut uses the window: one done to a window
+(`acts_on_window`), or a screenshot of the window, or the other windows
+cascaded or fanned out around it, which run without a window but take
+the one given; a window
 closed on another workspace, still listed until the tick, has gone
 too. A shortcut for the desktop, such as Lock, still runs, as the
 Palette names the window it opened over with every shortcut it runs. Its

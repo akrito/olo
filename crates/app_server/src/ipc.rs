@@ -1364,12 +1364,19 @@ impl<B: Backend + 'static> AnvilState<B> {
                     } else {
                         match window.map(|w| self.window_by_id(w).filter(smithay::utils::IsAlive::alive)) {
                             // (The window named has gone: nothing for a
-                            // shortcut done to a window, rather than do it
-                            // to whichever has the keyboard now. One for
-                            // the desktop, as Lock, goes on: the Palette
-                            // names the window it opened over with every
-                            // shortcut it runs.)
-                            Some(None) if info.acts_on_window() => return Some(not_found()),
+                            // shortcut that uses the window it is done to,
+                            // rather than do it to whichever has the
+                            // keyboard now. Those are the ones done to a
+                            // window, and three that run without one but
+                            // take it when given: a screenshot of the
+                            // window, and the other windows cascaded or
+                            // fanned out around it. One for the desktop,
+                            // as Lock, goes on: the Palette names the
+                            // window it opened over with every shortcut it
+                            // runs.)
+                            Some(None) if info.acts_on_window() || matches!(info.action, olo_protocol::Shortcut::ScreenshotWindow | olo_protocol::Shortcut::CascadeOthers | olo_protocol::Shortcut::FanOutOthers) => {
+                                return Some(not_found());
+                            }
                             target => self.run_shortcut(info.action, target.flatten()),
                         }
                     }

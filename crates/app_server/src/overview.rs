@@ -1272,9 +1272,10 @@ mod tests {
 
     /// A shortcut the Palette runs names the window it opened over. With
     /// that window closed (here parked on another workspace, where it is
-    /// listed until the tick), one done to a window is refused rather
-    /// than done to another, and one for the desktop still runs. Lock
-    /// refused, or the app Overview opened for a closed window, fails
+    /// listed until the tick), one that uses the window is refused rather
+    /// than done to another: the app Overview, a screenshot of the window,
+    /// the others cascaded around it. One for the desktop still runs.
+    /// Lock refused, or any of the three run for a closed window, fails
     /// here.
     #[cfg(feature = "udev")]
     #[test]
@@ -1288,7 +1289,9 @@ mod tests {
             assert!(rig.state.window_by_id(id).is_some(), "the closed window was no longer listed");
             let (connection, _peer) = crate::ipc::Conn::test_pair();
             let run = |rig: &mut crate::test_panels::Rig, shortcut: &str| rig.state.handle_ipc(olo_protocol::Request::RunShortcut { id: shortcut.into(), window: Some(id), output: None }, &connection);
-            assert!(matches!(run(&mut rig, "app-overview"), Some(olo_protocol::Reply::Error { .. })), "the app Overview ran for a closed window");
+            for refused in ["app-overview", "screenshot-window", "cascade-others"] {
+                assert!(matches!(run(&mut rig, refused), Some(olo_protocol::Reply::Error { .. })), "{refused} ran for a closed window");
+            }
             assert!(rig.state.overview.is_none());
             assert!(matches!(run(&mut rig, "lock"), Some(olo_protocol::Reply::Ok)));
             assert!(rig.state.lock.locked(), "Lock named with a closed window left the screen uncovered");
