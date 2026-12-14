@@ -27,7 +27,7 @@ use std::{
 use olo_kit::{
     AppCx, Bounds, Child, Cx, Element, FontWeight, InteractiveElement as _, ParentElement as _, SessionLockEvent, Styled as _, View, WindowHandle, canvas, div, icons, metrics as m, point, px, size,
     style, theme,
-    widgets::{TextControl, TextField, TextFieldEvent, text_field},
+    widgets::{StringView, TextControl, TextField, TextFieldEvent, text_field},
 };
 use olo_protocol::passwords_link::{Link, Message, Method};
 use olo_system::{auth, fingerprint};
@@ -211,19 +211,16 @@ impl Lock {
             Msg::Password(Err(e)) => {
                 self.status = Status::Error(match e {
                     auth::AuthError::Denied(_) => olo_kit::tr!("Incorrect password").into(),
-                    // (A locked account says so: pam_faillock's words.)
-                    auth::AuthError::Told(said) => said,
+                    // (A module's error alone; its notices, a lockout's,
+                    // under the refusal.)
+                    told @ auth::AuthError::Told(..) => told.shown(olo_kit::tr!("Incorrect password")),
                     auth::AuthError::Unavailable(m) => olo_kit::tr!("Can’t check passwords ({})", m),
                 });
                 self.shake();
             }
             Msg::Finger(fingerprint::Event::Match) => self.unlock(Verified::Finger),
             Msg::Finger(fingerprint::Event::Ready { swipe }) => {
-                let hint = if swipe {
-                    olo_kit::tr!("Swipe your finger or enter your password")
-                } else {
-                    olo_kit::tr!("Touch ID or enter your password")
-                };
+                let hint = if swipe { olo_kit::tr!("Swipe your finger or enter your password") } else { olo_kit::tr!("Touch ID or enter your password") };
                 self.finger = Some(hint.into());
             }
             Msg::Finger(fingerprint::Event::Retry(s)) => self.finger = Some(s),
@@ -438,7 +435,7 @@ impl Screen {
         let (name, user) = (self.name.clone(), self.user.clone());
         let (note, error) = (self.shown.note.clone(), self.shown.error);
         let inset = m::WINDOW_INSET;
-        let key = style::key((&name, &user, &note, error));
+        let key = style::key((&name, &user));
         let face = canvas(move |g, b| {
             let p = theme::palette();
             let outer = Bounds::from_corners(b.origin - point(px(1.0), px(1.0)), b.bottom_right() + point(px(1.0), px(1.0)));
@@ -456,16 +453,33 @@ impl Screen {
                 y += px(18.0);
             }
             style::label(g, text_x, y, style::Align::Left, olo_kit::tr!("This computer is locked."), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), ink);
-            let color = if error { style::c(p.failure) } else { style::disabled_text(&p) };
-            let note_y = b.top() + px(inset + 64.0 + inset + m::CONTROL_HEIGHT + inset + 4.0);
-            style::label(g, b.center().x, note_y, style::Align::Center, note.clone(), style::PLAIN_SIZE, style::ui_font(FontWeight::NORMAL), color);
         })
         .paint_key(key)
         .absolute()
         .inset_0();
         let field = div().absolute().left(px(inset)).right(px(inset)).top(px(inset + 64.0 + inset)).h(px(m::CONTROL_HEIGHT)).child(TextControl::new(cx, &self.field));
-        // Centred, a little below the middle.
-        div().absolute().inset_0().flex().items_center().justify_center().child(div().relative().left(px(dx)).top(px(40.0)).w(px(PANEL.0)).h(px(PANEL.1)).child(face).child(field).id("panel"))
+        // The note under the field, wrapped within the panel's inset, the
+        // panel as much taller as it has lines more than one (a lockout's
+        // words, PAM's, run to two or three; one line ran past the
+        // panel's sides).
+        let p = theme::palette();
+        let color = if error { style::c(p.failure) } else { style::disabled_text(&p) };
+        let line = style::PLAIN_SIZE * style::LINE_HEIGHT;
+        // (Each of its lines wrapped by itself: the refusal, then PAM's.)
+        let lines: usize = note.split('\n').map(|part| StringView::new(part.to_owned()).lines_at(PANEL.0 - 2.0 * inset)).sum();
+        let more = lines.saturating_sub(1) as f32 * line;
+        let note = StringView::new(if note.is_empty() { " ".to_owned() } else { note }).wrap(true).centred(true).color(color);
+        let note_top = inset + 64.0 + inset + m::CONTROL_HEIGHT + inset + 4.0 - line / 2.0;
+        let note = div().absolute().left(px(inset)).right(px(inset)).top(px(note_top)).text_center().child(note);
+        // Centred, a little below the middle (grown downwards only: the
+        // date and time above it stay clear).
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(div().relative().left(px(dx)).top(px(40.0 + more / 2.0)).w(px(PANEL.0)).h(px(PANEL.1 + more)).child(face).child(field).child(note).id("panel"))
     }
 }
 
