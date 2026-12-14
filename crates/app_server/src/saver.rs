@@ -42,6 +42,11 @@ pub struct Saver {
 }
 
 impl Saver {
+    #[cfg(all(test, feature = "udev"))]
+    pub(crate) fn use_test_saver(&mut self, id: ClientId) {
+        self.client = Some((id, Arc::new(AtomicBool::new(false))));
+    }
+
     pub fn running(&self) -> bool {
         self.client.as_ref().is_some_and(|(_, gone)| !gone.load(Ordering::SeqCst))
     }

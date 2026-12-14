@@ -441,6 +441,7 @@ fn pointer_theme_id(id: &str) -> &str {
 }
 
 fn normalize_loaded_settings(settings: &mut Settings) {
+    settings.security.never_lock_by_itself.get_or_insert(false);
     settings.terminal.tint_chosen_tab.get_or_insert(true);
     settings.check_for_system_updates.get_or_insert(true);
     adopt_old_app_ids(settings);
@@ -619,6 +620,9 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     }
     if settings.camera.save_as_previewed.is_none() {
         settings.camera.save_as_previewed = current.camera.save_as_previewed;
+    }
+    if settings.security.never_lock_by_itself.is_none() {
+        settings.security.never_lock_by_itself = current.security.never_lock_by_itself;
     }
     let passwords = &mut settings.security.passwords;
     if passwords.manager_omitted.0 {
@@ -3350,6 +3354,32 @@ mod settings_tests {
         assert_eq!(loaded.tiling.new_window_place, None);
         normalize_loaded_settings(&mut loaded);
         assert_eq!(loaded.tiling.new_window_place, Some(NewWindowPlace::Cascade));
+    }
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn older_saves_keep_never_including_in_rescue_but_false_restores_locking() {
+        use crate::test_panels::{Rig, isolated};
+        isolated("desktop::settings_tests::older_saves_keep_never_including_in_rescue_but_false_restores_locking", || {
+            for rescue in [false, true] {
+                let mut rig = Rig::start();
+                let state = &mut rig.state;
+                let mut old: Settings = serde_json::from_str("{}").unwrap();
+                assert_eq!(old.security.never_lock_by_itself, None);
+                normalize_loaded_settings(&mut old);
+                assert_eq!(old.security.never_lock_by_itself, Some(false));
+                if rescue {
+                    state.rescue = Some(crate::rescue::Rescue { real: old, workspace: 1, before: Default::default(), since: std::time::Instant::now() });
+                }
+                for (wire, expected) in
+                    [(r#"{"security":{"never_lock_by_itself":true}}"#, true), (r#"{"security":{}}"#, true), (r#"{"language":"de"}"#, true), (r#"{"security":{"never_lock_by_itself":false}}"#, false)]
+                {
+                    state.set_settings(serde_json::from_str(wire).unwrap());
+                    assert_eq!(state.told_settings().security.never_lock_by_itself, Some(expected));
+                    assert_eq!(load_settings().security.never_lock_by_itself, Some(expected));
+                }
+            }
+        });
     }
 
     #[test]

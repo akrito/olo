@@ -175,17 +175,18 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.ensure_locker();
     }
 
-    /// Lock for a reason of Olo's own (idle, the screen saver, the person
-    /// away, sleep), unless Preferences ▸ Security says the screen never
-    /// locks by itself (`SecuritySettings::never_lock_by_itself`). Whether
-    /// it locked.
-    pub fn lock_by_itself(&mut self, why: &str) -> bool {
-        if self.settings.security.never_lock_by_itself {
-            tracing::debug!(why, "not locking: the screen never locks by itself");
-            return false;
+    /// An unlocked session can let sleep proceed immediately under Never.
+    /// A lock already in progress must still cover every output first.
+    pub(crate) fn prepare_sleep<G>(&mut self, guard: Option<G>) -> Option<G> {
+        if self.lock.locked() || !self.settings.security.automatic_locking() {
+            self.end_auto_approve("going to sleep");
+            if !self.lock.locked() {
+                return None;
+            }
+        } else {
+            self.lock_screen();
         }
-        self.lock_screen();
-        true
+        guard
     }
 
     /// Lock again at startup if the previous app_server was locked.
@@ -199,8 +200,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
-    /// Lock before the machine sleeps (logind waits for us) and when logind
-    /// asks (`loginctl lock-session`).
+    /// Respond to sleep and explicit lock requests from logind.
     pub fn watch_login(&mut self) {
         use olo_system::power::LoginEvent;
         use smithay::reexports::calloop::{
@@ -219,11 +219,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             match event {
                 LoginEvent::Sleeping(guard) => {
                     info!("going to sleep");
-                    // (Not locking: the guard goes at once, and the sleep
-                    // with it.)
-                    if !state.lock_by_itself("sleep") {
-                        drop(guard);
-                    } else if let Some(guard) = guard {
+                    if let Some(guard) = state.prepare_sleep(guard) {
                         state.lock.sleep_guard = Some((guard, Instant::now()));
                         // Let the sleep go once every screen is covered.
                         let _ = state.handle.insert_source(Timer::from_duration(SLEEP_POLL), |_, _, state| {
@@ -423,6 +419,30 @@ impl<B: Backend + 'static> SessionLockHandler for AnvilState<B> {
         self.lock.surfaces.push((surface, output));
         self.lock_guard_focus();
     }
+}
+
+#[cfg(all(test, feature = "udev"))]
+#[test]
+fn never_keeps_manual_locks_and_their_sleep_guard_across_reload() {
+    use crate::test_panels::{Rig, isolated_with_env};
+    use olo_protocol::{Reply, Request};
+
+    isolated_with_env("lock::never_keeps_manual_locks_and_their_sleep_guard_across_reload", &[("WAYLAND_DISPLAY", "sample"), ("OLO_SESSION_PID", "sample")], || {
+        let mut rig = Rig::start();
+        let _locker = rig.locker();
+        let (conn, _peer) = crate::ipc::Conn::test_pair();
+        rig.state.settings.security.never_lock_by_itself = Some(true);
+        assert!(matches!(rig.state.handle_ipc(Request::Lock, &conn), Some(Reply::Ok)));
+        assert!(rig.state.lock.locked());
+        assert!(!rig.state.lock_covers_outputs());
+        assert!(rig.state.prepare_sleep(Some(())).is_some(), "sleep cut ahead of the manual lock");
+        drop(rig);
+        let mut next = Rig::start();
+        let _locker = next.locker();
+        next.state.settings.security.never_lock_by_itself = Some(true);
+        next.state.relock();
+        assert!(next.state.lock.locked(), "Never opened a locked desktop on reload");
+    });
 }
 
 #[cfg(all(test, feature = "udev"))]

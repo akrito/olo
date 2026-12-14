@@ -1126,6 +1126,7 @@ mod tests {
         settings.screen_saver.lock_minutes = 30;
         settings.power.lock_on_display_off = false;
         settings.power.lock_when_away_seconds = 60;
+        settings.security.never_lock_by_itself = Some(true);
         settings.security.passwords.ssh_agent = false;
         settings.security.passwords.manager = olo_protocol::PasswordManager::OnePassword;
         settings.security.passwords.unlock_with_screen = false;
@@ -1140,6 +1141,12 @@ mod tests {
             }
             assert!(settings == security, "Reset changed settings on another page");
         }
+        let lock = Page::Security(security::Tab::ScreenLock);
+        lock.reset(&mut settings, &Settings::default(), true);
+        assert!(settings.security.automatic_locking());
+        assert_eq!(settings.power.lock_when_away_seconds, 0);
+        lock.reset(&mut settings, &security, false);
+        assert!(settings == security, "Revert did not restore the lock policy and delays");
         let manager = Page::Security(security::Tab::Manager);
         manager.reset(&mut settings, &Settings::default(), true);
         assert_eq!(settings.security.passwords.manager, olo_protocol::PasswordManager::Olo);

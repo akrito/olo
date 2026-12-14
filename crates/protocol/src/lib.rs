@@ -469,13 +469,6 @@ pub enum Request {
     KeepAwake {
         why: String,
     },
-    /// Approve requests without asking (sudo in Terminal, unlocking
-    /// Passwords) for `minutes` (5 to a day), or stop (None). Turning it
-    /// on takes the account password, checked through PAM before the
-    /// answer (`Reply::Ok`, or an error saying why); while it is on,
-    /// another length needs none. It ends at the time, when the screen
-    /// locks (sleeping locks first) and when app_server restarts. Not
-    /// persisted.
     /// Clicks and keys shown on screen (app_server's `showing`: a ring
     /// where a button is pressed, a chord on a key cap), for a recording
     /// or a demo; and the pointer as captures draw it (screen recordings,
@@ -521,6 +514,10 @@ pub enum Request {
     Countdown {
         n: u32,
     },
+    /// Approve sudo and Passwords requests for a time, or stop (None).
+    /// Approval ends at its deadline, on screen lock or on sleep, even
+    /// when the screen stays unlocked. A coordinated upgrade keeps the
+    /// original deadline through private control sockets.
     SetAutoApprove {
         minutes: Option<u32>,
         #[serde(default)]
@@ -2334,24 +2331,31 @@ pub const AI_MODELS: &[(&str, &str)] = &[("gpt-6-astra", "Astra 6"), ("gpt-6.3-a
 pub const AI_EFFORTS: &[(&str, &str)] = &[("low", "Low"), ("medium", "Medium"), ("high", "High"), ("xhigh", "Extra High"), ("max", "Max")];
 
 /// Preferences ▸ Security.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct SecuritySettings {
     #[serde(default = "PasswordsSecurity::deserialized_omitted")]
     pub passwords: PasswordsSecurity,
     pub keys: SecurityKeySettings,
-    /// The screen never locks by itself: not when the computer is idle
-    /// (the displays turning off, the screen saver, the person walking
-    /// away), nor when it sleeps (the lid closing). For a device with no
-    /// keyboard to type the password on, such as a handheld; anyone who
-    /// picks it up can use it while it's on. Asked for, it still locks
-    /// (⌃⌘Q, the power button set to Lock, logind's Lock).
-    pub never_lock_by_itself: bool,
+    /// Some(true) pauses automatic locking. Only an older peer omits
+    /// the field. An explicit false restores the saved lock settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub never_lock_by_itself: Option<bool>,
+}
+
+impl Default for SecuritySettings {
+    fn default() -> Self {
+        Self { passwords: PasswordsSecurity::default(), keys: SecurityKeySettings::default(), never_lock_by_itself: Some(false) }
+    }
 }
 
 impl SecuritySettings {
     fn deserialized_omitted() -> Self {
-        Self { passwords: PasswordsSecurity::deserialized_omitted(), ..Self::default() }
+        Self { passwords: PasswordsSecurity::deserialized_omitted(), never_lock_by_itself: None, ..Self::default() }
+    }
+
+    pub fn automatic_locking(&self) -> bool {
+        self.never_lock_by_itself != Some(true)
     }
 }
 
@@ -3370,8 +3374,7 @@ pub struct PowerSettings {
     pub sleep_minutes: u32,
     /// Only sleep for idleness on battery, not when plugged in.
     pub sleep_on_battery_only: bool,
-    /// Lock the screen when the displays turn off for idleness. (Sleep
-    /// always locks.)
+    /// Lock when the displays turn off for idleness if Security allows automatic locks.
     pub lock_on_display_off: bool,
     /// With a presence sensor: lock the screen this many seconds after
     /// the person walks away (0: never).

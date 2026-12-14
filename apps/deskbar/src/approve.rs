@@ -18,7 +18,7 @@ pub use olo_kit::timed_approval::LENGTHS;
 const WIDTH: f32 = 420.0;
 const ICON: &str = "key";
 const TITLE: &str = "Approve Without Asking";
-const MESSAGE: &str = "While this is on, sudo in Terminal gets your password, and Passwords unlocks and lets op in, without asking you, for people and agents alike. Each is still shown in a quiet notification. It ends at its time, or when the screen locks.";
+const MESSAGE: &str = "Olo gives sudo your password in Terminal and lets people and agents unlock Passwords and use op without asking. A quiet notification shows each use. Approval ends when time runs out, the screen locks or the computer sleeps.";
 /// Text column: the alert's width less its stripe, icon and margins.
 const COLUMN: f32 = WIDTH - widgets::ALERT_TEXT_X - m::WINDOW_INSET;
 

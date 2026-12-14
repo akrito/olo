@@ -44,6 +44,9 @@ impl Tab {
         match self {
             Self::SignIn => s.security.keys = from.security.keys.clone(),
             Self::ScreenLock => {
+                if s.security.never_lock_by_itself.is_some() {
+                    s.security.never_lock_by_itself = Some(!from.security.automatic_locking());
+                }
                 s.screen_saver.lock = from.screen_saver.lock;
                 s.screen_saver.lock_minutes = from.screen_saver.lock_minutes;
                 s.power.lock_on_display_off = from.power.lock_on_display_off;
@@ -166,50 +169,60 @@ fn sign_in(ui: &mut Ui, st: &mut State) {
 }
 
 fn screen_lock(ui: &mut Ui, sensor: Option<Option<bool>>) {
-    let never = ui.s.security.never_lock_by_itself;
-    ui.bbox("Screen Lock", |ui| {
-        ui.radio("Lock by itself when idle or asleep", !never, |s| s.security.never_lock_by_itself = false);
-        ui.radio("Never lock by itself", never, |s| s.security.never_lock_by_itself = true);
-        // (Shown under Never whichever is chosen, as a problem once it is.)
-        let warning = "Anyone who picks up this computer can use it while it’s on.";
-        if never { ui.problem_note(warning) } else { ui.note(warning) }
+    let supported = ui.s.security.never_lock_by_itself.is_some();
+    let automatic = ui.s.security.automatic_locking();
+    ui.enabled_if(supported, |ui| {
+        ui.bbox("Automatic Locking", |ui| {
+            ui.radio("Lock on sleep and follow the settings below", automatic, |s| s.security.never_lock_by_itself = Some(false));
+            ui.radio("Never lock by itself", !automatic, |s| s.security.never_lock_by_itself = Some(true));
+            let warning = "Anyone who picks up this computer can use it while it’s on.";
+            if automatic {
+                ui.note(warning);
+            } else {
+                ui.problem_note(warning);
+                ui.note("Olo keeps the settings below but pauses automatic locks.");
+            }
+            if !supported {
+                ui.note("Update Olo to turn off automatic locking.");
+            }
+        });
     });
     let saver = ui.s.screen_saver.clone();
     let power = ui.s.power.clone();
     ui.columns(
         |ui| {
-            ui.bbox("Screen Saver", |ui| {
+            ui.bbox_with_reset("Screen Saver", automatic, |ui| {
                 let runs = saver.enabled && saver.run_minutes > 0;
-                ui.enabled_if(runs, |ui| {
+                ui.enabled_if(automatic && runs, |ui| {
                     ui.check("Password lock", saver.lock, |s, on| s.screen_saver.lock = on);
                     ui.enabled_if(saver.lock, |ui| crate::screensaver::minutes_slider(ui, "lock-minutes", "Lock after", saver.lock_minutes, |s, v| s.screen_saver.lock_minutes = v));
                 });
-                if runs {
+                if automatic && runs {
                     ui.note(olo_kit::tr!(
                         "The screen saver starts after {} of inactivity. It can only lock the screen while it’s running. Both timers start together.",
                         crate::power::minutes_text(saver.run_minutes)
                     ));
-                } else {
+                } else if automatic {
                     ui.note("Turn on the screen saver to use its password lock.");
                 }
                 ui.button("Screen Saver…", |_, _| crate::prefs().open("screensaver"));
             });
-            ui.bbox("Sleep and Manual Lock", |ui| {
-                ui.add(StringView::new("Sleep locks the screen. Choose Lock Screen in Deskbar to lock it now.").wrap(true));
-            });
+            ui.note("Choose Lock Screen in Deskbar to lock the screen now.");
         },
         |ui| {
-            ui.bbox("Displays", |ui| {
-                ui.check_wrapped("Lock when the displays turn off", power.lock_on_display_off, |s, on| s.power.lock_on_display_off = on);
+            ui.bbox_with_reset("Displays", automatic, |ui| {
+                ui.enabled_if(automatic, |ui| {
+                    ui.check_wrapped("Lock when the displays turn off", power.lock_on_display_off, |s, on| s.power.lock_on_display_off = on);
+                });
                 let off = |battery| crate::power::minutes_text(power.idle_minutes(battery).0);
                 ui.note(olo_kit::tr!("Display timeout on battery: {}. Plugged in: {}.", off(true), off(false)));
                 ui.button("Power…", |_, _| crate::prefs().handle_args(&["power".into(), "--tab".into(), "Battery & Idle".into()]));
             });
-            ui.bbox("Presence", |ui| match sensor {
+            ui.bbox_with_reset("Presence", automatic, |ui| match sensor {
                 None => ui.note("Checking for a presence sensor…"),
                 Some(None) => ui.note("Olo found no presence sensor."),
                 Some(Some(readable)) => {
-                    crate::power::away_menu(ui);
+                    ui.enabled_if(automatic, crate::power::away_menu);
                     ui.note(if readable { "Change wake and dim settings in Power." } else { "Olo can't read the sensor yet: Olo Doctor installs what it needs." });
                 }
             });

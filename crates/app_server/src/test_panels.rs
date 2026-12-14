@@ -101,6 +101,15 @@ impl Rig {
         output
     }
 
+    /// Stand in for the lock screen. Keep the other end open so the
+    /// server never needs to start the installed locker.
+    pub(crate) fn locker(&mut self) -> std::os::unix::net::UnixStream {
+        let (server, client) = std::os::unix::net::UnixStream::pair().unwrap();
+        let peer = self.state.display_handle.insert_client(server, std::sync::Arc::new(crate::state::ClientState::default())).unwrap();
+        self.state.lock.use_test_locker(peer.id());
+        client
+    }
+
     pub(crate) fn step(&mut self) {
         self.events.dispatch(Duration::from_millis(5), &mut self.state).unwrap();
         self.state.display_handle.flush_clients().unwrap();
