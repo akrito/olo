@@ -10190,7 +10190,7 @@ for i in range(0, len(args), 2):
                 supervisor_fd: -1,
             }
         };
-        let handed = [hand(0, eng.endpoints.root().unwrap()), hand(1, &dir.join("run2").join("olo-armada"))];
+        let handed = [hand(0, eng.endpoints.root().unwrap()), hand(1, &dir.join("alt").join("olo-armada"))];
         // (Taken up with every descriptor this process may have in use but `spare`: its limit
         // lowered to that above the lowest free, and put back. Run b's root is claimed as
         // the daemon's first, which takes one and gives it back: then the watch has one for
@@ -10216,7 +10216,7 @@ for i in range(0, len(args), 2):
         let ino = |p: &Path| std::fs::symlink_metadata(p).ok().map(|m| std::os::unix::fs::MetadataExt::ino(&m));
         let before = ino(&a.daemon_socket());
         std::fs::remove_file(a.daemon_socket()).unwrap();
-        std::fs::remove_dir_all(dir.join("run2")).unwrap();
+        std::fs::remove_dir_all(dir.join("alt")).unwrap();
         let c = open_watched(&eng, "t", "c", &ids[2]);
         until_watched(&eng, "run a's socket made again", 10, &|| ino(&a.daemon_socket()).is_some_and(|i| Some(i) != before));
         // (The tree's notice waited for: the last the look writes, after a's event and b's.)
