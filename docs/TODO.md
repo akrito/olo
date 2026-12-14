@@ -13,6 +13,15 @@ something nobody here has is in "Blocked", with what it waits for.
 
 ## Working on now
 
+- **A Codex progress report appears as the final answer (P1).**
+  With v2026.12.13, two readers saw an idle event while the agent
+  still worked. The answers arrived 193 and 211 seconds later.
+  `be0f0809a` covers an open turn. In a private test on `ef740ea91`,
+  progress stayed after the final answer and a wordless completion
+  reused the previous answer. Never treat commentary or a previous
+  answer as the current final. Test the saved event, `oa last` and
+  `oa wait`, including a late answer, cancellation and a new turn.
+
 - **Quick answers with the terminal locked (Ben, 2026-12-13, D).**
   For a short single question with verified choices, a click sends
   that choice. Nothing starts selected. Other, long replies and
@@ -31,6 +40,9 @@ something nobody here has is in "Blocked", with what it waits for.
   question could let a second digit reach the editor. Keep the claim
   on that occurrence. A conflicting receipt leaves the answer uncertain.
   Never retry a write without proof that nothing was sent.
+  One private run lost the next offer on a repeated question.
+  Check the watcher during a file update and both stale clicks
+  before enabling the controls.
 
 - **Account Pool handoff requests (5a).** Record the affected runs
   across projects, each reason a run must wait and one notice per run.
@@ -41,14 +53,22 @@ something nobody here has is in "Blocked", with what it waits for.
   after an update before allowing new launches. The private tests in
   `47dddb494` keep the launch number for an unanswered start. The
   active hold index in `2f3cb8283` skips released holds without
-  forgetting them. Check pausing as a start begins and recovering
-  without a handoff. Use stand-ins and keep the selector off.
+  forgetting them. The private tests in `5f9e4594a` and
+  `2a61e4062` cover recovery without a handoff and
+  a pause while a start is pending.
+  In `862299818`, the new worker checks which launches
+  actually began. A result or manual exit that arrives during the
+  transfer still needs an owner. Check the producer's evidence on
+  both sides of a failed pause.
+  Use stand-ins and keep automatic selection and stopping off.
 
-- **A still overview keeps drawing (P2).** The headless probe counted
-  60 frames in a second after motion ended. Check wakeups for a
-  preview of a window on another workspace. Keep callbacks working
-  through dragging, display changes and closing. Check that the
-  overview rests again after a change.
+- **Short names for Agent Screens (P2).** Reported Dec 8 and again
+  Dec 14. The list shows the right owner. Stop refuses the name
+  used at creation because it lacks the run ID. Match a short name
+  only in the calling agent's own current run. Keep full IDs and
+  a person's account screens separate. Test two runs with the same
+  name, a stale owner and a missing screen. Handle a help flag
+  before sending a request, including in a list of names.
 
 ### 20:44 UTC, 2026-12-13: Armada's message bar takes typing again after a bundle panel (ARMADA-BAR-TYPING, P1); Armada's Screens tabs in a quarter tile (P3); dates and times stage five, Armada; Account Pool's private quota check (stage three, part c); pull request #73, a window icon that loses its buffer early
 
@@ -21482,14 +21502,6 @@ spaces when another filter changes. Four tests, each failing on main
     text mended. With ARMADA-HOST-3 B (the item file has it).
     Meanwhile the lead keeps its own board lines short, the detail in
     its pin.
-  - [ ] **An agent can't stop its own screen by the name it gave it**
-    (the lead, 2026-12-08, checking Agent Screens for Ben): `oa screen
-    start lead-check` answers `lead-check@1e9d…`; `oa screen stop
-    lead-check` is refused, "screen `lead-check` isn’t `olo-lead`’s",
-    though the list shows it as that agent's. Only the full id stops
-    it (`access.rs`'s `screen_is_for` looks the bare name up as an
-    id). Wanted: an agent's bare name means its own screen of that
-    name, and a refusal that says what is wrong.
   - [ ] **`olo-screen` isn't on the `PATH` of an agent started before
     Agent Screens were set up on the host** (the lead's own session,
     2026-12-08: the skill says to run `olo-screen`, the shell says
@@ -36185,6 +36197,11 @@ people.
 
 ## Done (most recently finished first)
 
+- ~~**A still overview keeps drawing (P2)**~~ (2026-12-14, `9b6e4c20c`).
+  The idle view drew one frame in a second, down from 60. Visible
+  and parked previews each got all 36 frame callbacks. Moving a
+  window across two displays left no stale marks. A shared window
+  still updated, and reading the overview did not wake the displays.
 - ~~**Pin source deadline test (P2)**~~ (2026-12-14, `6e751f4b9`).
   It waits for the retry to publish its result and the timer to
   exit. Ten normal runs and a deliberate assertion failure left
