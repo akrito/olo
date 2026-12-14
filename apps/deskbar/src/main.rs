@@ -5765,6 +5765,39 @@ mod tests {
         Installed { entries, ours: vec!["olo-terminal", "olo-calendar", "olo-slack", "olo-telegram"], preferences: true }
     }
 
+    #[test]
+    fn launcher_names_stay_distinct_for_profiles_and_existing_labels() {
+        let entries = vec![
+            entry("terminal", "Terminal", "gnome-terminal --profile=work"),
+            entry("gnome-terminal", "Terminal", "gnome-terminal --profile=home"),
+            entry("org.gnome.Console", "Terminal", "kgx"),
+            entry("unchanged", "Terminal (GNOME)", "console"),
+            entry("other", "Terminal (terminal)", "other"),
+            entry("flat", "Terminal", "flatpak run --command= org.example.One"),
+            entry("blank", "Terminal", "flatpak run \"--command=   \" org.example.Blank"),
+            entry("second", "Terminal", "flatpak run --command=term org.example.Two"),
+        ];
+        let menu = |entries| {
+            let mut rows = commands(&other_applications(&installed(entries)));
+            rows.sort();
+            rows
+        };
+        let labels = menu(entries.clone());
+        assert_eq!(labels, menu(entries.into_iter().rev().collect()));
+        for (id, expected) in [
+            ("unchanged", "Terminal (GNOME)"),
+            ("other", "Terminal (terminal)"),
+            ("terminal", "Terminal (terminal.desktop)"),
+            ("gnome-terminal", "Terminal (gnome-terminal)"),
+            ("org.gnome.Console", "Terminal (kgx)"),
+            ("flat", "Terminal (flat)"),
+            ("blank", "Terminal (blank)"),
+            ("second", "Terminal (term)"),
+        ] {
+            assert!(labels.contains(&(expected.into(), format!("desktop:{id}"))), "{labels:?}");
+        }
+    }
+
     /// Fedora's GNOME Terminal and a Slack web app are listed beside
     /// Olo's Terminal and Slack (issue #74). Olo's keep their names, and
     /// each other app says where it comes from. Every app stays in the

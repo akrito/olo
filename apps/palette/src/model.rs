@@ -108,7 +108,7 @@ pub fn key_of(item: &Item, front_app: &str) -> Option<String> {
     }
     match &item.action {
         Action::Menu { command, .. } => Some(format!("menu:{front_app}:{command}")),
-        Action::Activate(_) => Some(format!("window:{}", item.subtitle)),
+        Action::Activate(_) => item.app_id.as_ref().map(|id| format!("window:{id}")),
         _ => None,
     }
 }

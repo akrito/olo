@@ -5,34 +5,55 @@
 //! Olo's apps. Olo's apps keep their names, and the other app gets where
 //! it comes from after its own: "Terminal (GNOME)", "Slack (web app)".
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use olo_xdg::desktop_entry::DesktopEntry;
 
-/// The names `entries` are listed by, in their order. An entry keeps its
-/// own name unless an installed Olo app is listed under the same name
-/// (`ours`: those apps' names as the list shows them, in the language
-/// chosen). Letter case doesn't count. Then the entry's name is followed
-/// by where the app comes from (`origins`): "web app" for one a browser
-/// installed, "GNOME" or "KDE" for their apps, "Flatpak" or "Snap" for
-/// one installed that way, or else the program it starts. When two
-/// entries of the same name would read the same, the next of their
-/// origins tells them apart.
+/// Deskbar and the Palette show these labels in the order of `entries`.
+/// Olo keeps its translated names. If another app shares a name, prefer
+/// its source ("GNOME", "web app"), then its program or desktop ID.
 pub fn others_named(entries: &[&DesktopEntry], ours: &[&str]) -> Vec<String> {
-    let ours: HashSet<String> = ours.iter().map(|n| n.trim().to_lowercase()).collect();
-    let keys: Vec<String> = entries.iter().map(|e| e.name.trim().to_lowercase()).collect();
-    let origins: Vec<Vec<String>> = entries.iter().zip(&keys).map(|(e, k)| if ours.contains(k) { origins(e) } else { Vec::new() }).collect();
-    let mut names = Vec::with_capacity(entries.len());
+    let key = |name: &str| name.trim().to_lowercase();
+    let mut used: HashSet<_> = ours.iter().map(|n| key(n)).collect();
+    let mut names: Vec<_> = entries.iter().map(|e| e.name.clone()).collect();
+    let mut groups: HashMap<_, Vec<usize>> = HashMap::new();
     for (i, e) in entries.iter().enumerate() {
-        if origins[i].is_empty() {
-            names.push(e.name.clone());
+        groups.entry(key(&e.name)).or_default().push(i);
+    }
+
+    // Reserve every unchanged label before assigning any suffix. For
+    // example, an entry can already be called "Terminal (GNOME)".
+    let mut pending = Vec::new();
+    for (name, group) in groups {
+        if group.len() == 1 && used.insert(name) {
             continue;
         }
-        // Its first origin no other entry of its name has.
-        let twins: Vec<&Vec<String>> = (0..entries.len()).filter(|&j| j != i && keys[j] == keys[i]).map(|j| &origins[j]).collect();
-        let own = &origins[i];
-        let from = own.iter().find(|o| twins.iter().all(|t| !t.contains(o))).unwrap_or(&own[own.len() - 1]);
-        names.push(crate::tr!("{} ({})", e.name, from));
+        let mut counts = HashMap::new();
+        let choices: Vec<_> = group.into_iter().map(|i| (i, origins(entries[i]))).collect();
+        for (_, options) in &choices {
+            for o in options {
+                *counts.entry(key(o)).or_insert(0) += 1;
+            }
+        }
+        for (i, mut options) in choices {
+            options.retain(|o| counts[&key(o)] == 1 || *o == entries[i].id);
+            pending.push((i, options));
+        }
+    }
+    // Desktop IDs are unique. Use the same tie breaker even when two
+    // profiles launch the same program or the directory order changes.
+    pending.sort_unstable_by_key(|(i, _)| &entries[*i].id);
+    for (i, mut options) in pending {
+        let e = entries[i];
+        options.push(format!("{}.desktop", e.id));
+        let candidates = options.into_iter().chain((2..).map(|n| format!("{}.desktop #{n}", e.id)));
+        for origin in candidates {
+            let label = crate::tr!("{} ({})", e.name, origin);
+            if used.insert(key(&label)) {
+                names[i] = label;
+                break;
+            }
+        }
     }
     names
 }
@@ -45,7 +66,7 @@ pub fn others_named(entries: &[&DesktopEntry], ours: &[&str]) -> Vec<String> {
 fn origins(e: &DesktopEntry) -> Vec<String> {
     let words = e.exec_words();
     // (Past `env VAR=value`.)
-    let mut command = words.iter().map(String::as_str).skip_while(|w| *w == "env" || (w.contains('=') && !w.starts_with('-')));
+    let mut command = words.iter().map(String::as_str).skip_while(|w| w.rsplit('/').next() == Some("env") || (w.contains('=') && !w.starts_with('-')));
     let written = command.next().unwrap_or_default();
     let file = |path: &str| path.rsplit('/').next().unwrap_or(path).to_owned();
     let rest: Vec<&str> = command.collect();
@@ -72,12 +93,12 @@ fn origins(e: &DesktopEntry) -> Vec<String> {
     let name = said(&e.name);
     let mut out: Vec<String> = Vec::with_capacity(3);
     for o in [from, program, Some(e.id.clone())].into_iter().flatten() {
-        if said(&o) != name && !out.contains(&o) {
+        if !o.trim().is_empty() && said(&o) != name && !out.contains(&o) {
             out.push(o);
         }
     }
-    if out.is_empty() {
-        out.push(if written.is_empty() { e.id.clone() } else { written.to_owned() });
+    if out.is_empty() && written.contains('/') {
+        out.push(written.to_owned());
     }
     out
 }

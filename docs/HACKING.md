@@ -26592,7 +26592,10 @@ put it away.
   listed in the language chosen, and found by their English names too.
   Their windows' rows name the app the same way. Other apps are named as
   Deskbar's Other Applications names them (`app_names::others_named`),
-  so GNOME's Terminal is "Terminal (GNOME)" beside Olo's. `Found::Fixed`
+  so GNOME's Terminal is "Terminal (GNOME)" beside Olo's. Window
+  subtitles use the same labels. The Palette matches open windows
+  and remembers choices by app or desktop ID. That keeps the two
+  calendars apart even when both are called "Agenda" in Dutch. `Found::Fixed`
   carries the language the names were made in. If Olo's language has
   changed since then, the palette lists the applications again as it
   opens.
@@ -29919,9 +29922,11 @@ Any other app is named by the program it starts ("Terminal
 app's name is skipped, so Slack's own app, which runs `slack`, is
 "Slack (/usr/bin/slack)" rather than "Slack (slack)". When two entries
 would read the same, the next of these tells them apart ("Terminal
-(gnome-terminal)", "Terminal (ptyxis)").
+(gnome-terminal)", "Terminal (ptyxis)"). The kit reserves unchanged
+names first. If a label is taken, it tries the next source, then the
+desktop file name. It breaks ties in desktop ID order.
 Olo's apps keep their names, and each entry still starts its own
-program (`desktop:ID`). An app whose Olo namesake isn't installed keeps
+program (`desktop:ID`). An app with a unique name keeps
 its own name.
 
 **AppImages** (`olo_appimage`, crates/appimage, shared with Tracker):

@@ -1370,12 +1370,9 @@ pub fn draw_phone(g: &mut Painter, r: Bounds<Pixels>, p: &Palette, phone: &olo_p
 }
 
 #[cfg(test)]
-#[path = "../../../tools/dev/test_language.rs"]
-mod test_language;
-
-#[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_language;
     use olo_protocol::ClockSettings;
 
     /// A path in the runtime folder itself is followed only where it's

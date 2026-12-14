@@ -3,6 +3,7 @@
 //! or the disk runs on a worker thread.
 
 use std::{
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, mpsc},
     time::Duration,
@@ -129,6 +130,8 @@ pub struct Item {
     pub kind: Kind,
     pub title: String,
     pub subtitle: String,
+    /// Launchers and windows share this ID even when the language changes.
+    pub app_id: Option<String>,
     /// Keys as a Mac shows them ("⌃⌘←").
     pub keys: Option<String>,
     pub icon: Option<String>,
@@ -140,7 +143,12 @@ pub struct Item {
 
 impl Item {
     pub fn new(kind: Kind, title: impl Into<String>, action: Action) -> Item {
-        Item { kind, title: title.into(), subtitle: String::new(), keys: None, icon: None, keywords: String::new(), action, enabled: true }
+        let app_id = match (&kind, &action) {
+            (Kind::Application, Action::Spawn(args)) => args.first().and_then(|bin| olo_xdg::apps::app_id_of(bin)),
+            (Kind::Application, Action::Launch(_, e)) => Some(format!("desktop:{}", e.id)),
+            _ => None,
+        };
+        Item { kind, app_id, title: title.into(), subtitle: String::new(), keys: None, icon: None, keywords: String::new(), action, enabled: true }
     }
     pub fn subtitle(mut self, s: impl Into<String>) -> Item {
         self.subtitle = s.into();
@@ -315,7 +323,12 @@ fn applications(entries: Vec<desktop_entry::DesktopEntry>, ours: &[&str]) -> Vec
     }
     items.push(Item::new(Kind::Application, tr("Preferences"), Action::Spawn(vec!["olo-preferences".into()])).icon("preferences").keywords("preferences settings"));
     // Our own apps' entries are listed already.
-    let others: Vec<_> = entries.into_iter().filter(|e| !e.no_display && e.command().is_some_and(|cmd| !ours.iter().any(|b| cmd.split_whitespace().next().is_some_and(|c| c.ends_with(b))))).collect();
+    let others: Vec<_> = entries
+        .into_iter()
+        .filter(|e| {
+            !e.no_display && e.exec_words().first().and_then(|exe| Path::new(exe).file_name()).is_some_and(|file| !ours.iter().any(|bin| file == *bin))
+        })
+        .collect();
     let names = {
         let shown: Vec<&str> = items.iter().map(|i| i.title.as_str()).collect();
         olo_kit::app_names::others_named(&others.iter().collect::<Vec<_>>(), &shown)
@@ -341,6 +354,40 @@ fn deskbar_fold_item(spot: olo_protocol::deskbar::Spot, folded: bool, group: &st
     } else {
         ("Hide Deskbar", olo_kit::words::tr("Deskbar folds only at the top right, where it covers no window.").to_owned(), false)
     }
+}
+
+fn window_item(w: &WindowInfo, entries: &[desktop_entry::DesktopEntry]) -> Item {
+    let (app, icon, english, id) = match our_app(&w.app_id) {
+        Some((name, icon)) => {
+            let short = w.app_id.strip_prefix("olo.").unwrap_or(&w.app_id);
+            (olo_kit::words::tr(name).to_owned(), Some(icon.to_owned()), name, Some(format!("olo.{short}")))
+        }
+        None => match desktop_entry::find_among(entries, &w.app_id) {
+            Some(e) => (e.name.clone(), e.icon.clone(), "", Some(format!("desktop:{}", e.id))),
+            None => (w.app_id.clone(), None, "", (!w.app_id.is_empty()).then(|| format!("wayland:{}", w.app_id))),
+        },
+    };
+    let keywords = if w.name.is_some() { format!("window switch {app} {english} {}", w.title) } else { format!("window switch {app} {english}") };
+    let mut item = Item::new(Kind::Window, w.name.as_ref().unwrap_or(&w.title).clone(), Action::Activate(w.id)).subtitle(app).keywords(keywords);
+    item.app_id = id;
+    item.icon = icon.or(Some("application".into()));
+    item
+}
+
+/// Either the window list or the launchers can arrive first. Use the
+/// launcher's qualified name without changing the window's title or action.
+pub fn label_windows(context: &mut [Item], fixed: &[Item]) {
+    let names: HashMap<_, _> = fixed.iter().filter_map(|i| i.app_id.as_deref().map(|id| (id, &i.title))).collect();
+    for w in context.iter_mut().filter(|i| i.kind == Kind::Window) {
+        if let Some(title) = w.app_id.as_deref().and_then(|id| names.get(id)) {
+            w.subtitle.clone_from(title);
+        }
+    }
+}
+
+pub fn open_apps<'a>(items: impl Iterator<Item = &'a Item>) -> impl Fn(&Item) -> bool + 'a {
+    let open: HashSet<&str> = items.filter(|i| i.kind == Kind::Window).filter_map(|i| i.app_id.as_deref()).collect();
+    move |item| item.kind == Kind::Window || (item.kind == Kind::Application && item.app_id.as_deref().is_some_and(|id| open.contains(id)))
 }
 
 /// The windows, and app_server's shortcuts with their keys now.
@@ -407,21 +454,10 @@ pub fn context() -> (Option<WindowInfo>, Vec<Item>) {
         items.push(item);
     }
     items.extend(text_items(profile.platform, front.is_some()));
+    let entries = desktop_entry::all_cached();
     // The one in front last: switching to it does nothing.
     for w in windows.iter().filter(|w| !w.focused).chain(windows.iter().filter(|w| w.focused)) {
-        // (Olo's app by its name as its own row says it: in the language
-        // chosen, found by its English name too.)
-        let (app, icon, english) = match our_app(&w.app_id) {
-            Some((name, icon)) => (olo_kit::words::tr(name).to_owned(), Some(icon.to_owned()), name),
-            None => match desktop_entry::find(&w.app_id) {
-                Some(e) => (e.name, e.icon, ""),
-                None => (w.app_id.clone(), None, ""),
-            },
-        };
-        let keywords = if w.name.is_some() { format!("window switch {app} {english} {}", w.title) } else { format!("window switch {app} {english}") };
-        let mut item = Item::new(Kind::Window, w.name.as_ref().unwrap_or(&w.title).clone(), Action::Activate(w.id)).subtitle(app.clone()).keywords(keywords);
-        item.icon = icon.or(Some("application".into()));
-        items.push(item);
+        items.push(window_item(w, &entries));
     }
     items.extend(rex_session_items());
     (front, items)
@@ -850,9 +886,9 @@ pub fn ranked_with<'a>(words: &[String], items: impl Iterator<Item = &'a Item>, 
     let mut scored: Vec<(i32, &Item, usize)> = found.iter().zip(scores).enumerate().map(|(n, ((item, _), s))| (s, *item, n)).collect();
     // An app's open windows come just before the app: switching to one
     // is likelier wanted than another window.
-    let apps: Vec<(&str, i32)> = scored.iter().filter(|(_, i, _)| i.kind == Kind::Application).map(|(s, i, _)| (i.title.as_str(), *s)).collect();
+    let apps: HashMap<_, _> = scored.iter().filter(|(_, i, _)| i.kind == Kind::Application).filter_map(|(s, i, _)| i.app_id.as_deref().map(|id| (id, *s))).collect();
     for (s, item, _) in scored.iter_mut().filter(|(_, i, _)| i.kind == Kind::Window) {
-        if let Some((_, a)) = apps.iter().find(|(t, _)| *t == item.subtitle) {
+        if let Some(a) = item.app_id.as_deref().and_then(|id| apps.get(id)) {
             *s = (*s).max(a + 1);
         }
     }
@@ -1184,6 +1220,83 @@ mod tests {
         assert!(event_items(&cals, &|_: &str| true, "review", &now, false).is_empty());
     }
 
+    #[test]
+    fn launcher_names_match_the_program_and_keep_the_desktop_action() {
+        let entry = |id: &str, name: &str, exec: &str| desktop_entry::DesktopEntry { id: id.into(), name: name.into(), exec: Some(exec.into()), ..Default::default() };
+        let items = applications(
+            vec![
+                entry("demo", "Terminal", "/opt/demo-olo-terminal"),
+                entry("system", "Terminal", "\"/opt/Our Apps/olo-terminal\" --new-window"),
+                entry("google-chrome", "Google Chrome", "/usr/bin/google-chrome-stable %U"),
+            ],
+            &["olo-terminal", "olo-chrome"],
+        );
+        let launches: Vec<_> = items.iter().filter_map(|i| match &i.action {
+            Action::Launch(_, entry) => Some((i.title.as_str(), entry.id.as_str())),
+            _ => None,
+        }).collect();
+        assert_eq!(launches, [("Terminal (demo-olo-terminal)", "demo"), ("Google Chrome (google-chrome-stable)", "google-chrome")]);
+    }
+
+    #[test]
+    fn launcher_names_keep_the_two_open_agendas_apart() {
+        use crate::{Scope, model, rank};
+        super::test_language::in_language("nl", || {
+            let desktop = desktop_entry::DesktopEntry {
+                id: "org.gnome.Calendar".into(),
+                name: "Agenda".into(),
+                exec: Some("gnome-calendar".into()),
+                ..Default::default()
+            };
+            let apps = applications(vec![desktop.clone()], &["olo-calendar"]);
+            let window = |id: u64, app: &str| {
+                let w = serde_json::from_value(serde_json::json!({
+                    "id": id, "app_id": app, "name": "Garden", "title": "Workshop",
+                    "workspace": 1, "minimized": false, "focused": false
+                })).unwrap();
+                let mut item = window_item(&w, std::slice::from_ref(&desktop));
+                let fixed = applications(vec![desktop.clone()], &["olo-calendar"]);
+                label_windows(std::slice::from_mut(&mut item), &fixed);
+                item
+            };
+            let theirs = window(5, "org.gnome.Calendar");
+            let ours = window(7, "olo.calendar");
+            let ranker = model::Ranker::load_from(model::baseline());
+            let words = rank::words("agenda");
+            let now = model::Now::new(0, "agenda", "");
+            let first = |scope: Scope, windows: &[Item]| {
+                let open = open_apps(windows.iter());
+                let found = ranked_with(&words, apps.iter().chain(windows).filter(|i| scope.has(i)), |found| {
+                    let rows: Vec<_> = found.iter().map(|(i, s)| ranker.features(i, *s, words.len(), open(i), &now)).collect();
+                    ranker.scores(&rows).iter().map(|s| (s * 100.0).round() as i32).collect()
+                });
+                found[0].1.action.clone()
+            };
+            let only = std::slice::from_ref(&theirs);
+            let pair = [theirs.clone(), ours.clone()];
+            assert_eq!(first(Scope::Olo, only), Action::Spawn(vec!["olo-calendar".into()]));
+            assert!(matches!(first(Scope::Apps, only), Action::Launch(_, e) if e.id == desktop.id));
+            assert_eq!(first(Scope::Olo, std::slice::from_ref(&ours)), Action::Activate(7));
+            assert_eq!(first(Scope::Olo, &pair), Action::Activate(7));
+            assert!(matches!(first(Scope::Apps, &pair), Action::Launch(_, e) if e.id == desktop.id));
+            let open = open_apps(only.iter());
+            assert!(!open(&apps[0]));
+            assert!(open(apps.iter().find(|i| other_app(i)).unwrap()));
+            assert_eq!(theirs.title, "Garden");
+            assert_eq!(theirs.subtitle, "Agenda (GNOME)");
+            assert_eq!(ranked(&rank::words("workshop"), only.iter(), |_| 0)[0].1.action, Action::Activate(5));
+            let key = model::key_of(&ours, "").unwrap();
+            assert_ne!(Some(&key), model::key_of(&theirs, "").as_ref());
+            olo_kit::words::set("en");
+            let english = window(8, "olo.calendar");
+            assert_eq!(english.subtitle, "Calendar");
+            assert_eq!(model::key_of(&english, ""), Some(key));
+            let external = window(9, "org.gnome.Calendar");
+            assert_eq!(external.subtitle, "Agenda");
+            assert_eq!(model::key_of(&external, ""), model::key_of(&theirs, ""));
+        });
+    }
+
     /// In German, Olo's apps are listed by their German names and still
     /// found by their English ones. GNOME's Calendar, also "Kalender" in
     /// German, says where it comes from, and both start their own
@@ -1334,7 +1447,12 @@ mod tests {
     #[test]
     fn open_windows_before_their_app() {
         let app = Item::new(Kind::Application, "StyledEdit", Action::Spawn(vec!["olo-styled-edit".into()])).keywords("styled-edit");
-        let w = |id, title: &str| Item::new(Kind::Window, title, Action::Activate(id)).subtitle("StyledEdit").keywords("window switch styledit");
+        let app_id = app.app_id.clone();
+        let w = |id, title: &str| {
+            let mut w = Item::new(Kind::Window, title, Action::Activate(id)).subtitle("StyledEdit").keywords("window switch styledit");
+            w.app_id = app_id.clone();
+            w
+        };
         let other = Item::new(Kind::Window, "styledit notes", Action::Activate(9)).subtitle("Terminal");
         let items = [app, w(2, "zeta.txt"), w(1, "alpha.txt"), other];
         let titles: Vec<String> = ranked(&crate::rank::words("styled"), items.iter(), |_| 0).into_iter().map(|(_, i)| i.title).collect();

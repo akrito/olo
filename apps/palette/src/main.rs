@@ -519,6 +519,7 @@ impl Palette {
             answer: None,
             geo: Geo::default(),
         };
+        sources::label_windows(&mut p.context, &p.fixed);
         p.refresh();
         p
     }
@@ -607,14 +608,14 @@ impl Palette {
             let typed = query.trim().to_lowercase();
             let front_app = self.front.as_ref().map(|f| f.app_id.clone()).unwrap_or_default();
             let now = model::Now::new(Recents::now(), &typed, &front_app);
-            let open: std::collections::HashSet<&str> = self.context.iter().chain(self.fixed.iter()).filter(|i| i.kind == Kind::Window).map(|i| i.subtitle.as_str()).collect();
+            let open = sources::open_apps(self.context.iter().chain(self.fixed.iter()));
             let ranker = self.ranker.lock().unwrap_or_else(|e| e.into_inner());
             let ranker = &*ranker;
             let mut rows: Vec<[f32; model::F]> = Vec::new();
             let by_model = |found: &[(&Item, i32)]| -> Vec<i32> {
                 rows = found
                     .iter()
-                    .map(|(item, s)| ranker.features(item, *s, words.len(), item.kind == Kind::Window || (item.kind == Kind::Application && open.contains(item.title.as_str())), &now))
+                    .map(|(item, s)| ranker.features(item, *s, words.len(), open(item), &now))
                     .collect();
                 ranker.scores(&rows).iter().map(|v| (v * 100.0).round() as i32).collect()
             };
@@ -1121,7 +1122,10 @@ impl View for Palette {
 
     fn message(&mut self, message: Msg, cx: &mut Cx<Self>) {
         match message {
-            Msg::Fixed(items) => self.fixed = items,
+            Msg::Fixed(items) => {
+                self.fixed = items;
+                sources::label_windows(&mut self.context, &self.fixed);
+            }
             Msg::Found(Found::Menus(items)) => self.menus = items,
             Msg::Found(Found::Files(n, items)) if n == self.asked => self.files = items,
             Msg::Found(Found::Passwords(n, version, items)) if n == self.asked && self.password_version == Some(version) && self.shared.workers.search.current() == Some(version) => {
