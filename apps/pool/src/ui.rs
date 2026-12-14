@@ -2186,6 +2186,9 @@ fn page_height(vp: olo_kit::Size<Pixels>) -> f32 {
 /// table's head and two rows.
 const RECENT_LEAST: f32 = m::LABEL_ROW + 6.0 + 3.0 * (DETAIL_ROW + 6.0) + 2.0;
 
+// Allow a name up to gpt-5.4-codex, including its dot and insets.
+const MODEL_CAP: f32 = 88.0;
+
 fn direct_use(d: &DirectUse) -> String {
     let client = match d.provider {
         Provider::Claude => "Claude Code (Anthropic)",
@@ -2205,6 +2208,10 @@ fn direct_use(d: &DirectUse) -> String {
 
 fn small_width(text: &str) -> f32 {
     f32::from(style::text_width(text.to_owned(), style::SMALL_SIZE, style::ui_font(FontWeight::NORMAL))).ceil()
+}
+
+fn request_heading_width(label: &'static str) -> f32 {
+    f32::from(style::text_width(label, style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + 4.0
 }
 
 struct LegendLine<'a> {
@@ -4421,7 +4428,18 @@ impl PoolWindow {
         let vp_w = f32::from(vp.width);
         let vp_h = f32::from(vp.height);
         let compact_h = vp_h < 520.0;
-        let two_col = compact_h && vp_w >= 560.0;
+        let h24 = olo_kit::when::twenty_four_hour();
+        let left_w = (vp_w * 0.41).clamp(244.0, 480.0);
+        let table_width = |width: f32| width - 4.0 - widgets::SCROLL_BAR - 2.0 * m::TIGHT;
+        let beside = table_width(page_width(vp) - left_w - 20.0);
+        // The clock without its weekday, the model and the Status heading
+        // must fit beside the chart. Measure both morning and afternoon
+        // so crossing noon or receiving a request cannot move the chart.
+        let two_col = compact_h && vp_w >= 560.0 && {
+            let clock = |hour| small_width(&olo_kit::when::civil_time(hour, 58, None, h24)) + 1.0;
+            let time = clock(11).max(clock(23)).max(request_heading_width(olo_kit::tr!("Time")));
+            beside >= time + MODEL_CAP + request_heading_width(olo_kit::tr!("Status")) + 2.0 * 11.0
+        };
         // Short two-column tiles (quarter / horizontal half / horizontal
         // third): the chart's heading and the Span pop-up on the left
         // column's top row, level with "Recent Requests" on the right.
@@ -4472,7 +4490,6 @@ impl PoolWindow {
         let series: Vec<Series> = draw_order.iter().map(|&i| Series::new(clients_list[i].clone(), client_color(p, &clients_list[i]), Rc::new(lines[i].clone())).fill(false)).collect();
         let fmt = |v: f64| if v >= 10.0 || (v - v.round()).abs() < 1e-6 { format!("{v:.0}/min") } else { format!("{v:.1}/min") };
         let span_secs = (span_mins * 60) as f64;
-        let h24 = olo_kit::when::twenty_four_hour();
         let graph = Graph::new(format!("pool-activity-{span_name}"), series, t as f64 + span_secs * 0.015)
             .span(span_secs)
             .grid(grid_secs)
@@ -4481,7 +4498,6 @@ impl PoolWindow {
             .x_labels(move |sec| ClockLabel::Tick.format(sec as i64, h24))
             .smooth(false);
 
-        let left_w = (vp_w * 0.41).clamp(244.0, 480.0);
         let room = if two_col { left_w } else { page_width(vp) };
         let stack_legend = if two_col { left_w < 380.0 } else { vp_w < 860.0 && !short_one_col };
         let compact_inline = (two_col && !stack_legend) || short_one_col;
@@ -4521,7 +4537,9 @@ impl PoolWindow {
         let max_name = (space - widest(&|l| l.stats_width(compact, with_tokens))).max(0.0);
         let mut legend_widths = Vec::new();
         for line in lines {
-            let width = if stack_legend { name_w } else { small_width(line.client) }.min(max_name);
+            // A fractional pixel lost to rounding can turn Codex into Cod…
+            // even when the label has the full measured width in points.
+            let width = if stack_legend { name_w } else { small_width(line.client) + 1.0 }.min(max_name);
             let stats_w = line.stats_width(compact, with_tokens);
             legend_widths.push(7.0 + 6.0 + width + gap + stats_w);
             let item = line.draw(width, gap, compact, with_tokens, p, sec_panel);
@@ -4569,8 +4587,7 @@ impl PoolWindow {
 
         // (The page's own width: 8 points more had a column the table
         // hadn't room for; Astra's review, 2026-11-28.)
-        let well_w = if two_col { page_width(vp) - left_w - 20.0 } else { page_width(vp) };
-        let inner_w = well_w - 4.0 - widgets::SCROLL_BAR - 2.0 * m::TIGHT;
+        let inner_w = if two_col { beside } else { table_width(page_width(vp)) };
         let recent = recent_requests(pool, since, RECENT_TABLE_LIMIT);
         let direct = &combined.direct[combined.direct.partition_point(|d| d.at < since)..];
         let recent_well = self.recent_requests_well(&live, &recent, direct, inner_w, t_ms, span_name, p, cx);
@@ -4638,9 +4655,8 @@ impl PoolWindow {
         let sec_panel = secondary_ink(p, p.panel_background);
         let sec_list = secondary_ink(p, p.list_background);
         let account_w = 88.0;
-        let header_width = |text| f32::from(style::text_width(text, style::SMALL_SIZE, style::ui_font(FontWeight::BOLD))).ceil() + 4.0;
-        let in_w = header_width(olo_kit::tr!("Input")).max(42.0);
-        let out_w = header_width(olo_kit::tr!("Output")).max(38.0);
+        let in_w = request_heading_width(olo_kit::tr!("Input")).max(42.0);
+        let out_w = request_heading_width(olo_kit::tr!("Output")).max(38.0);
         let running = olo_kit::tr!("Running");
         let live_text = live.iter().map(|o| {
             let status = if o.started_ms > 0 { format!("{running} · {}", duration((t_ms - o.started_ms).max(0) as u64)) } else { running.to_owned() };
@@ -4657,7 +4673,7 @@ impl PoolWindow {
             })
             .collect();
         // Time fills its column, with one point for the pixel grid.
-        let time_width = |rows: &[RequestLabels]| rows.iter().map(|r| small_width(&r.time) + 1.0).fold(header_width(olo_kit::tr!("Time")), f32::max);
+        let time_width = |rows: &[RequestLabels]| rows.iter().map(|r| small_width(&r.time) + 1.0).fold(request_heading_width(olo_kit::tr!("Time")), f32::max);
         let mut time_w = time_width(&cells);
         // Reserve a stable allowance for picking columns. The cell itself
         // takes what its words need, including the whole HTTP code.
@@ -4670,13 +4686,12 @@ impl PoolWindow {
         let available = inner_w - 2.0 * 11.0 - io - if show_account_col { account_w + 11.0 } else { 0.0 };
         // A notice spans all columns after Time.
         let requests = live.len() + recent.len();
-        let status_width = |rows: &[RequestLabels]| rows[..requests].iter().map(|r| small_width(&r.status)).fold(header_width(olo_kit::tr!("Status")), f32::max);
+        let status_width = |rows: &[RequestLabels]| rows[..requests].iter().map(|r| small_width(&r.status)).fold(request_heading_width(olo_kit::tr!("Status")), f32::max);
         let mut status_w = status_width(&cells);
         // Measure names only when a short row would squeeze Model. Allow
         // for the dot, gap, right inset and one point for pixel rounding.
         // At 88 points the column fits gpt-5.4-codex. A longer name can
         // shorten here without making the table drop more information.
-        const MODEL_CAP: f32 = 88.0;
         let mut model_w = model_heading;
         let timer = if live.is_empty() { 0.0 } else { small_width(&format!("{running} · 88.8s")) };
         if available - time_w - status_w.max(timer) < MODEL_CAP {

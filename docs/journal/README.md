@@ -4,6 +4,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-14
+
+### A wide clock in Token Pool
+
+*06:24* — At 560 × 360 points, a wide clock could leave only “claud…” of the model name. Activity now puts the table below the chart when the columns need more room. Both demo windows use the same extended Hindi clock format to show the change.
+
+![A wide clock in Token Pool](2026-12-14/062455-a-wide-clock-in-token-pool.png)
+
 ## 2026-12-13
 
 ### The terminal lock beside Actions

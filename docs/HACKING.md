@@ -32779,7 +32779,13 @@ nothing about remote machines or anything"). The app shows and manages
 this computer's pool and nothing else: no Machines tab, no hosts, no
 syncing by itself. A Rex host's pool is managed in Olo Rex Client.
 
-**Activity.** Recent Requests measures Status in the window's language.
+**Activity.** In a short window the chart and Recent Requests sit
+side by side only when the table can fit the local clock without its
+weekday, Model and the Status heading. Both morning and afternoon
+count, so the chart stays put at noon. Otherwise the table takes the
+full width below the chart, or alone if the chart cannot fit above it.
+
+Recent Requests measures Status in the window's language.
 The column can use the spare room on the right. As the table narrows,
 Input and Output go together, then Account. Model keeps room for the
 widest name shown, up to 88 points including the dot and insets. A
