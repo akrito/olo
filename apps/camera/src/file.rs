@@ -1,25 +1,18 @@
-//! A capture's file before the capture is whole: made in its folder
-//! without a name (`O_TMPFILE`), and named only once the photo or video
-//! is complete, from its open descriptor. A capture given up (an error,
-//! a cancel, a video with no frame, the program ending) leaves nothing,
-//! and nothing is removed by a name that another file may have taken
-//! since. Where the folder's file system can't make a file without a
-//! name, the file is made in a private folder of Camera's beside it
-//! (mode 0700, `.olo-camera-…`) and named from its descriptor the same
-//! way, so a file put at its name there is never named in its place; the
-//! private folder goes once it is done. Where neither can be done (a
-//! file system without hard links, FAT), the capture fails rather than
-//! be named some other way.
+//! Camera publishes the completed file by descriptor, without replacing
+//! an existing destination. It prefers an unnamed file. On filesystems
+//! without O_TMPFILE it stages the capture in a private directory and
+//! checks the file and directory identities before cleanup. Both paths
+//! need hard links.
 
 use std::{
-    ffi::CString,
-    fs::{DirBuilder, File, OpenOptions},
+    ffi::{CStr, CString},
+    fs::{File, OpenOptions},
     io,
     os::{
-        fd::AsRawFd as _,
+        fd::{AsRawFd as _, FromRawFd as _},
         unix::{
             ffi::OsStrExt as _,
-            fs::{DirBuilderExt as _, OpenOptionsExt as _},
+            fs::{MetadataExt as _, OpenOptionsExt as _},
         },
     },
     path::{Path, PathBuf},
@@ -27,50 +20,90 @@ use std::{
 
 /// A capture's file, without a name until [`Provisional::name`].
 pub struct Provisional {
+    // Keep both inodes open until cleanup has checked the names.
+    _private: Option<Private>,
     file: File,
     place: Place,
-    /// The private folder the file was made in, where the file system
-    /// can't make one without a name: the file is [`STAGED`] there. Held
-    /// for its removal, after the file's, as this goes.
-    _private: Option<Private>,
 }
 
-/// The file's name in its private folder.
-const STAGED: &str = "capture";
+const STAGED: &CStr = c"capture";
 
-/// A private folder of Camera's (mode 0700), opened.
 struct Private {
-    path: PathBuf,
+    parent: File,
+    name: CString,
     dir: File,
+    created: Option<(libc::dev_t, libc::ino_t)>,
+}
+
+fn identity(dir: &File, name: &CStr) -> Option<(libc::dev_t, libc::ino_t)> {
+    let mut stat = std::mem::MaybeUninit::uninit();
+    // SAFETY: name and dir live through the call. Only success initializes stat.
+    unsafe {
+        if libc::fstatat(dir.as_raw_fd(), name.as_ptr(), stat.as_mut_ptr(), libc::AT_SYMLINK_NOFOLLOW) != 0 {
+            return None;
+        }
+        let stat = stat.assume_init();
+        Some((stat.st_dev, stat.st_ino))
+    }
 }
 
 impl Private {
-    /// A new one in `dir`.
     fn new(dir: &Path) -> io::Result<Private> {
+        let parent = OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_DIRECTORY).open(dir)?;
         let unique = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
         for n in 0..100u32 {
-            let path = dir.join(format!(".olo-camera-{}-{unique:x}-{n}", std::process::id()));
-            match DirBuilder::new().mode(0o700).create(&path) {
-                Ok(()) => {
-                    let dir = OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW).open(&path)?;
-                    return Ok(Private { path, dir });
+            let name = CString::new(format!(".olo-camera-{}-{unique:x}-{n}", std::process::id()))?;
+            // SAFETY: parent is open and name is a single NUL-terminated component.
+            if unsafe { libc::mkdirat(parent.as_raw_fd(), name.as_ptr(), 0o700) } != 0 {
+                let e = io::Error::last_os_error();
+                if e.kind() == io::ErrorKind::AlreadyExists {
+                    continue;
                 }
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(e),
+                return Err(e);
             }
+            // SAFETY: same live arguments. A successful open returns a new descriptor.
+            let fd = unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+            if fd < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            // SAFETY: we own this descriptor and transfer it once.
+            let dir = unsafe { File::from_raw_fd(fd) };
+            return Ok(Private { parent, name, dir, created: None });
         }
         Err(io::Error::from_raw_os_error(libc::EEXIST))
+    }
+
+    fn create(&mut self) -> io::Result<File> {
+        let flags = libc::O_RDWR | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC;
+        // SAFETY: the directory stays open, the name is terminated and O_CREAT has a mode.
+        let fd = unsafe { libc::openat(self.dir.as_raw_fd(), STAGED.as_ptr(), flags, 0o666 as libc::mode_t) };
+        if fd < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: openat returned a new descriptor owned only by this File.
+        let file = unsafe { File::from_raw_fd(fd) };
+        let meta = file.metadata()?;
+        self.created = Some((meta.dev(), meta.ino()));
+        Ok(file)
     }
 }
 
 impl Drop for Private {
-    /// Its file's name, if still there, and the folder removed.
     fn drop(&mut self) {
-        let staged = CString::new(STAGED).unwrap_or_default();
-        // SAFETY: the folder's descriptor is ours; the name is
-        // NUL-terminated and lives through the call.
-        unsafe { libc::unlinkat(self.dir.as_raw_fd(), staged.as_ptr(), 0) };
-        let _ = std::fs::remove_dir(&self.path);
+        // Linux checks a name and unlinks it in separate calls. Keep both
+        // lookups inside the directories we opened, and leave unknown names alone.
+        if let Some(ours) = self.created
+            && identity(&self.dir, STAGED) == Some(ours)
+        {
+            // SAFETY: the directory stays open and the name is terminated.
+            unsafe { libc::unlinkat(self.dir.as_raw_fd(), STAGED.as_ptr(), 0) };
+        }
+        if let Ok(meta) = self.dir.metadata()
+            && identity(&self.parent, &self.name) == Some((meta.dev(), meta.ino()))
+        {
+            // SAFETY: both descriptors and the name live through the call.
+            unsafe { libc::unlinkat(self.parent.as_raw_fd(), self.name.as_ptr(), libc::AT_REMOVEDIR) };
+        }
     }
 }
 
@@ -115,8 +148,8 @@ impl Provisional {
             // (A file system without unnamed files, or a kernel that
             // takes the flag for a folder.)
             Err(e) if matches!(e.raw_os_error(), Some(libc::EOPNOTSUPP | libc::EISDIR | libc::EINVAL)) => {
-                let private = Private::new(dir)?;
-                let file = OpenOptions::new().read(true).write(true).create_new(true).custom_flags(libc::O_NOFOLLOW).mode(0o666).open(private.path.join(STAGED))?;
+                let mut private = Private::new(dir)?;
+                let file = private.create()?;
                 Ok(Provisional { file, place, _private: Some(private) })
             }
             Err(e) => Err(e),
@@ -210,11 +243,7 @@ mod tests {
         assert_eq!(names(dir.path()), ["Photo (2).jpg", "Photo.jpg", "asked.jpg"], "nothing else left");
     }
 
-    /// The same where the file system can't make a file without a name:
-    /// the file is made in a private folder of Camera's, and only that
-    /// file is ever named. One put at its name there meanwhile is never
-    /// named in its place: naming fails. Either way the private folder
-    /// goes.
+    /// A replacement must survive both publication and cleanup.
     #[test]
     fn without_unnamed_files_only_the_file_made_is_named() {
         use std::{io::Write as _, os::unix::fs::PermissionsExt as _};
@@ -231,16 +260,34 @@ mod tests {
         swapped.file().write_all(b"ours").unwrap();
         let private = std::fs::read_dir(dir.path()).unwrap().next().unwrap().unwrap().path();
         assert_eq!(std::fs::metadata(&private).unwrap().permissions().mode() & 0o777, 0o700, "Camera's alone");
-        let staged = private.join(super::STAGED);
+        let staged = private.join("capture");
         std::fs::remove_file(&staged).unwrap();
         std::fs::write(&staged, "theirs").unwrap();
         assert!(swapped.name().is_err(), "the file put at its name was named in its place");
-        assert!(names(dir.path()).is_empty(), "nothing named, and the private folder gone: {:?}", names(dir.path()));
+        assert_eq!(std::fs::read(&staged).unwrap(), b"theirs");
+        assert!(!dir.path().join("Video.mp4").exists());
+        std::fs::remove_file(staged).unwrap();
+        std::fs::remove_dir(private).unwrap();
 
         let whole = folder();
         whole.file().write_all(b"ours").unwrap();
         let named = whole.name().unwrap();
         assert_eq!(std::fs::read(&named).unwrap(), b"ours");
         assert_eq!(names(dir.path()), ["Video.mp4"], "the private folder gone");
+    }
+
+    #[test]
+    fn a_failed_open_and_a_directory_swap_leave_other_entries_alone() {
+        let root = tempfile::tempdir().unwrap();
+        let mut staging = super::Private::new(root.path()).unwrap();
+        let path = root.path().join(&names(root.path())[0]);
+        let held = root.path().join("moved");
+        std::fs::rename(&path, &held).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(held.join("capture"), b"theirs").unwrap();
+        assert_eq!(staging.create().unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
+        drop(staging);
+        assert_eq!(std::fs::read(held.join("capture")).unwrap(), b"theirs");
+        assert!(path.is_dir(), "a different empty directory now has the old name");
     }
 }
