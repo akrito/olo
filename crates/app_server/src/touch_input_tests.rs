@@ -13,6 +13,7 @@ use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
     protocol::{wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, wl_touch},
 };
+use wayland_protocols::ext::session_lock::v1::client::{ext_session_lock_manager_v1::ExtSessionLockManagerV1, ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, ext_session_lock_v1::ExtSessionLockV1};
 use wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_protocols::xdg::toplevel_icon::v1::client::{xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1, xdg_toplevel_icon_v1::XdgToplevelIconV1};
@@ -105,6 +106,7 @@ struct SeenOutput {
 
 #[derive(Default)]
 struct Client {
+    locker: Option<ExtSessionLockManagerV1>,
     compositor: Option<wl_compositor::WlCompositor>,
     shm: Option<wl_shm::WlShm>,
     icons: Option<XdgToplevelIconManagerV1>,
@@ -134,6 +136,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
             c.outputs.remove(&name);
         } else if let wl_registry::Event::Global { name, interface, version } = event {
             match interface.as_str() {
+                "ext_session_lock_manager_v1" => c.locker = Some(registry.bind(name, 1, qh, ())),
                 "wl_output" => {
                     let wl = registry.bind(name, version.min(4), qh, name);
                     c.outputs.insert(name, SeenOutput { wl, name: String::new(), geometry: None, logical: None, published: None });
@@ -253,6 +256,9 @@ impl Dispatch<xdg_surface::XdgSurface, wl_surface::WlSurface> for Client {
 }
 
 delegate_noop!(Client: ignore wl_compositor::WlCompositor);
+delegate_noop!(Client: ignore ExtSessionLockManagerV1);
+delegate_noop!(Client: ignore ExtSessionLockV1);
+delegate_noop!(Client: ignore ExtSessionLockSurfaceV1);
 delegate_noop!(Client: ignore wl_shm::WlShm);
 delegate_noop!(Client: ignore XdgToplevelIconManagerV1);
 delegate_noop!(Client: ignore XdgToplevelIconV1);
@@ -393,6 +399,141 @@ impl Window {
         self.sync(rig);
         std::mem::take(&mut self.client.buttons)
     }
+}
+
+// Bind the private lock protocol on a socket pair. Exercise the keyboard
+// before the locker draws its first buffer, then unlock through the protocol.
+fn lock_cycle(rig: &mut Rig, start: impl FnOnce(&mut Rig), locked: impl FnOnce(&mut Rig)) {
+    let (server, peer) = UnixStream::pair().unwrap();
+    let locker = rig.state.display_handle.insert_client(server, std::sync::Arc::new(ClientState::default())).unwrap();
+    rig.state.lock.use_test_locker(locker.id());
+    let connection = Connection::from_socket(peer).unwrap();
+    let mut queue = connection.new_event_queue();
+    let qh = queue.handle();
+    let mut client = Client { frame: true, ..Client::default() };
+    let _registry = connection.display().get_registry(&qh, ());
+    Window::roundtrip(rig, &connection, &mut queue, &mut client);
+    Window::roundtrip(rig, &connection, &mut queue, &mut client);
+    start(rig);
+    let lock = client.locker.as_ref().unwrap().lock(&qh, ());
+    let surface = client.compositor.as_ref().unwrap().create_surface(&qh, ());
+    let output = &client.outputs.values().next().unwrap().wl;
+    let _role = lock.get_lock_surface(&surface, output, &qh, ());
+    Window::roundtrip(rig, &connection, &mut queue, &mut client);
+    assert!(rig.state.lock.locked());
+    client.keys.clear();
+    locked(rig);
+    for key in [31, 106, 28] { // S, Right, Return
+        rig.state.press_physical(&[key]);
+    }
+    Window::roundtrip(rig, &connection, &mut queue, &mut client);
+    assert_eq!(client.keys, [31, 31, 106, 106, 28, 28], "the locker missed a press or release");
+    lock.unlock_and_destroy();
+    Window::roundtrip(rig, &connection, &mut queue, &mut client);
+    assert!(!rig.state.lock.locked());
+    assert!(rig.state.overview.is_none() && !rig.state.hints.active(), "an overlay survived unlock");
+}
+
+fn lock_by_shortcut(rig: &mut Rig, key: u32) {
+    rig.state.press_physical(&[29, 125, key]);
+    assert!(rig.state.lock.locked(), "the overlay took the Lock shortcut");
+}
+
+#[test]
+fn screen_lock_keeps_overview_letters_on_the_lock_surface() {
+    isolated("input_handler::touch_input_tests::screen_lock_keeps_overview_letters_on_the_lock_surface", || {
+        let mut rig = Rig::start();
+        let mut amber = Window::framed(&mut rig, 0);
+        let mut blue = Window::framed(&mut rig, 1);
+        let front = rig.state.space.elements().find(|w| w.title() == "Amber").unwrap().clone();
+        let parked = rig.state.space.elements().find(|w| w.title() == "Blue").unwrap().clone();
+        rig.state.move_to_workspace(&parked, 1);
+        rig.state.focus_window(&front);
+        rig.state.open_overview();
+        let info = rig.state.overview_info();
+        assert!(info.windows.iter().any(|w| w.id == parked.id() && w.letter.as_deref() == Some("S")));
+        lock_cycle(&mut rig, |r| {
+            r.request_ok(Request::Lock);
+            assert!(r.state.lock.locked());
+        }, |_| {});
+        assert!(amber.take_keys(&mut rig).is_empty() && blue.take_keys(&mut rig).is_empty());
+        assert_eq!(rig.state.showing(&rig.panels[1]), 0);
+        assert_eq!(rig.state.focused_window(), Some(front));
+        rig.state.open_overview();
+        rig.state.press_physical(&[31]);
+        assert_eq!(rig.state.focused_window(), Some(parked));
+        // The lock client can also request the cover itself, without IPC.
+        lock_cycle(&mut rig, |r| r.state.open_overview(), |r| assert!(r.state.overview.is_none()));
+    });
+}
+
+#[test]
+fn screen_lock_cancels_an_overview_drag_before_release() {
+    isolated("input_handler::touch_input_tests::screen_lock_cancels_an_overview_drag_before_release", || {
+        let mut rig = Rig::start();
+        let _client = Window::framed(&mut rig, 0);
+        let window = rig.state.space.elements().next().unwrap().clone();
+        lock_cycle(&mut rig, |r| {
+            let state = &mut r.state;
+            state.open_overview();
+            let info = state.overview_info();
+            let from = info.windows[0].frame;
+            let to = info.panes.iter().find(|p| p.new && p.output == r.panels[1].name()).unwrap().frame;
+            for (frame, press) in [(from, true), (to, false)] {
+                state.warp_pointer(((frame.x + frame.width / 2) as f64, (frame.y + frame.height / 2) as f64).into());
+                state.overview_pointer();
+                if press {
+                    assert!(state.overview_button(BTN_LEFT, true));
+                }
+            }
+            state.lock_screen();
+        }, |r| {
+            r.state.pointer_button(BTN_LEFT, super::wl_pointer::ButtonState::Released, InputTime::now());
+            assert_eq!(r.state.workspace_of(&window), 0);
+            assert_eq!(r.state.display_of(&window).as_ref(), Some(&r.panels[0]));
+        });
+    });
+}
+
+#[test]
+fn screen_lock_cancels_pending_hints_and_honours_the_lock_binding() {
+    isolated("input_handler::touch_input_tests::screen_lock_cancels_pending_hints_and_honours_the_lock_binding", || {
+        let mut rig = Rig::start();
+        let _windows = [Window::framed(&mut rig, 0), Window::framed(&mut rig, 1)];
+        rig.state.settings.keyboard.hints = true;
+        lock_cycle(&mut rig, |r| {
+            r.state.toggle_hints();
+            assert!(r.state.hints.active());
+            r.state.lock_screen();
+            assert!(!r.state.hints.active(), "still fetching hints under the lock");
+        }, |r| assert!(!r.state.hints.active()));
+        lock_cycle(&mut rig, |r| {
+            r.state.toggle_hints();
+            let deadline = Instant::now() + HANG_GUARD;
+            while r.state.hints.showing().is_empty() {
+                r.step();
+                assert!(Instant::now() < deadline, "waiting for the other window's hint");
+            }
+            lock_by_shortcut(r, 16);
+        }, |r| assert!(!r.state.hints.active()));
+    });
+}
+
+#[test]
+fn screen_lock_shortcut_works_in_overview() {
+    isolated("input_handler::touch_input_tests::screen_lock_shortcut_works_in_overview", || {
+        let mut rig = Rig::start();
+        for key in [16, 38] {
+            if key == 38 {
+                rig.state.keymap.set_bindings(vec![("Ctrl+Cmd+L".parse().unwrap(), olo_protocol::Shortcut::Lock)]);
+            }
+            lock_cycle(&mut rig, |r| {
+                r.state.open_overview();
+                assert!(r.state.overview_info().shown);
+                lock_by_shortcut(r, key);
+            }, |r| assert!(r.state.overview.is_none()));
+        }
+    });
 }
 
 #[test]
