@@ -1836,21 +1836,37 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   `update(edit)` changes them from an app (read, `edit`, `SetSettings`, on
   a thread), and `watch_power(f)` follows `PowerStatus` the same way
   (the screen locking, the displays sleeping); `power_now()` reads it
-  once. `watch_sight(surface, f)` asks app_server whether a person can
-  see one of the process's own windows (`Request::WatchSight`, the
-  window's `cx.surface_id()`): `f` gets a `Sight` on a thread at once
-  and at each change (`seen`, what hides it if not, its display and
-  whether that is one of the computer's screens), or `None` once if
-  app_server can't be asked. Dropping the returned `SightWatch` ends
-  it. app_server works it out at each tick while a connection watches
-  (sight.rs), and does nothing for it otherwise. A window is seen when
-  all its content is on a lit display with nothing over it: no window
-  above it, no panel, no Focus mode, overview, Twitcher, keyboard hints
-  or upgrade veil. It must not be minimized, rolled up, behind another
-  tab, on a workspace no display shows or still undrawn, and the screen
-  must be unlocked, awake and free of the screen saver. When the
-  display a window was seen on is unplugged, the next `Sight` says
-  `Disconnected`. Camera uses it for other programs' captures.
+  once.
+* **Whether a person sees a window** (`WindowCx::watch_sight`, Olo's
+  own Wayland protocol `olo-surface-sight-v1`, in
+  `crates/interface/protocols`): `cx.watch_sight(f)` starts a watch of
+  the window and returns a `SightWatch`; dropping it, or closing the
+  window, ends it. `cx.mark_sight(&watch)` marks the next frame the
+  window draws from the view's state as the one the person must see,
+  and `cx.check_sight(&watch, serial)` asks, at the moment that matters,
+  whether the window has been seen without a break since then and is
+  seen now. `f` hears each `SightEvent` on the display thread (send a
+  message from it): `Shown` once a frame with the mark, or a later one,
+  is presented with the window seen (with the presentation time, and
+  whether the display is one of the computer's own screens on the
+  session's seat), `Hidden(why)` while it isn't yet, `Lost(why)` when a
+  presented frame after that has it hidden, or its display goes off or
+  is unplugged, or the screen locks or shows the screen saver,
+  `Checked`, and `Ended` (the surface gone, not a window, too many
+  watches, or `Unsupported`: no Wayland, or an app_server without the
+  protocol). A window is seen when all its content is on a lit display
+  with nothing over it: no window above it, no panel, no Focus mode,
+  overview, Twitcher, keyboard hints or upgrade veil. It must not be
+  minimized, rolled up, behind another tab, on a workspace no display
+  shows or still undrawn, and the screen must be unlocked, awake and
+  free of the screen saver. app_server (surface_sight.rs) works it out
+  when it draws a frame for the display showing a watched window, and
+  tells it when that frame is presented; with no watch it does nothing
+  for it. A client holds at most 4 watches, and app_server 32 in all.
+  The watch is an object on the client's own surface, so a program can
+  only ask about its own windows. Headless, nested (winit) and test
+  seat (vkms) displays are never one of the computer's own screens.
+  Camera uses it for other programs' captures.
 * **Menus for the command palette** (`olo_kit::commands`, automatic):
   every kit app answers on `$XDG_RUNTIME_DIR/olo-menus-<pid>.sock`
   with the menu bar of its last active window, flattened
@@ -8049,6 +8065,13 @@ comes out of the speaker ("out": the samples' loudness times both
 volumes; "clipped" where a stream louder than its samples' room goes
 to a card with its own volume). That is how a sound of a set loudness
 (the start-up chime) is tested.
+
+`FAKESOUND_MICS=2` adds a second microphone (`fake-mic-2`, 880 Hz), and
+`FAKESOUND_VOICE=1` adds the voice service's processed source
+(`olo_voice`) as the default microphone. A client can make another
+microphone the default; a subscribed client is told, and each record
+stream's line names the microphone it records (the default's name when
+it asked for the default). Camera's microphone test uses all three.
 
 The stand-in accepts any cookie length. PipeWire rejects an empty
 cookie, which used to silence previews and the start-up sound on a
@@ -17085,23 +17108,34 @@ recording's bubble does.
   on a worker (`settings::current`, `settings::power_now`), and refuses
   the request if either read fails or the screen is locked, asleep or
   showing the screen saver. After the person's OK (or at once, without
-  Confirm on Screen) it asks app_server whether the person sees the
-  window (`settings::watch_sight`), and the countdown starts only once
-  app_server says so. For the computer's own cameras the window must
-  also be on one of the computer's screens (`Sight::local`); a stand-in
-  counts on a headless app_server's virtual screen too, for tests and
-  pictures. From then to the shutter, anything that hides the window
-  ends the request, with the reason app_server gave: covered, minimized,
-  on another workspace, off its screen, the display off, locked or
-  unplugged. The window then says another program's photo or video was
-  cancelled because Camera's window was out of sight. A video records
-  from the microphone the alert named, even if the default changes after
-  OK (`record::Microphone::Named`: the default source, which is the
-  voice service's while it processes that microphone; once the default
-  moves to another, that microphone directly, without the processing).
-  The recording fails, with why, if that microphone is gone. With no
-  microphone to name, the alert says the video will be without sound,
-  and it has none. A request is refused, and the command line says why,
+  Confirm on Screen) it shows the countdown's first number and Cancel,
+  held there, and marks that frame for app_server (`cx.watch_sight`,
+  `cx.mark_sight`). The count starts only once app_server says that
+  frame was presented with the window seen (`SightEvent::Shown`). For
+  the computer's own cameras the display must also be one of the
+  computer's screens (`local`); a stand-in counts on a headless
+  app_server's virtual screen too, for tests and pictures. From then to
+  the shutter, a presented frame with the window hidden, or its display
+  off or unplugged, ends the request with the reason app_server gave:
+  covered, minimized, on another workspace, off its screen, the display
+  off, locked or unplugged. At the shutter Camera asks app_server
+  whether the window was seen all along and is now
+  (`cx.check_sight`), and takes nothing unless it says so within a
+  second. The window then says another program's photo or video was
+  cancelled because Camera's window was out of sight. Once a video
+  records, the window may be covered; Stop stays where it is. A video
+  records from the microphone the alert named, directly, for the whole
+  video, whatever the default does (`record::Microphone::Named`). With
+  voice processing on, the alert says the microphone is recorded
+  without it: the processed source follows the default, which can
+  move. The recording fails, with why, if that microphone is gone. With
+  no microphone to name, the alert says the video will be without
+  sound, and it has none. A stand-in camera's video takes its sound
+  from a stand-in sound server (`olo-fakesound`, which
+  `olo_system::audio::stand_in` tells by its name) or has none, never
+  the computer's microphone. The recorder starts on a worker (the
+  encoder, the file and the sound server take a moment), and a start
+  that fails removes its file. A request is refused, and the command line says why,
   when nobody would see it: no display for the computer's own cameras
   (the command line refuses at once; the stand-ins run headless for
   tests), app_server not saying within 15 seconds that the person sees
@@ -17112,8 +17146,10 @@ recording's bubble does.
   is not taken (its `ok` is false): the shutter and File ▸ Take Photo
   and Start Recording are disabled until the save is done. Stop
   Recording is anyone's. Each request runs once. Camera marks itself
-  busy while a request, a recording or a save is under way, and an
-  upgrade waits for it (`olo_kit::upgrade_waits_while`). If the program
+  busy while a request, a recording or a save is under way, from the
+  request until the file is saved (a photo the camera hasn't given yet,
+  and a video starting, included), and an upgrade waits for it
+  (`olo_kit::upgrade_waits_while`). If the program
   re-executes anyway (app_server restarting), `save_state` finishes the
   recording, waits for what is being saved (at most 1.8 s) and keeps the
   command line's request in the state handed over: one that ended is
@@ -17121,9 +17157,15 @@ recording's bubble does.
   and captures nothing, and one not yet captured starts again from its
   countdown. A program that comes back (`restore::restarted()`) with no
   state, or state it can't read, refuses the command line's request
-  rather than start it over. The tests run Camera against a stand-in
-  app_server in the test's process (apps/camera/tests/desk), which
-  answers what each test says.
+  rather than start it over. The tests that capture are live: each runs
+  Camera on a headless app_server of its own (apps/camera/tests/desktop),
+  which says whether the window is seen, and moves the window off its
+  display where a test needs it hidden. The microphone's test runs the
+  stand-in sound server with two microphones and voice processing
+  (`FAKESOUND_MICS=2`, `FAKESOUND_VOICE=1`) and moves the default as
+  the video records. What is refused before the window is watched runs
+  headless, against a stand-in for app_server's socket in the test's
+  process (apps/camera/tests/desk).
 - **The preview's cost.** The camera's worker converts each frame
   straight to the preview's size in device pixels (`stream::fit`:
   halved while it is twice that size or more, then bilinear), and the

@@ -4,6 +4,20 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-14
+
+### Camera: another program's countdown waits at its first number until app_server shows it
+
+*07:39* — Camera's window is partly off the display, so app_server's olo_surface_sight_v1 watch says it is off screen. The countdown stays at 3 and doesn't count. If the window doesn't come into sight within 15 seconds, the request is cancelled.
+
+![Camera: another program's countdown waits at its first number until app_server shows it](2026-12-14/073927-camera-another-program-s-countdown-waits-at-its-.png)
+
+### Camera: another program's video says the microphone is recorded directly
+
+*07:39* — When the default microphone is Voice's processed one, Camera records the microphone Voice listens to, without voice processing, for the whole video. The alert that asks the person names that microphone and says so.
+
+![Camera: another program's video says the microphone is recorded directly](2026-12-14/073927-camera-another-program-s-video-says-the-micropho.png)
+
 ## 2026-12-13
 
 ### The terminal lock beside Actions
@@ -108,6 +122,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Rex marks the host’s time in the server log](2026-12-13/180146-rex-marks-the-host-s-time-in-the-server-log.png)
 
+### Camera: a capture cancelled when its window goes out of sight
+
+*17:47* — Camera counts down for another program only once app_server says a person sees its window. Covering, minimizing or moving the window off its screen, or the screen locking, turning off or being unplugged, cancels the request before the shutter, and the window then says why.
+
+![Camera: a capture cancelled when its window goes out of sight](2026-12-13/174745-camera-a-capture-cancelled-when-its-window-goes-.png)
+
+### Camera: a video with no microphone says it has no sound
+
+*17:47* — With Confirm on Screen on and no microphone to name, the alert says the video will be saved without sound. With a microphone, Camera records from the one the alert named, even if the default changes after OK.
+
+![Camera: a video with no microphone says it has no sound](2026-12-13/174745-camera-a-video-with-no-microphone-says-it-has-no.png)
+
 ### File dates follow the desktop clock
 
 *17:07* — Tracker shows the date in Japanese and puts 午後 before the time. Changing the clock in Preferences updates the Modified column even when the files have not changed. Terminal uses the same format when it restores scrollback.
@@ -155,6 +181,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *14:45* — The clock leaves room for a two-digit hour, seconds and PM without pushing the tray icons back and forth.
 
 ![Deskbar with seconds in German](2026-12-13/144533-deskbar-with-seconds-in-german.png)
+
+### Preferences: a Camera pane
+
+*14:45* — Confirm on Screen makes Camera name the camera, the microphone and the folder, and wait for OK, before another program's capture. Saving as the preview shows them brings back mirrored photos and videos; they are no longer mirrored by default.
+
+![Preferences: a Camera pane](2026-12-13/144529-preferences-a-camera-pane.png)
+
+### Camera: another program's capture counts down
+
+*14:45* — When another program asks Camera for a photo or a video, the window comes forward and counts down from at least 3. The shutter reads Cancel, Escape cancels, and the caption over the preview says who asked.
+
+![Camera: another program's capture counts down](2026-12-13/144529-camera-another-program-s-capture-counts-down.png)
 
 ### One space between the date and time
 
@@ -264,6 +302,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Requests in Olo Agent Armada’s Agent tab](2026-12-13/073823-requests-in-olo-agent-armada-s-agent-tab.png)
 
+### Camera: photos and videos from the computer’s cameras
+
+*07:19* — The new Camera app with the stand-in camera at 2×: in light after a photo, its thumbnail on the bar, and in dark while it records, the time over the preview and the camera and mode held until it stops.
+
+![Camera: photos and videos from the computer’s cameras](2026-12-13/071933-camera-photos-and-videos-from-the-computer-s-cam.png)
+
 ### Unlock Passwords with the screen
 
 *06:20* — With Unlock with the Screen on, your login password opens the vault when you unlock the screen. If you chose File ▸ Lock in Passwords, the vault stays locked.
@@ -275,35 +319,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *04:56* — Status > Ports shows the local address for each forwarded port. Select a row to open it in a browser, copy the address or stop forwarding.
 
 ![Armada forwards a host port](2026-12-13/045654-armada-forwards-a-host-port.png)
-### Camera: a capture cancelled when its window goes out of sight
-
-*17:47* — Camera counts down for another program only once app_server says a person sees its window. Covering, minimizing or moving the window off its screen, or the screen locking, turning off or being unplugged, cancels the request before the shutter, and the window then says why.
-
-![Camera: a capture cancelled when its window goes out of sight](2026-12-13/174745-camera-a-capture-cancelled-when-its-window-goes-.png)
-
-### Camera: a video with no microphone says it has no sound
-
-*17:47* — With Confirm on Screen on and no microphone to name, the alert says the video will be saved without sound. With a microphone, Camera records from the one the alert named, even if the default changes after OK.
-
-![Camera: a video with no microphone says it has no sound](2026-12-13/174745-camera-a-video-with-no-microphone-says-it-has-no.png)
-
-### Preferences: a Camera pane
-
-*14:45* — Confirm on Screen makes Camera name the camera, the microphone and the folder, and wait for OK, before another program's capture. Saving as the preview shows them brings back mirrored photos and videos; they are no longer mirrored by default.
-
-![Preferences: a Camera pane](2026-12-13/144529-preferences-a-camera-pane.png)
-
-### Camera: another program's capture counts down
-
-*14:45* — When another program asks Camera for a photo or a video, the window comes forward and counts down from at least 3. The shutter reads Cancel, Escape cancels, and the caption over the preview says who asked.
-
-![Camera: another program's capture counts down](2026-12-13/144529-camera-another-program-s-capture-counts-down.png)
-
-### Camera: photos and videos from the computer’s cameras
-
-*07:19* — The new Camera app with the stand-in camera at 2×: in light after a photo, its thumbnail on the bar, and in dark while it records, the time over the preview and the camera and mode held until it stops.
-
-![Camera: photos and videos from the computer’s cameras](2026-12-13/071933-camera-photos-and-videos-from-the-computer-s-cam.png)
 
 ### Unlock Passwords after an interrupted update
 

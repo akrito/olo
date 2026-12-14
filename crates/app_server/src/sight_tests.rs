@@ -1,124 +1,432 @@
-//! What a connection watching a window of its own is told
-//! (`Request::WatchSight`), with live Wayland clients on the test panels.
+//! What a program watching whether a person sees its window
+//! (`olo_surface_sight_v1`) hears, with live Wayland clients on the test
+//! panels. Frames are drawn and presented by hand (`sight_drawn`, then
+//! `sight_presented`), as the backends do; the tick's checks are
+//! `sight_tick`.
 
 use std::{
-    io::{BufRead, BufReader},
-    os::{fd::AsRawFd, unix::net::UnixStream},
+    fs::File,
+    os::{
+        fd::{AsFd, AsRawFd},
+        unix::{fs::FileExt, net::UnixStream},
+    },
+    time::{Duration, Instant},
 };
 
-use olo_protocol::{Event, Hidden, Reply, Request, Sight};
-use smithay::reexports::wayland_server::Resource as _;
+use smithay::output::Output;
+use wayland_client::{
+    Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop,
+    protocol::{wl_buffer, wl_callback, wl_compositor, wl_registry, wl_shm, wl_shm_pool, wl_surface},
+};
+use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
-use super::touch_input_tests::Window;
 use crate::{
-    ipc::Conn,
-    state::Backend as _,
-    test_panels::{Rig, isolated, ready},
+    shell::WindowElement,
+    state::{Backend as _, ClientState},
+    test_panels::{HANG_GUARD, Rig, WIDTH, isolated, ready},
 };
 
-/// What the watcher was sent since it last read.
-fn heard(peer: &mut BufReader<UnixStream>) -> Vec<Reply> {
-    let mut out = Vec::new();
-    while peer.buffer().contains(&b'\n') || ready(peer.get_ref().as_raw_fd(), 0) {
-        let mut line = String::new();
-        peer.read_line(&mut line).unwrap();
-        out.push(serde_json::from_str(&line).unwrap());
+#[allow(non_upper_case_globals, non_camel_case_types, unused_imports, dead_code, missing_docs, clippy::all)]
+mod wire {
+    use wayland_client::{self, protocol::*};
+    pub mod __interfaces {
+        use wayland_client::{backend as wayland_backend, protocol::__interfaces::*};
+        wayland_scanner::generate_interfaces!("../interface/protocols/olo-surface-sight-v1.xml");
     }
-    out
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("../interface/protocols/olo-surface-sight-v1.xml");
 }
 
-fn sights(peer: &mut BufReader<UnixStream>) -> Vec<Sight> {
-    as_sights(heard(peer))
+use wire::{
+    olo_surface_sight_manager_v1::OloSurfaceSightManagerV1 as Manager,
+    olo_surface_sight_v1::{self as sight, End, Hidden, OloSurfaceSightV1 as Sight},
+};
+
+/// Each test window's size.
+const SIZE: (i32, i32) = (200, 150);
+
+/// What a watch heard.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Heard {
+    Shown { at: Duration, local: bool },
+    Hidden(Hidden),
+    Lost(Hidden),
+    Checked { serial: u32, seen: bool, why: Hidden },
+    Ended(End),
 }
 
-fn as_sights(replies: Vec<Reply>) -> Vec<Sight> {
-    replies
-        .into_iter()
-        .map(|r| match r {
-            Reply::Event { event: Event::SightChanged { sight } } => sight,
-            other => panic!("a watcher was sent {other:?}"),
-        })
-        .collect()
+#[derive(Default)]
+struct Client {
+    compositor: Option<wl_compositor::WlCompositor>,
+    shm: Option<wl_shm::WlShm>,
+    shell: Option<xdg_wm_base::XdgWmBase>,
+    sights: Option<Manager>,
+    configured: bool,
+    synced: usize,
+    /// Each watch's events, by the watch's number, in order.
+    heard: Vec<(usize, Heard)>,
 }
 
-fn hidden(why: Hidden, output: &str) -> Sight {
-    Sight { seen: false, hidden: Some(why), output: Some(output.into()), local: true }
+impl Dispatch<wl_registry::WlRegistry, ()> for Client {
+    fn event(c: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        if let wl_registry::Event::Global { name, interface, version } = event {
+            match interface.as_str() {
+                "wl_compositor" => c.compositor = Some(registry.bind(name, version.min(4), qh, ())),
+                "wl_shm" => c.shm = Some(registry.bind(name, 1, qh, ())),
+                "xdg_wm_base" => c.shell = Some(registry.bind(name, 1, qh, ())),
+                "olo_surface_sight_manager_v1" => c.sights = Some(registry.bind(name, 1, qh, ())),
+                _ => {}
+            }
+        }
+    }
 }
 
-fn seen(output: &str) -> Sight {
-    Sight { seen: true, hidden: None, output: Some(output.into()), local: true }
+impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Client {
+    fn event(_: &mut Self, shell: &xdg_wm_base::XdgWmBase, event: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_wm_base::Event::Ping { serial } = event {
+            shell.pong(serial);
+        }
+    }
+}
+
+impl Dispatch<xdg_surface::XdgSurface, ()> for Client {
+    fn event(c: &mut Self, xdg: &xdg_surface::XdgSurface, event: xdg_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_surface::Event::Configure { serial } = event {
+            xdg.ack_configure(serial);
+            c.configured = true;
+        }
+    }
+}
+
+impl Dispatch<wl_callback::WlCallback, ()> for Client {
+    fn event(c: &mut Self, _: &wl_callback::WlCallback, _: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        c.synced += 1;
+    }
+}
+
+impl Dispatch<Sight, usize> for Client {
+    fn event(c: &mut Self, _: &Sight, event: sight::Event, n: &usize, _: &Connection, _: &QueueHandle<Self>) {
+        fn known<T>(v: WEnum<T>) -> T {
+            v.into_result().expect("a value the protocol names")
+        }
+        let heard = match event {
+            sight::Event::Shown { tv_sec_hi, tv_sec_lo, tv_nsec, local } => Heard::Shown { at: Duration::new((u64::from(tv_sec_hi) << 32) | u64::from(tv_sec_lo), tv_nsec), local: local == 1 },
+            sight::Event::Hidden { why } => Heard::Hidden(known(why)),
+            sight::Event::Lost { why } => Heard::Lost(known(why)),
+            sight::Event::Checked { serial, seen, why } => Heard::Checked { serial, seen: seen == 1, why: known(why) },
+            sight::Event::Ended { why } => Heard::Ended(known(why)),
+        };
+        c.heard.push((*n, heard));
+    }
+}
+
+delegate_noop!(Client: ignore wl_compositor::WlCompositor);
+delegate_noop!(Client: ignore wl_shm::WlShm);
+delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
+delegate_noop!(Client: ignore wl_buffer::WlBuffer);
+delegate_noop!(Client: ignore wl_surface::WlSurface);
+delegate_noop!(Client: ignore xdg_toplevel::XdgToplevel);
+delegate_noop!(Client: ignore Manager);
+
+/// A program with one window, on a Wayland connection of its own.
+struct Program {
+    connection: Connection,
+    queue: EventQueue<Client>,
+    client: Client,
+    app_id: String,
+    surface: wl_surface::WlSurface,
+    xdg: xdg_surface::XdgSurface,
+    toplevel: xdg_toplevel::XdgToplevel,
+    pool: wl_shm_pool::WlShmPool,
+    _file: File,
+    buffers: Vec<wl_buffer::WlBuffer>,
+    watches: Vec<Sight>,
+}
+
+impl Program {
+    /// Its window `app_id`, drawn, at `at` on the panels.
+    fn open(rig: &mut Rig, app_id: &str, at: (i32, i32)) -> Self {
+        let (server, peer) = UnixStream::pair().unwrap();
+        rig.state.display_handle.insert_client(server, std::sync::Arc::new(ClientState::default())).unwrap();
+        let connection = Connection::from_socket(peer).unwrap();
+        let mut queue = connection.new_event_queue();
+        let qh = queue.handle();
+        let mut client = Client::default();
+        let _registry = connection.display().get_registry(&qh, ());
+        roundtrip(rig, &connection, &mut queue, &mut client);
+        assert!(client.sights.is_some(), "app_server offers olo_surface_sight_manager_v1");
+        let surface = client.compositor.as_ref().unwrap().create_surface(&qh, ());
+        let xdg = client.shell.as_ref().unwrap().get_xdg_surface(&surface, &qh, ());
+        let toplevel = xdg.get_toplevel(&qh, ());
+        toplevel.set_app_id(app_id.into());
+        surface.commit();
+        let file = tempfile::tempfile().unwrap();
+        let bytes = SIZE.0 * SIZE.1 * 4;
+        file.write_all_at(&vec![0x80; bytes as usize], 0).unwrap();
+        let pool = client.shm.as_ref().unwrap().create_pool(file.as_fd(), bytes, &qh, ());
+        let mut program = Program { connection, queue, client, app_id: app_id.into(), surface, xdg, toplevel, pool, _file: file, buffers: Vec::new(), watches: Vec::new() };
+        program.sync(rig);
+        assert!(program.client.configured, "the window's first configure");
+        program.draw(rig);
+        let w = program.window(rig);
+        w.meta().placed.set(true);
+        rig.state.space.map_element(w, at, false);
+        program
+    }
+
+    fn sync(&mut self, rig: &mut Rig) {
+        roundtrip(rig, &self.connection, &mut self.queue, &mut self.client);
+    }
+
+    /// Its window, shown or parked.
+    fn window(&self, rig: &Rig) -> WindowElement {
+        rig.state.all_windows().into_iter().find(|w| w.app_id() == self.app_id && w.content_size().w > 0).expect("the program's window is mapped")
+    }
+
+    /// A new picture, committed: the commit after a mark.
+    fn draw(&mut self, rig: &mut Rig) {
+        let buffer = self.pool.create_buffer(0, SIZE.0, SIZE.1, SIZE.0 * 4, wl_shm::Format::Xrgb8888, &self.queue.handle(), ());
+        self.surface.attach(Some(&buffer), 0, 0);
+        self.surface.damage_buffer(0, 0, SIZE.0, SIZE.1);
+        self.surface.commit();
+        self.buffers.push(buffer);
+        self.sync(rig);
+    }
+
+    /// A watch of `surface` (its window's, without one), by number.
+    fn watch_surface(&mut self, rig: &mut Rig, surface: &wl_surface::WlSurface) -> usize {
+        let n = self.watches.len();
+        let watch = self.client.sights.as_ref().unwrap().get_sight(surface, &self.queue.handle(), n);
+        self.watches.push(watch);
+        self.sync(rig);
+        n
+    }
+
+    fn watch(&mut self, rig: &mut Rig) -> usize {
+        let surface = self.surface.clone();
+        self.watch_surface(rig, &surface)
+    }
+
+    fn mark(&mut self, rig: &mut Rig, n: usize) {
+        self.watches[n].mark();
+        self.sync(rig);
+    }
+
+    /// Watch `n`'s answer to a check.
+    fn check(&mut self, rig: &mut Rig, n: usize, serial: u32) -> Heard {
+        self.watches[n].check(serial);
+        self.sync(rig);
+        match self.client.heard.pop() {
+            Some((m, answer @ Heard::Checked { serial: s, .. })) if m == n && s == serial => answer,
+            other => panic!("check {serial} of watch {n} was answered with {other:?}"),
+        }
+    }
+
+    /// What its watches heard since last asked.
+    fn heard(&mut self, rig: &mut Rig) -> Vec<(usize, Heard)> {
+        self.sync(rig);
+        std::mem::take(&mut self.client.heard)
+    }
+}
+
+fn roundtrip(rig: &mut Rig, connection: &Connection, queue: &mut EventQueue<Client>, client: &mut Client) {
+    let before = client.synced;
+    let _callback = connection.display().sync(&queue.handle(), ());
+    let deadline = Instant::now() + HANG_GUARD;
+    while client.synced == before {
+        queue.flush().unwrap();
+        rig.step();
+        if let Some(guard) = queue.prepare_read()
+            && ready(guard.connection_fd().as_raw_fd(), 0)
+        {
+            guard.read().unwrap();
+        }
+        queue.dispatch_pending(client).unwrap();
+        assert!(Instant::now() < deadline, "hit the Wayland round-trip hang guard");
+    }
+}
+
+/// A frame drawn for `output` and presented at `at`, as a display does.
+fn frame(rig: &mut Rig, output: &Output, at: Duration) {
+    let drawn = rig.state.sight_drawn(output);
+    rig.state.sight_presented(drawn, at);
+}
+
+/// A presentation time past 2³² seconds, so both halves of its seconds
+/// are carried.
+fn at(n: u64) -> Duration {
+    Duration::new((7 << 32) + n, 250 + n as u32)
+}
+
+fn not_seen(serial: u32, why: Hidden) -> Heard {
+    Heard::Checked { serial, seen: false, why }
 }
 
 #[test]
-fn a_watcher_hears_when_its_window_is_covered_hidden_or_its_display_goes() {
-    isolated("input_handler::sight_tests::a_watcher_hears_when_its_window_is_covered_hidden_or_its_display_goes", || {
+fn a_watch_is_shown_its_marked_commit_seen_and_loses_it_once_at_any_break() {
+    isolated("input_handler::sight_tests::a_watch_is_shown_its_marked_commit_seen_and_loses_it_once_at_any_break", || {
         let mut rig = Rig::start();
-        let mut amber_client = Window::framed(&mut rig, 0);
-        amber_client.resize(&mut rig, 200, 150);
-        let _blue_client = Window::framed_apart(&mut rig, 1, 1);
-        let by_app = |rig: &Rig, n: u32| rig.state.space.elements().find(|w| w.app_id() == format!("olo.test.touch-{n}")).cloned().unwrap();
-        let (amber, blue) = (&by_app(&rig, 0), &by_app(&rig, 1));
-        for w in [amber, blue] {
-            w.meta().placed.set(true);
+        let mut amber = Program::open(&mut rig, "olo.test.amber", (100, 100));
+        let mut blue = Program::open(&mut rig, "olo.test.blue", (WIDTH + 100, 100));
+        let (panel, home) = (rig.panels[0].clone(), (100, 100));
+        let window = amber.window(&rig);
+        let cover = |rig: &mut Rig, blue: &Program, over: bool| {
+            let at = if over { (150, 120) } else { (WIDTH + 100, 100) };
+            rig.state.space.map_element(blue.window(rig), at, true);
+        };
+        let a = amber.watch(&mut rig);
+        let mut t = 0;
+        let mut next = || {
+            t += 1;
+            at(t)
+        };
+
+        // Marked and seen, but the marked commit not drawn yet: not shown,
+        // and a check says so.
+        amber.mark(&mut rig, a);
+        frame(&mut rig, &panel, next());
+        assert_eq!(amber.heard(&mut rig), []);
+        assert_eq!(amber.check(&mut rig, a, 1), not_seen(1, Hidden::NoWindow));
+        // Drawn under another program's window: hidden, once, never shown.
+        cover(&mut rig, &blue, true);
+        amber.draw(&mut rig);
+        frame(&mut rig, &panel, next());
+        frame(&mut rig, &panel, next());
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Hidden(Hidden::Covered))]);
+        assert_eq!(amber.check(&mut rig, a, 2), not_seen(2, Hidden::NoWindow));
+        // Uncovered, the next frame presents it: shown, at that frame's
+        // time, on one of the computer's own screens.
+        cover(&mut rig, &blue, false);
+        let shown = next();
+        frame(&mut rig, &panel, shown);
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Shown { at: shown, local: true })]);
+        assert_eq!(amber.check(&mut rig, a, 3), Heard::Checked { serial: 3, seen: true, why: Hidden::NoWindow });
+
+        // Each break: a check answers not seen at once, lost comes with
+        // the next frame or tick and only once, and a check after says
+        // not seen even with the window seen again. A new mark starts
+        // over.
+        type Change = fn(&mut Rig, &WindowElement, &Program, bool);
+        let breaks: [(Hidden, Change, bool); 4] = [
+            (Hidden::Covered, |rig, _, blue, on| rig.state.space.map_element(blue.window(rig), if on { (150, 120) } else { (WIDTH + 100, 100) }, true), true),
+            (Hidden::OffScreen, |rig, w, _, on| rig.state.space.map_element(w.clone(), if on { (WIDTH - 150, 100) } else { (100, 100) }, false), true),
+            (
+                Hidden::Minimized,
+                |rig, w, _, on| {
+                    if on {
+                        rig.state.minimize(w);
+                    } else {
+                        rig.state.restore_window(w);
+                        rig.state.space.map_element(w.clone(), (100, 100), true);
+                    }
+                },
+                true,
+            ),
+            (Hidden::ScreenOff, |rig, _, _, on| rig.state.backend_data.set_output_on(&rig.panels[0].clone(), !on), false),
+        ];
+        let mut serial = 3;
+        for (why, change, by_frame) in breaks {
+            change(&mut rig, &window, &blue, true);
+            serial += 1;
+            assert_eq!(amber.check(&mut rig, a, serial), not_seen(serial, why), "checked while {why:?}");
+            for _ in 0..2 {
+                if by_frame {
+                    frame(&mut rig, &panel, next());
+                }
+                rig.state.sight_tick();
+            }
+            assert_eq!(amber.heard(&mut rig), [(a, Heard::Lost(why))]);
+            change(&mut rig, &window, &blue, false);
+            frame(&mut rig, &panel, next());
+            serial += 1;
+            assert_eq!(amber.check(&mut rig, a, serial), not_seen(serial, why), "checked when seen again after {why:?}");
+            assert_eq!(amber.heard(&mut rig), []);
+            amber.mark(&mut rig, a);
+            amber.draw(&mut rig);
+            let shown = next();
+            frame(&mut rig, &panel, shown);
+            assert_eq!(amber.heard(&mut rig), [(a, Heard::Shown { at: shown, local: true })], "shown again after {why:?}");
         }
-        rig.state.space.map_element(amber.clone(), (100, 100), false);
-        let surface = amber.wl_surface().unwrap().id().protocol_id();
 
-        // (A window the process doesn't have.)
-        let (stranger, peer) = Conn::test_pair();
-        let mut peer = BufReader::new(peer);
-        assert!(rig.state.handle_ipc(Request::WatchSight { surface: surface + 1000 }, &stranger).is_none());
-        assert!(matches!(heard(&mut peer)[..], [Reply::Ok, Reply::Event { event: Event::SightChanged { sight: Sight { seen: false, hidden: Some(Hidden::NoWindow), local: false, .. } } }]));
-
-        let (conn, peer) = Conn::test_pair();
-        let mut peer = BufReader::new(peer);
-        assert!(rig.state.handle_ipc(Request::WatchSight { surface }, &conn).is_none());
-        let mut first = heard(&mut peer);
-        assert!(matches!(first.remove(0), Reply::Ok));
-        assert_eq!(as_sights(first), [seen("DSI-1")]);
-        // (Told only of a change.)
-        rig.state.tell_sight_watchers();
-        assert_eq!(sights(&mut peer), []);
-
-        rig.state.space.map_element(blue.clone(), (200, 150), true);
-        rig.state.tell_sight_watchers();
-        assert_eq!(sights(&mut peer), [hidden(Hidden::Covered, "DSI-1")]);
-        rig.state.space.map_element(blue.clone(), (640, 0), false);
-        rig.state.tell_sight_watchers();
-        assert_eq!(sights(&mut peer), [seen("DSI-1")]);
-
-        rig.state.space.map_element(amber.clone(), (500, 100), false);
-        rig.state.tell_sight_watchers();
-        // (Across two displays: counted on the one with more of it.)
-        assert!(matches!(&sights(&mut peer)[..], [Sight { seen: false, hidden: Some(Hidden::OffScreen), .. }]));
-        rig.state.space.map_element(amber.clone(), (100, 100), false);
-
-        let panel = rig.panels[0].clone();
-        rig.state.backend_data.set_output_on(&panel, false);
-        rig.state.tell_sight_watchers();
-        assert_eq!(sights(&mut peer), [hidden(Hidden::ScreenOff, "DSI-1")]);
-        rig.state.backend_data.set_output_on(&panel, true);
-        rig.state.tell_sight_watchers();
-        assert_eq!(sights(&mut peer), [seen("DSI-1")]);
-
-        // (Seen on a display that is unplugged: disconnected, wherever the
-        // window goes after. The monitor is 320 × 240 points, at 2×.)
+        // Shown on a monitor that is then unplugged: disconnected at the
+        // next tick, wherever the window went.
         let monitor = rig.attach("HDMI-A-1");
         let there = rig.state.space.output_geometry(&monitor).unwrap().loc;
-        rig.state.space.map_element(amber.clone(), (there.x + 60, there.y + 40), false);
-        rig.state.tell_sight_watchers();
-        assert_eq!(sights(&mut peer), [seen("HDMI-A-1")]);
+        rig.state.space.map_element(window.clone(), (there.x + 20, there.y + 20), false);
+        amber.mark(&mut rig, a);
+        amber.draw(&mut rig);
+        let shown = next();
+        frame(&mut rig, &monitor, shown);
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Shown { at: shown, local: true })]);
         rig.state.plug_display("HDMI-A-1", false).unwrap();
-        rig.state.tell_sight_watchers();
-        assert!(matches!(&sights(&mut peer)[..], [Sight { seen: false, hidden: Some(Hidden::Disconnected), .. }]));
+        rig.state.sight_tick();
+        rig.state.sight_tick();
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Lost(Hidden::Disconnected))]);
 
-        rig.state.minimize(amber);
-        rig.state.tell_sight_watchers();
-        assert!(matches!(&sights(&mut peer)[..], [Sight { seen: false, hidden: Some(Hidden::Minimized), .. }]));
+        // Locked while shown: lost at the next tick, not the next frame.
+        rig.state.space.map_element(window.clone(), home, false);
+        amber.mark(&mut rig, a);
+        amber.draw(&mut rig);
+        frame(&mut rig, &panel, next());
+        assert!(matches!(amber.heard(&mut rig)[..], [(_, Heard::Shown { .. })]));
+        rig.state.lock_screen();
+        assert_eq!(amber.check(&mut rig, a, 100), not_seen(100, Hidden::Locked));
+        rig.state.sight_tick();
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Lost(Hidden::Locked))]);
 
-        // (Nothing is kept for a connection that has gone.)
-        drop(peer);
-        rig.state.ipc_closed(&conn);
-        assert_eq!(rig.state.ipc.sight.len(), 1);
+        // The surface destroyed: the watch ends, once.
+        amber.toplevel.destroy();
+        amber.xdg.destroy();
+        amber.surface.destroy();
+        amber.sync(&mut rig);
+        rig.state.sight_tick();
+        rig.state.sight_tick();
+        assert_eq!(amber.heard(&mut rig), [(a, Heard::Ended(End::SurfaceGone))]);
+        assert_eq!(blue.heard(&mut rig), [], "another program's watchless window heard something");
+    });
+}
+
+#[test]
+fn a_program_may_hold_four_watches_and_app_server_thirty_two() {
+    isolated("input_handler::sight_tests::a_program_may_hold_four_watches_and_app_server_thirty_two", || {
+        let mut rig = Rig::start();
+        let mut programs: Vec<Program> = (0..9).map(|n| Program::open(&mut rig, &format!("olo.test.sight-{n}"), (20 * n, 20 * n))).collect();
+
+        // A surface that isn't a window's: ended at once, and not counted.
+        let qh = programs[8].queue.handle();
+        let bare = programs[8].client.compositor.as_ref().unwrap().create_surface(&qh, ());
+        let n = programs[8].watch_surface(&mut rig, &bare);
+        assert_eq!(programs[8].heard(&mut rig), [(n, Heard::Ended(End::NotAWindow))]);
+
+        // Four for a program; its fifth is too many.
+        for _ in 0..4 {
+            programs[0].watch(&mut rig);
+        }
+        assert_eq!(programs[0].heard(&mut rig), []);
+        let fifth = programs[0].watch(&mut rig);
+        assert_eq!(programs[0].heard(&mut rig), [(fifth, Heard::Ended(End::TooMany))]);
+
+        // 32 in all: the ninth program's first is too many.
+        for p in &mut programs[1..8] {
+            for _ in 0..4 {
+                p.watch(&mut rig);
+            }
+            assert_eq!(p.heard(&mut rig), []);
+        }
+        let refused = programs[8].watch(&mut rig);
+        assert_eq!(programs[8].heard(&mut rig), [(refused, Heard::Ended(End::TooMany))]);
+
+        // A program gone takes its watches with it: there's room again,
+        // for a watch that works.
+        drop(programs.remove(0));
+        rig.step();
+        let last = programs.last_mut().unwrap();
+        let n = last.watch(&mut rig);
+        last.mark(&mut rig, n);
+        last.draw(&mut rig);
+        rig.state.space.map_element(last.window(&rig), (100, 100), true);
+        let panel = rig.panels[0].clone();
+        frame(&mut rig, &panel, at(1));
+        assert_eq!(last.heard(&mut rig), [(n, Heard::Shown { at: at(1), local: true })]);
     });
 }

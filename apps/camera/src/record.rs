@@ -54,16 +54,15 @@ pub struct Recording {
 /// Where a recording's sound comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Microphone {
-    /// Nowhere: the video has no sound.
-    Off,
+    /// Nowhere: the video has no sound, for this reason.
+    Off(String),
     /// The sound server's default microphone when the recording starts.
     Default,
-    /// The microphone the person agreed to (`mic`, its `Device::name`),
-    /// whichever is the default by then, recorded from `source`: itself,
-    /// or the voice service's processed source while that listens to it.
-    /// Once the voice service listens to another, `mic` is recorded
-    /// directly, without its processing.
-    Named { source: String, mic: String },
+    /// The microphone the person agreed to (its `Device::name`), recorded
+    /// directly for the whole video, whichever is the default by then.
+    /// With voice processing on, the video has the microphone's own
+    /// sound: the processed source follows the default, which can move.
+    Named(String),
 }
 
 /// What a recording left: its file, how long it is, and whether it is
@@ -90,19 +89,16 @@ impl Recording {
         mp4.mark_olo();
         let started = Instant::now();
         let named = match &microphone {
-            Microphone::Off => return Self::begin(path, encoder, mp4, started, None, Some("there was no microphone".into()), mirrored),
+            Microphone::Off(why) => return Self::begin(path, encoder, mp4, started, None, Some(why.clone()), mirrored),
             Microphone::Default => None,
-            Microphone::Named { source, mic } => {
+            Microphone::Named(mic) => {
                 // (The sound server could quietly take the default for a
                 // microphone it no longer has: asked first.)
                 let devices = olo_system::audio::devices().map_err(|e| format!("the sound server can't be asked about the microphone: {e}"))?;
                 if !devices.inputs.iter().any(|d| d.name == *mic) {
                     return Err("the microphone the person agreed to isn't connected any more".into());
                 }
-                // (The voice service's source is the default microphone's,
-                // whichever that is now.)
-                let moved = source != mic && devices.default_device(olo_system::audio::Kind::Input).is_none_or(|d| d.name != *mic);
-                Some(if moved { mic.as_str() } else { source.as_str() })
+                Some(mic.as_str())
             }
         };
         let (sound, silent) = match olo_video::sound::Sound::start_from(olo_video::sound::Which::Microphone, named, "Camera", started, &NEVER, trouble) {

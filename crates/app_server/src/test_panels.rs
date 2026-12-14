@@ -32,7 +32,9 @@ pub(crate) struct TestBackend {
 
 impl Backend for TestBackend {
     /// (A laptop's panels.)
-    const LOCAL_SCREENS: bool = true;
+    fn output_local(&self, _: &Output) -> bool {
+        true
+    }
     fn output_on(&self, output: &Output) -> bool {
         !self.off.contains(&output.name())
     }

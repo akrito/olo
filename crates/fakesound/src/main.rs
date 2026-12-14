@@ -28,8 +28,17 @@
 //! speaker: the samples' loudness times the stream's and the speaker's
 //! volumes ("out"), and "clipped" where a stream louder than its samples
 //! have room for goes to a card whose volume is its own. Subscriptions
-//! are taken (no other events come: nothing else changes). A client
-//! can set the speaker's volume (said, and kept from then on).
+//! are taken: a subscribed client is told when the speaker's volume or
+//! the default microphone changes, and of nothing else. A client can set
+//! the speaker's volume (said, and kept from then on).
+//!
+//! `FAKESOUND_MICS=2` adds a second microphone, `fake-mic-2` ("Second
+//! Fake Microphone"), which hears 880 Hz. `FAKESOUND_VOICE=1` adds Olo's
+//! voice processing source (`olo_voice`, as the voice service makes it)
+//! and makes it the default microphone. A client can make another
+//! microphone the default (said, and kept from then on). Each record
+//! stream's line names the microphone it records, the default's name
+//! where it asked for the default.
 //!
 //! ```text
 //! olo-fakesound /var/tmp/me/fake.sock &
@@ -74,6 +83,26 @@ struct Stream {
 
 /// The speaker's volume as a client set it, if one has.
 static SET: Mutex<Option<f64>> = Mutex::new(None);
+/// The default microphone as a client set it, if one has.
+static DEFAULT_MIC: Mutex<Option<String>> = Mutex::new(None);
+
+/// The default microphone's name: as a client set it, else the voice
+/// processing source with `FAKESOUND_VOICE`, else `fake-mic`.
+fn default_mic() -> String {
+    DEFAULT_MIC.lock().unwrap().clone().unwrap_or_else(|| if set("FAKESOUND_VOICE") { "olo_voice" } else { "fake-mic" }.to_owned())
+}
+
+/// The microphones: name, description and the pitch each hears.
+fn mics() -> Vec<(&'static str, &'static str, f64)> {
+    let mut mics = vec![("fake-mic", "Fake Microphone", 440.0)];
+    if std::env::var("FAKESOUND_MICS").is_ok_and(|n| n == "2") {
+        mics.push(("fake-mic-2", "Second Fake Microphone", 880.0));
+    }
+    if set("FAKESOUND_VOICE") {
+        mics.push(("olo_voice", "Voice Processing", 440.0));
+    }
+    mics
+}
 
 /// A volume's level (1.0 full).
 fn level_of(v: &protocol::ChannelVolume) -> f64 {
@@ -122,6 +151,8 @@ struct Client {
     since: Instant,
     subscribed: bool,
     speaker: f64,
+    /// The default microphone as it was last told.
+    mic: String,
 }
 
 fn main() {
@@ -151,6 +182,7 @@ fn serve(id: u32, sock: UnixStream, next_channel: &Mutex<u32>) -> Result<(), Str
         since: Instant::now(),
         subscribed: false,
         speaker: speaker_level(Instant::now()),
+        mic: default_mic(),
     }));
     {
         let client = Arc::downgrade(&client);
@@ -288,8 +320,12 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
                 *n += 1;
                 *n
             };
-            let source = p.source_name.as_ref().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let mut source = p.source_name.as_ref().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if source.is_empty() || source == "@DEFAULT_SOURCE@" {
+                source = default_mic();
+            }
             let monitor = source.contains("MONITOR") || source.ends_with(".monitor");
+            let hz = if monitor { 660.0 } else { mics().iter().find(|m| m.0 == source).map_or(440.0, |m| m.2) };
             eprintln!("fakesound: record {channel} from {source}: {:?} {} Hz × {}", p.sample_spec.format, p.sample_spec.sample_rate, p.sample_spec.channels);
             c.streams.insert(
                 channel,
@@ -305,7 +341,7 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
                     heard: (0, 0.0, 0),
                     reported: Instant::now(),
                     record: Some(0),
-                    hz: if monitor { 660.0 } else { 440.0 },
+                    hz,
                     level: 1.0,
                     peak: 0.0,
                 },
@@ -375,7 +411,8 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
         }
         Command::GetServerInfo => {
             let default = airpods().map(|(_, n, _)| std::ffi::CString::new(n).unwrap()).unwrap_or(c"fake".into());
-            let reply = protocol::ServerInfo { server_name: Some(c"fakesound".into()), default_sink_name: Some(default), default_source_name: Some(c"fake-mic".into()), ..Default::default() };
+            let mic = std::ffi::CString::new(default_mic()).unwrap_or_default();
+            let reply = protocol::ServerInfo { server_name: Some(c"fakesound".into()), default_sink_name: Some(default), default_source_name: Some(mic), ..Default::default() };
             protocol::write_reply_message(&mut c.writer, seq, &reply, v)
         }
         Command::GetSinkInfoList => {
@@ -397,8 +434,27 @@ fn command(id: u32, c: &mut Client, seq: u32, cmd: Command, next_channel: &Mutex
             protocol::write_reply_message(&mut c.writer, seq, &sinks, v)
         }
         Command::GetSourceInfoList => {
-            let mic = protocol::SourceInfo { index: 0, name: c"fake-mic".into(), description: Some(c"Fake Microphone".into()), cvolume: protocol::ChannelVolume::norm(1), ..Default::default() };
-            protocol::write_reply_message(&mut c.writer, seq, &vec![mic], v)
+            let sources: Vec<protocol::SourceInfo> = mics()
+                .into_iter()
+                .enumerate()
+                .map(|(i, (name, description, _))| protocol::SourceInfo {
+                    index: i as u32,
+                    name: std::ffi::CString::new(name).unwrap(),
+                    description: Some(std::ffi::CString::new(description).unwrap()),
+                    cvolume: protocol::ChannelVolume::norm(1),
+                    ..Default::default()
+                })
+                .collect();
+            protocol::write_reply_message(&mut c.writer, seq, &sources, v)
+        }
+        Command::SetDefaultSource(name) => {
+            let name = name.to_string_lossy().into_owned();
+            if !mics().iter().any(|m| m.0 == name) {
+                return protocol::write_error(&mut c.writer, seq, &protocol::PulseError::NoEntity);
+            }
+            eprintln!("fakesound: the default microphone set to {name}");
+            *DEFAULT_MIC.lock().unwrap() = Some(name);
+            protocol::write_ack_message(&mut c.writer, seq)
         }
         Command::DeleteRecordStream(ch) | Command::DeletePlaybackStream(ch) => {
             c.streams.remove(&ch);
@@ -442,6 +498,15 @@ fn tick(c: &mut Client) {
         eprintln!("fakesound: the speaker's volume is now {:.1}%", speaker * 100.0);
         if c.subscribed {
             out.push(Out::Changed);
+        }
+    }
+    // The default microphone changed: said to one who asked, as a server
+    // tells of a change of its own.
+    let mic = default_mic();
+    if mic != c.mic {
+        c.mic = mic;
+        if c.subscribed {
+            out.push(Out::ServerChanged);
         }
     }
     for (&ch, s) in c.streams.iter_mut() {
@@ -519,6 +584,10 @@ fn tick(c: &mut Client) {
                 let event = protocol::SubscriptionEvent { event_facility: protocol::SubscriptionEventFacility::Sink, event_type: protocol::SubscriptionEventType::Changed, index: Some(0) };
                 protocol::write_command_message(&mut c.writer, u32::MAX, &Command::SubscribeEvent(event), v)
             }
+            Out::ServerChanged => {
+                let event = protocol::SubscriptionEvent { event_facility: protocol::SubscriptionEventFacility::Server, event_type: protocol::SubscriptionEventType::Changed, index: None };
+                protocol::write_command_message(&mut c.writer, u32::MAX, &Command::SubscribeEvent(event), v)
+            }
             Out::Block(channel, block) => protocol::write_memblock(&mut c.writer, channel, &block, 0),
             Out::Request(channel, length) => protocol::write_command_message(&mut c.writer, u32::MAX, &Command::Request(protocol::Request { channel, length }), v),
         };
@@ -528,6 +597,7 @@ fn tick(c: &mut Client) {
 enum Out {
     Ack(u32),
     Changed,
+    ServerChanged,
     Request(u32, u32),
     Block(u32, Vec<u8>),
 }

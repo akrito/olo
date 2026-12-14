@@ -1633,6 +1633,9 @@ Another program asked Camera for a photo with {}. It will be saved to {}.
 Another program asked Camera for a video with {} and {}. It will be saved to {}.
 다른 프로그램이 카메라에 {}와(과) {}(으)로 비디오를 요청했습니다. {}에 저장됩니다.
 
+Another program asked Camera for a video with {} and {}. The microphone is recorded without voice processing. It will be saved to {}.
+다른 프로그램이 카메라에 {}와(과) {}(으)로 비디오를 요청했습니다. 마이크는 음성 처리 없이 녹음됩니다. 비디오는 {}에 저장됩니다.
+
 Another program asked Camera for a video with {}, without sound. It will be saved to {}.
 다른 프로그램이 카메라에 {}(으)로 소리 없는 비디오를 요청했습니다. {}에 저장됩니다.
 

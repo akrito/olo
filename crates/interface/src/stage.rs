@@ -192,6 +192,10 @@ pub(crate) struct Commit {
     /// drawn with one made before the looper got to it (a worker's
     /// layout or colours arriving in between).
     pub(crate) answered: u64,
+    /// Sight watches marked since the commit before
+    /// (`WindowCx::mark_sight`): their `mark` goes out right before the
+    /// first frame drawn from this commit or a later one is committed.
+    pub(crate) marks: Vec<u64>,
 }
 
 /// What the display thread tells a window's looper.
@@ -384,6 +388,9 @@ struct Showing {
     resized_at: Option<Instant>,
     stats: FrameStats,
     scene: Scene,
+    /// Sight watches marked in commits not drawn yet: told right before
+    /// the next frame drawn is committed.
+    marks: Vec<u64>,
 }
 
 /// A part of the window is to be drawn again.
@@ -489,6 +496,7 @@ impl Stage {
                 resized_at: Some(Instant::now()),
                 stats: FrameStats::default(),
                 scene: Scene::default(),
+                marks: Vec::new(),
             }),
             waker: RefCell::new(waker),
             motion: RefCell::new(Latest::new()),
@@ -971,6 +979,21 @@ impl Stage {
                     showing.damage.clear();
                 }
             }
+            // Sight watches marked: the next frame drawn is theirs (a
+            // commit drawn over before its frame hands its marks on), and
+            // there is one though nothing in it changed: a device pixel
+            // drawn again, the same.
+            if !commit.marks.is_empty() {
+                for watch in &commit.marks {
+                    if !showing.marks.contains(watch) {
+                        showing.marks.push(*watch);
+                    }
+                }
+                let pixel = Bounds { origin: point(ScaledPixels(0.0), ScaledPixels(0.0)), size: size(ScaledPixels(1.0), ScaledPixels(1.0)) };
+                if !showing.dirty {
+                    add_damage(&mut showing.dirty, &mut showing.damage, pixel);
+                }
+            }
             if commit.size == showing.size && commit.scale == showing.scale {
                 showing.resized_at = None;
             }
@@ -989,6 +1012,16 @@ impl Stage {
             self.pace.holding.store(false, Ordering::SeqCst);
         }
         self.wake();
+    }
+
+    /// Asks whether the window has been seen since sight watch `watch`
+    /// was shown (`WindowCx::check_sight`). `marked`: the looper holds a
+    /// mark for it not yet committed. A mark not yet sent (the looper's,
+    /// or one waiting here for its frame) means nothing was shown since:
+    /// the window answers at once, not seen.
+    pub(crate) fn check_sight(&self, watch: u64, serial: u32, marked: bool) {
+        let marked = marked || self.showing.borrow().marks.contains(&watch);
+        self.with_window(|window| window.check_sight(watch, serial, marked));
     }
 
     /// An offscreen window's frame, drawn now whole from what was last
@@ -1188,6 +1221,12 @@ impl Stage {
             assemble(commit, &showing.scrollers, scene, part.as_deref());
             scene.finish();
             let assembled = started.elapsed();
+            // The sight watches marked for what this frame shows: told
+            // now, as its commit (the present, in `draw`) is the next
+            // with a buffer that the protocol's mark is for.
+            for watch in showing.marks.drain(..) {
+                window.mark_sight(watch);
+            }
             window.draw(scene);
             let drawn = started.elapsed();
             window.completed_frame();
@@ -1503,6 +1542,7 @@ mod tests {
             externals: Vec::new(),
             noted: Vec::new(),
             answered: 0,
+            marks: Vec::new(),
         }
     }
 

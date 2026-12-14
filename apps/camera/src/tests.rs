@@ -71,11 +71,19 @@ fn the_chosen_camera_is_remembered_waits_and_comes_back() {
     watch.until("the second camera on again, as it was chosen", || on(&cams, "b"));
     watch.forget();
     std::fs::remove_file(cams.join("b")).unwrap();
-    // (Its stream ends after it has told the window.)
     watch.until("the second camera off once it's unplugged", || !on(&cams, "b"));
-    let nodes = olo_kit::lint::nodes(&window);
+    // (The stream tells the window as it ends, and the window takes the
+    // message in its own turn: asked again until it has, as nothing says
+    // when it has drawn it.)
+    let deadline = watch::guard();
+    let nodes = loop {
+        let nodes = olo_kit::lint::nodes(&window);
+        if nodes.iter().any(|n| n.name.as_deref() == Some("Test B was disconnected.")) {
+            break nodes;
+        }
+        assert!(std::time::Instant::now() < deadline, "the hang guard ended the wait for Camera to say so: {nodes:#?}");
+    };
     let has = |role: &str, name: &str| nodes.iter().any(|n| n.role == role && n.name.as_deref() == Some(name));
-    assert!(nodes.iter().any(|n| n.name.as_deref() == Some("Test B was disconnected.")), "Camera says so: {nodes:#?}");
     assert!(has("Button", "Use Test A"), "{nodes:#?}");
     assert!(!on(&cams, "a"), "the other camera waits to be asked");
 

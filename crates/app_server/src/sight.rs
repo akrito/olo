@@ -1,95 +1,58 @@
-//! Whether a person can see a window, told to the program that drew it
-//! (`Request::WatchSight`). Camera counts down for another program's
-//! capture only while its countdown and Cancel button are seen. It is
-//! worked out at each tick while somebody watches, and nothing is done
-//! while nobody does.
+//! Whether a person can see a window: all of its content on a display
+//! that is on, with nothing over it, the screen unlocked, awake and
+//! without the screen saver. The watches of `olo_surface_sight_v1`
+//! (surface_sight.rs) ask for each frame drawn while one exists, and
+//! nothing here runs otherwise.
 
-use std::rc::Rc;
-
-use olo_protocol::{Event, Hidden, Reply, Sight};
+use olo_protocol::Hidden;
 use smithay::{
     desktop::{WindowSurface, layer_map_for_output, space::SpaceElement as _},
     output::Output,
-    reexports::wayland_server::Resource as _,
+    reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::Rectangle,
     wayland::shell::wlr_layer::Layer,
 };
 
 use crate::{
-    ipc::Conn,
     shell::WindowElement,
     state::{AnvilState, Backend},
 };
 
-/// A connection watching a window of its process.
-pub struct Watch {
-    conn: Rc<Conn>,
-    pid: Option<i32>,
-    surface: u32,
-    /// What it was told last.
-    told: Option<Sight>,
-}
-
 impl<B: Backend> AnvilState<B> {
-    /// Starts telling `conn` whether its window `surface` is seen: now,
-    /// right after the answer, and at each change.
-    pub fn watch_sight(&mut self, conn: &Rc<Conn>, surface: u32) {
-        self.ipc.sight.retain(|w| !(Rc::ptr_eq(&w.conn, conn) && w.surface == surface));
-        self.ipc.sight.push(Watch { conn: conn.clone(), pid: conn.peer_pid(), surface, told: None });
-        conn.send(&Reply::Ok);
-        self.tell_sight_watchers();
-    }
-
-    /// The watches `conn` held, ended with it.
-    pub fn sight_closed(&mut self, conn: &Rc<Conn>) {
-        self.ipc.sight.retain(|w| !Rc::ptr_eq(&w.conn, conn));
-    }
-
-    /// Each watching connection told what changed for it (nothing done
-    /// while none watches).
-    pub fn tell_sight_watchers(&mut self) {
-        if self.ipc.sight.is_empty() {
-            return;
+    /// The window whose surface is `surface`, shown or parked: that very
+    /// object. A protocol id names a surface only within its client's
+    /// connection, so two programs' windows often have the same one.
+    pub(crate) fn window_of_surface(&self, surface: &WlSurface) -> Option<WindowElement> {
+        let its = |w: &&WindowElement| w.wl_surface().is_some_and(|s| s.as_ref() == surface);
+        if let Some(w) = self.space.elements().find(its) {
+            return Some(w.clone());
         }
-        let mut watches = std::mem::take(&mut self.ipc.sight);
-        watches.retain(|w| !w.conn.is_dead());
-        for w in &mut watches {
-            let sight = self.sight(w.pid, w.surface, w.told.as_ref());
-            if w.told.as_ref() != Some(&sight) {
-                w.conn.send(&Reply::Event { event: Event::SightChanged { sight: sight.clone() } });
-                w.told = Some(sight);
-            }
-        }
-        self.ipc.sight = watches;
+        self.parked.0.borrow().iter().find(its).cloned()
     }
 
-    /// Whether the window `surface` of process `pid` is seen now. `told`
-    /// is what its watcher heard last: a display it was seen on that has
-    /// gone since was disconnected, wherever the window went after.
-    fn sight(&self, pid: Option<i32>, surface: u32, told: Option<&Sight>) -> Sight {
-        let window = pid.and_then(|pid| {
-            self.all_windows().into_iter().find(|w| {
-                w.wl_surface()
-                    .is_some_and(|s| s.id().protocol_id() == surface && self.display_handle.get_client(s.id()).ok().and_then(|c| crate::state::client_pid(&c, &self.display_handle)) == Some(pid))
-            })
-        });
-        let output = window.as_ref().and_then(|w| self.display_of(w));
-        let gone = told.filter(|t| t.seen).and_then(|t| t.output.as_deref()).is_some_and(|was| !self.space.outputs().any(|o| o.name() == was));
-        let hidden = if self.lock.locked() {
+    /// What hides the whole screen from a person now: the lock, the
+    /// displays asleep, the screen saver.
+    pub(crate) fn screen_hidden(&self) -> Option<Hidden> {
+        if self.lock.locked() {
             Some(Hidden::Locked)
         } else if self.power.display_asleep() {
             Some(Hidden::ScreenOff)
         } else if self.saver.running() {
             Some(Hidden::ScreenSaver)
-        } else if gone {
-            Some(Hidden::Disconnected)
         } else {
-            match &window {
-                Some(w) => self.hidden(w, output.as_ref()),
-                None => Some(Hidden::NoWindow),
-            }
-        };
-        Sight { seen: hidden.is_none(), hidden, local: B::LOCAL_SCREENS && output.is_some(), output: output.map(|o| o.name()) }
+            None
+        }
+    }
+
+    /// Whether `w` (None: no window) is seen now, as the next frame would
+    /// draw it: the display it counts on, and what hides it if anything.
+    pub(crate) fn sight_of(&self, w: Option<&WindowElement>) -> (Option<Output>, Option<Hidden>) {
+        let output = w.and_then(|w| self.display_of(w));
+        let hidden = self.screen_hidden().or_else(|| match w {
+            Some(w) => self.hidden(w, output.as_ref()),
+            None => Some(Hidden::NoWindow),
+        });
+        (output, hidden)
     }
 
     /// What hides `w`, on `output`, from a person in front of it.

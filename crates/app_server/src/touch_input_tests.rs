@@ -240,7 +240,6 @@ pub(super) struct Window {
     _surface: wl_surface::WlSurface,
     _xdg: xdg_surface::XdgSurface,
     _toplevel: xdg_toplevel::XdgToplevel,
-    _spare: Vec<wl_surface::WlSurface>,
 }
 
 impl Window {
@@ -252,18 +251,7 @@ impl Window {
         Self::open(rig, n, false, true)
     }
 
-    /// Framed, its surface made after `spare` others: its protocol id is
-    /// not the same as another test client's (two programs' windows are
-    /// told apart by their processes, these share one).
-    pub(super) fn framed_apart(rig: &mut Rig, n: i32, spare: usize) -> Self {
-        Self::open_with(rig, n, false, true, spare)
-    }
-
     fn open(rig: &mut Rig, n: i32, wants_touch: bool, frame: bool) -> Self {
-        Self::open_with(rig, n, wants_touch, frame, 0)
-    }
-
-    fn open_with(rig: &mut Rig, n: i32, wants_touch: bool, frame: bool, spare: usize) -> Self {
         let (server, peer) = UnixStream::pair().unwrap();
         rig.state.display_handle.insert_client(server, std::sync::Arc::new(ClientState::default())).unwrap();
         let connection = Connection::from_socket(peer).unwrap();
@@ -274,7 +262,6 @@ impl Window {
         Self::roundtrip(rig, &connection, &mut queue, &mut client);
         Self::roundtrip(rig, &connection, &mut queue, &mut client);
         assert!(client.touch.is_some() == wants_touch && client.pointer.is_some() != wants_touch, "the client bound its Wayland input");
-        let spare: Vec<_> = (0..spare).map(|_| client.compositor.as_ref().unwrap().create_surface(&qh, ())).collect();
         let surface = client.compositor.as_ref().unwrap().create_surface(&qh, ());
         let xdg = client.shell.as_ref().unwrap().get_xdg_surface(&surface, &qh, surface.clone());
         let toplevel = xdg.get_toplevel(&qh, ());
@@ -285,7 +272,7 @@ impl Window {
         let app_id = format!("olo.test.touch-{n}");
         toplevel.set_app_id(app_id.clone());
         surface.commit();
-        let mut window = Self { connection, queue, client, _surface: surface, _xdg: xdg, _toplevel: toplevel, _spare: spare };
+        let mut window = Self { connection, queue, client, _surface: surface, _xdg: xdg, _toplevel: toplevel };
         let deadline = Instant::now() + HANG_GUARD;
         let mapped = loop {
             window.sync(rig);

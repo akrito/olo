@@ -900,12 +900,27 @@ behind (pull request #19, 2026-12-11).
 
 A `wl_surface`'s protocol id is numbered per Wayland connection. A
 program normally has one connection, so app_server names one of its
-windows by the process (`SO_PEERCRED`) and the id (`Request::WatchSight`,
-`Request::SetWindowUnread`). The live test clients of app_server's tests
-(`touch_input_tests::Window`) are separate connections in the test's own
+windows by the process (`SO_PEERCRED`) and the id
+(`Request::SetWindowUnread`). Whatever must hold for a window by
+construction is a Wayland object on its surface instead
+(`olo-surface-sight-v1`), and app_server finds the window by that
+surface object (`window_of_surface`), never by its id. The live test
+clients of app_server's tests (`touch_input_tests::Window`,
+`sight_tests::Program`) are separate connections in the test's own
 process, and each makes the same objects in the same order, so their
-windows share pid and id. `Window::framed_apart(rig, n, spare)` makes
-`spare` surfaces first, so its window's id differs (2026-12-13).
+windows share pid and id (2026-12-13). `tests/surface_sight.rs` starts
+two client processes whose windows have the same id and checks that
+each watch hears only of its own window; matching by id instead fails
+it (2026-12-14).
+
+### A test binary started again as a helper shares a line with the harness
+
+A test can start its own binary as a second program (`current_exe()`
+with `--exact NAME --ignored --nocapture`, as `tests/surface_sight.rs`
+does for its Wayland clients) and read that program's standard output.
+The test harness prints `test NAME ... ` without a newline before it
+runs the test, so the helper's first line arrives joined to it. The
+helper in `surface_sight.rs` prints an empty line first (2026-12-14).
 
 ### A program with no network, without root
 

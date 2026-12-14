@@ -1269,7 +1269,6 @@ impl<B: Backend> AnvilState<B> {
             a.cancel_unlock(conn);
         }
         self.grabs_closed(conn);
-        self.sight_closed(conn);
         self.input_closed(conn);
         self.ipc.put_down.closed(conn);
         let before = self.power.keep_awake.len();

@@ -458,6 +458,12 @@ pub fn devices_raw() -> Result<Devices> {
     Conn::connect()?.devices()
 }
 
+/// Whether the sound server is the stand-in that tests run
+/// (`olo-fakesound`, by the name it gives), not the computer's own.
+pub fn stand_in() -> bool {
+    Conn::connect().and_then(|mut c| c.request::<protocol::ServerInfo>(&Command::GetServerInfo)).is_ok_and(|s| s.server_name.as_deref() == Some(c"fakesound"))
+}
+
 /// Make `name` where new sound goes (or comes from).
 pub fn set_default(kind: Kind, name: &str) -> Result<()> {
     if kind == Kind::Output {

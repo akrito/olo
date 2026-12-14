@@ -8330,6 +8330,7 @@ dependencies = [
  "wayland-protocols 0.32.13",
  "wayland-protocols-plasma 0.2.0",
  "wayland-protocols-wlr",
+ "wayland-scanner",
  "winit",
  "xkbcommon 0.8.0",
 ]

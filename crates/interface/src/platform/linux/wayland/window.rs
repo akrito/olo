@@ -32,7 +32,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_l
 use crate::platform::{
     PlatformAtlas, PlatformWindow,
     blade::{BladeContext, BladeRenderer, BladeSurfaceConfig},
-    linux::wayland::{display::WaylandDisplay, serial::SerialKind},
+    linux::wayland::{display::WaylandDisplay, serial::SerialKind, sight::OloSurfaceSightV1},
 };
 use crate::{
     Bounds, DevicePixels, Globals, GpuSpecs, Modifiers, Output, Pixels, PlatformDisplay, PlatformInput, Point, RequestFrameOptions, Size, Tiling, WaylandClientStatePtr, WindowAppearance,
@@ -116,6 +116,9 @@ pub struct WaylandWindowState {
     /// file panel's look), with its handle once the compositor gives it;
     /// kept until it closes (`Window::export_handle`).
     exported: Option<(wayland_protocols::xdg::foreign::zv2::client::zxdg_exported_v2::ZxdgExportedV2, Option<String>)>,
+    /// Olo: its sight watches, by their kit number
+    /// (`WindowCx::watch_sight`), destroyed with it.
+    sights: Vec<(u64, OloSurfaceSightV1)>,
     /// A window's role (None for a popup, which has `popup`).
     toplevel: Option<xdg_toplevel::XdgToplevel>,
     popup: Option<xdg_popup::XdgPopup>,
@@ -431,6 +434,7 @@ impl WaylandWindowState {
             dialog: None,
             imported: None,
             exported: None,
+            sights: Vec::new(),
             toplevel,
             popup,
             popup_of: None,
@@ -575,6 +579,13 @@ impl Drop for WaylandWindow {
         if let Some((exported, _)) = state.exported.take() {
             exported.destroy();
         }
+        // Olo: its sight watches end before its surface goes (app_server
+        // then sends them nothing): each told it ended, once the state
+        // is free.
+        let sights: Vec<OloSurfaceSightV1> = state.sights.drain(..).map(|(_, sight)| sight).collect();
+        for sight in &sights {
+            sight.destroy();
+        }
         if let Some(scale) = state.fractional_scale.take() {
             scale.destroy();
         }
@@ -610,6 +621,13 @@ impl Drop for WaylandWindow {
             lock_surface.destroy();
         }
         state.surface.destroy();
+        drop(state);
+        for sight in sights {
+            if let Some(f) = sight.data::<crate::sight::SightCallback>() {
+                f(crate::SightEvent::Ended(crate::SightEnd::SurfaceGone));
+            }
+        }
+        let state = self.0.state.borrow();
 
         let state_ptr = self.0.clone();
         state
@@ -2130,6 +2148,48 @@ impl PlatformWindow for WaylandWindow {
         let client = state.client.clone();
         drop(state);
         client.wait_for_export(surface, done);
+    }
+
+    fn watch_sight(&self, watch: u64, f: crate::sight::SightCallback) {
+        let mut state = self.borrow_mut();
+        // (A toplevel's alone: a popup, a layer or lock surface can't be
+        // watched, and app_server would end it as not a window.)
+        let manager = state.globals.sight.clone().filter(|_| state.toplevel.is_some());
+        let Some(manager) = manager else {
+            drop(state);
+            return f(crate::SightEvent::Ended(crate::SightEnd::Unsupported));
+        };
+        let sight = manager.get_sight(&state.surface, &state.globals.qh, f);
+        state.sights.push((watch, sight));
+    }
+
+    fn mark_sight(&self, watch: u64) {
+        if let Some((_, sight)) = self.borrow().sights.iter().find(|(id, _)| *id == watch) {
+            sight.mark();
+        }
+    }
+
+    fn check_sight(&self, watch: u64, serial: u32, marked: bool) {
+        let state = self.borrow();
+        let Some((_, sight)) = state.sights.iter().find(|(id, _)| *id == watch) else { return };
+        if !marked {
+            return sight.check(serial);
+        }
+        // (Nothing shown since a mark not sent yet: not seen, as
+        // app_server answers a check before shown.)
+        let sight = sight.clone();
+        drop(state);
+        if let Some(f) = sight.data::<crate::sight::SightCallback>() {
+            f(crate::SightEvent::Checked { serial, seen: Err(olo_protocol::Hidden::NoWindow) });
+        }
+    }
+
+    fn end_sight(&self, watch: u64) {
+        let mut state = self.borrow_mut();
+        if let Some(at) = state.sights.iter().position(|(id, _)| *id == watch) {
+            let (_, sight) = state.sights.swap_remove(at);
+            sight.destroy();
+        }
     }
 
     fn set_layer_keyboard(&self, keyboard: crate::LayerKeyboard) {

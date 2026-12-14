@@ -1,10 +1,13 @@
 //! Captures other programs ask for, as an agent asks for them: on the
 //! command line, or by a menu command over the window's socket.
-//! `olo-camera` runs headless with stand-in cameras from a folder and a
-//! stand-in for app_server, its answer is read as JSON, and the file it
-//! names is read back.
+//! `olo-camera` runs with stand-in cameras from a folder, its answer is
+//! read as JSON, and the file it names is read back. A capture runs on a
+//! headless app_server of the test's own (live tests: app_server built),
+//! which says whether a person would see Camera's window; what is refused
+//! before that runs headless, with a stand-in for app_server's socket.
 
 mod desk;
+mod desktop;
 mod watch;
 
 use std::{
@@ -19,9 +22,11 @@ use std::{
     time::Instant,
 };
 
-use desk::{Desk, hidden, seen};
-use olo_protocol::Hidden;
+use desk::Desk;
+use desktop::{Desktop, Sound, voice_listening};
+use olo_protocol::{Frame, Reply, Request};
 use watch::{Watch, on};
+
 
 struct Rig {
     dir: tempfile::TempDir,
@@ -73,9 +78,27 @@ impl Rig {
         command
     }
 
-    /// Camera with the stand-ins.
+    /// Camera with the stand-ins, headless, with the stand-in socket.
     fn camera(&self, args: &[&str]) -> Run {
         self.start(self.command(args).env("OLO_CAMERA_FAKE", self.path("cams")))
+    }
+
+    /// A desktop of the test's own (`settings` its app_server.json); none,
+    /// said, when app_server isn't built.
+    fn desktop(&self, settings: Option<serde_json::Value>) -> Option<Desktop> {
+        Desktop::start(&self.path("run"), &self.path("home"), settings, self.deadline)
+    }
+
+    /// Camera with the stand-ins, on `desktop`.
+    fn on(&self, desktop: &Desktop, args: &[&str]) -> Command {
+        let mut command = self.command(args);
+        command.env_remove("OLO_HEADLESS").env("OLO_CAMERA_FAKE", self.path("cams"));
+        desktop.client(&mut command);
+        command
+    }
+
+    fn camera_on(&self, desktop: &Desktop, args: &[&str]) -> Run {
+        self.start(&mut self.on(desktop, args))
     }
 
     fn start(&self, command: &mut Command) -> Run {
@@ -87,7 +110,10 @@ impl Rig {
     /// `{"menus": true}` reads the menus, `{"tree": true}` what each
     /// window shows.
     fn ask(&self, pid: u32, what: serde_json::Value) -> serde_json::Value {
-        let mut socket = UnixStream::connect(self.path("run").join(format!("olo-menus-{pid}.sock"))).unwrap();
+        // (The program makes its socket as it starts: waited for.)
+        let path = self.path("run").join(format!("olo-menus-{pid}.sock"));
+        self.watch(&[&self.path("run")]).until("Camera's socket", || path.exists());
+        let mut socket = UnixStream::connect(&path).unwrap();
         socket.set_read_timeout(Some(self.deadline.saturating_duration_since(Instant::now()).max(std::time::Duration::from_millis(1)))).unwrap();
         socket.write_all(format!("{what}\n").as_bytes()).unwrap();
         socket.shutdown(std::net::Shutdown::Write).unwrap();
@@ -123,6 +149,20 @@ impl Rig {
         let entry = entries.iter().find(|e| e["command"] == command).unwrap_or_else(|| panic!("no {command} in {menus}"));
         entry["enabled"] != false
     }
+}
+
+/// Whether the window shows a node of `role` named `name`.
+fn has(now: &[(String, String, bool)], role: &str, name: &str) -> bool {
+    now.iter().any(|(r, n, _)| r == role && n == name)
+}
+
+/// The window's place on `desktop`, most of it past the display's right
+/// edge: app_server keeps a window reachable, so its tab stays on the
+/// display.
+fn off_the_display(desktop: &Desktop) {
+    let id = desktop.window("olo.camera").id;
+    let reply = desktop.request(&Request::Place { id, frame: Frame { x: 1100, y: 120, width: 800, height: 600 } });
+    assert!(matches!(reply, Reply::Ok), "{reply:?}");
 }
 
 /// A run of `olo-camera`: its lines, read as they come. Dropped, as a
@@ -196,13 +236,15 @@ fn only_file(folder: &Path) -> Option<PathBuf> {
 /// The stand-in's red rises from left to right, so a capture the right
 /// way round has the brighter red at its right edge.
 #[test]
+#[ignore = "live: Camera on a headless app_server, with app_server built"]
 fn a_capture_reads_the_right_way_round() {
-    // (A rig for each, so they run at once.)
+    // (A rig and a desktop for each, so they run at once.)
     let (photo, video) = (Rig::new(), Rig::new());
+    let (Some(photo_desktop), Some(video_desktop)) = (photo.desktop(None), video.desktop(None)) else { return };
     let photo_to = photo.path("photo.jpg");
     let video_to = video.path("video.mp4");
-    let taking = photo.camera(&["--photo", "--to", photo_to.to_str().unwrap()]);
-    let recording = video.camera(&["--video", "--seconds", "1", "--to", video_to.to_str().unwrap()]);
+    let taking = photo.camera_on(&photo_desktop, &["--photo", "--to", photo_to.to_str().unwrap()]);
+    let recording = video.camera_on(&video_desktop, &["--video", "--seconds", "1", "--to", video_to.to_str().unwrap()]);
     let (took, recorded) = (taking.answer(), recording.answer());
     // The red at the left and right edges of the middle row.
     let edges = |rgb: &[u8], w: usize, h: usize| {
@@ -249,11 +291,13 @@ fn a_capture_nobody_could_see_is_refused() {
 /// the photo is taken after a countdown from at least 3, though the
 /// person's Timer is off.
 #[test]
+#[ignore = "live: Camera on a headless app_server, with app_server built"]
 fn an_agents_photo_counts_down_where_the_person_sees_it() {
     let rig = Rig::new();
+    let Some(desktop) = rig.desktop(None) else { return };
     let (cams, pictures) = (rig.path("cams"), rig.path("home/Pictures"));
     let watch = rig.watch(&[&cams, &pictures]);
-    let camera = rig.camera(&[]);
+    let camera = rig.camera_on(&desktop, &[]);
     let pid = camera.pid();
     // (The socket comes before the window, and a command that comes
     // before the window is declined: the camera comes on once the window
@@ -263,7 +307,6 @@ fn an_agents_photo_counts_down_where_the_person_sees_it() {
 
     assert_eq!(rig.ask(pid, serde_json::json!({ "invoke": "take-photo" }))["ok"], true);
     let now = rig.shown(pid);
-    let has = |now: &[(String, String, bool)], role: &str, name: &str| now.iter().any(|(r, n, _)| r == role && n == name);
     assert!(has(&now, "Status", "Another program asked for a photo. Press Escape to cancel."), "{now:?}");
     assert!(has(&now, "Button", "Cancel"), "the shutter cancels: {now:?}");
     assert!(!rig.enabled(pid, "take-photo"), "no second request while one waits");
@@ -271,8 +314,8 @@ fn an_agents_photo_counts_down_where_the_person_sees_it() {
     watch.until("the first photo saved", || photos() == 1);
 
     // (Asked again once Camera has saved the first, as an agent would see
-    // from Take Photo, it counts down from 3 once more, once app_server
-    // says the person sees the window.)
+    // from Take Photo, it counts down from 3 once more: the 3 shows at
+    // once, and holds until app_server says the person sees it.)
     rig.until_asked("Take Photo again", |rig| rig.enabled(pid, "take-photo"));
     assert_eq!(rig.ask(pid, serde_json::json!({ "invoke": "take-photo" }))["ok"], true);
     rig.until_asked("the countdown from 3", |rig| has(&rig.shown(pid), "Status", "3"));
@@ -289,12 +332,14 @@ fn an_agents_photo_counts_down_where_the_person_sees_it() {
 /// to take effect later either. Closing the window right after Stop
 /// keeps the video's end: the window closes once the file is finished.
 #[test]
+#[ignore = "live: Camera on a headless app_server, with app_server built"]
 fn a_recording_keeps_its_camera_and_its_end() {
     let rig = Rig::new();
+    let Some(desktop) = rig.desktop(None) else { return };
     std::fs::write(rig.path("cams/b"), "Other Camera\n").unwrap();
     let (cams, videos) = (rig.path("cams"), rig.path("home/Videos"));
     let watch = rig.watch(&[&cams, &videos]);
-    let camera = rig.camera(&[]);
+    let camera = rig.camera_on(&desktop, &[]);
     let pid = camera.pid();
     watch.until("the first camera on", || on(&cams, "a"));
     // (It counts down, then records.)
@@ -332,13 +377,15 @@ fn a_recording_keeps_its_camera_and_its_end() {
 /// names one (by its key, node or name), and never takes a photo with
 /// another: a camera that isn't connected is refused, and says which.
 #[test]
+#[ignore = "live: Camera on a headless app_server, with app_server built"]
 fn a_capture_is_of_the_camera_asked_for_or_none() {
     let rig = Rig::new();
+    let Some(desktop) = rig.desktop(None) else { return };
     std::fs::write(rig.path("cams/b"), "Other Camera\n").unwrap();
     let to = rig.path("photo.jpg");
     let photo = |args: &[&str]| {
         let _ = std::fs::remove_file(&to);
-        rig.camera(&[&["--photo", "--to", to.to_str().unwrap()], args].concat()).answer()
+        rig.camera_on(&desktop, &[&["--photo", "--to", to.to_str().unwrap()], args].concat()).answer()
     };
     rig.remember("b");
     let said = photo(&[]);
@@ -386,42 +433,107 @@ fn a_capture_runs_once_across_a_restart() {
     }
 }
 
-/// Another program's capture counts down only once app_server says the
-/// person sees Camera's window, and stops, saying why, when something
-/// covers the window before the shutter. Covered all along, it is
-/// refused after the time a request may wait, and nothing is taken.
+/// Another program's capture counts down only while app_server says the
+/// person sees Camera's countdown and Cancel. With the window mostly off
+/// its display from before the request, the first number holds, and the
+/// request is refused after the time it may wait. Moved off once the
+/// count is under way, it stops at once and says why. Nothing is taken
+/// either way.
 #[test]
+#[ignore = "live: Camera on a headless app_server, with app_server built"]
 fn a_capture_counts_down_only_in_sight() {
-    let (stopped, waited) = (Rig::new(), Rig::new());
-    let photo = |rig: &Rig| {
-        let to = rig.path("photo.jpg");
-        (rig.camera(&["--photo", "--to", to.to_str().unwrap()]), to)
-    };
-    // (Told one after another: covered, seen, so the countdown starts,
-    // then covered again before it ends.)
-    stopped.desk.first_told(vec![hidden(Hidden::Covered), seen(), hidden(Hidden::Covered)]);
-    waited.desk.first_told(vec![hidden(Hidden::Covered)]);
-    let ((stopping, stopped_to), (waiting, waited_to)) = (photo(&stopped), photo(&waited));
+    let (held, stopped) = (Rig::new(), Rig::new());
+    let (Some(held_desktop), Some(stopped_desktop)) = (held.desktop(None), stopped.desktop(None)) else { return };
+
+    // (A count of 30, so the window is moved well before the shutter: 29
+    // shows once app_server has said the person sees the 30.)
+    let to = stopped.path("photo.jpg");
+    let stopping = stopped.camera_on(&stopped_desktop, &["--photo", "--timer", "30", "--to", to.to_str().unwrap()]);
+    let pid = stopping.pid();
+    stopped.until_asked("the count under way", |rig| has(&rig.shown(pid), "Status", "29"));
+    off_the_display(&stopped_desktop);
+
+    let (cams, pictures) = (held.path("cams"), held.path("home/Pictures"));
+    let watch = held.watch(&[&cams]);
+    let camera = held.camera_on(&held_desktop, &[]);
+    let held_pid = camera.pid();
+    watch.until("the camera on", || on(&cams, "a"));
+    off_the_display(&held_desktop);
+    assert_eq!(held.ask(held_pid, serde_json::json!({ "invoke": "take-photo" }))["ok"], true);
 
     let said = stopping.answer();
-    assert!(said["error"].as_str().is_some_and(|e| e.contains("covers Camera's window")), "{said}");
-    assert!(!stopped_to.exists());
-    let said = waiting.answer();
-    assert!(said["error"].as_str().is_some_and(|e| e.contains("covers Camera's window")), "{said}");
-    assert!(!waited_to.exists(), "no countdown while covered");
+    assert!(said["error"].as_str().is_some_and(|e| e.contains("Part of Camera's window is off the screen")), "{said}");
+    assert!(!to.exists());
+    held.until_asked("the request refused", |rig| {
+        let now = rig.shown(held_pid);
+        assert!(!has(&now, "Status", "2"), "no count while the window is off its display: {now:?}");
+        now.iter().any(|(_, n, _)| n.contains("cancelled because Camera’s window was out of sight"))
+    });
+    assert!(std::fs::read_dir(&pictures).unwrap().next().is_none(), "no photo");
+    assert_eq!(held.ask(held_pid, serde_json::json!({ "invoke": "quit" }))["ok"], true);
+    assert!(camera.ended().1.success());
+}
+
+/// A video another program asks for, once the person has confirmed it,
+/// records the microphone the confirmation names, directly and for the
+/// whole video. With voice processing on, the confirmation says so, and
+/// the video records that microphone rather than the voice service's
+/// source, and keeps it when the default microphone changes as it
+/// records.
+#[test]
+#[ignore = "live: Camera on a headless app_server, with app_server and olo-fakesound built"]
+fn a_video_records_the_microphone_the_person_confirmed() {
+    // (The test again, as a program that makes another microphone the
+    // default.)
+    if let Ok(name) = std::env::var("CAMERA_TEST_DEFAULT_MIC") {
+        olo_system::audio::set_default(olo_system::audio::Kind::Input, &name).unwrap();
+        return;
+    }
+    let rig = Rig::new();
+    let Some(desktop) = rig.desktop(Some(serde_json::json!({ "camera": { "confirm_on_screen": true } }))) else { return };
+    let Some(sound) = Sound::start(&rig.path("sound.sock"), &[("FAKESOUND_MICS", "2"), ("FAKESOUND_VOICE", "1")], rig.deadline) else { return };
+    let server = format!("unix:{}", sound.socket.display());
+    voice_listening(&rig.path("run"), "fake-mic");
+    let to = rig.path("video.mp4");
+    let recording = rig.start(rig.on(&desktop, &["--video", "--seconds", "3", "--to", to.to_str().unwrap()]).env("PULSE_SERVER", &server));
+    let pid = recording.pid();
+
+    let without = "The microphone is recorded without voice processing.";
+    rig.until_asked("the confirmation", |rig| rig.shown(pid).iter().any(|(_, n, _)| n.contains(without)));
+    let asked = rig.shown(pid).into_iter().find(|(_, n, _)| n.contains(without)).unwrap().1;
+    assert!(asked.contains("Fake Microphone"), "the microphone the voice service listens to: {asked}");
+    // (OK, the alert's default button.)
+    desktop.press_return();
+    let mut said = sound.until("record stream", |l| l.contains(": record "));
+    let moved = Command::new(std::env::current_exe().unwrap())
+        .args(["--ignored", "--exact", "a_video_records_the_microphone_the_person_confirmed"])
+        .env("CAMERA_TEST_DEFAULT_MIC", "fake-mic-2")
+        .env("PULSE_SERVER", &server)
+        .stdout(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(moved.success());
+    said.extend(sound.until("the default moved", |l| l.contains("default microphone set to fake-mic-2")));
+
+    let answer = recording.answer();
+    assert_eq!(answer["path"], to.to_str().unwrap(), "{answer}");
+    said.extend(sound.said());
+    let records: Vec<&String> = said.iter().filter(|l| l.contains(": record ")).collect();
+    assert_eq!(records.len(), 1, "one recording of the microphone: {records:?}");
+    assert!(records[0].contains(" from fake-mic:"), "the confirmed microphone, directly: {records:?}");
 }
 
 /// A capture another program asks for is refused, and says why, when
-/// Camera can't read whether the person wants to confirm it, whether the
-/// screen is on, or whether its window is seen; and when the screen is
-/// locked.
+/// Camera can't read whether the person wants to confirm it or whether
+/// the screen is on, or when the screen is locked; and when nothing says
+/// its window is seen (here, with no Wayland display).
 #[test]
 fn a_capture_is_refused_when_the_desktop_cant_say_the_person_would_see_it() {
     type Case = (fn(&Desk), &'static str);
     let cases: [Case; 4] = [
         (Desk::refuse_settings, "couldn't read Olo's settings"),
         (Desk::refuse_power, "couldn't read whether the screen is on"),
-        (Desk::refuse_sight, "couldn't ask the desktop whether its window is in view"),
+        (|_| {}, "The desktop didn't say that Camera's window is in view"),
         (Desk::lock, "locked"),
     ];
     let runs: Vec<_> = cases

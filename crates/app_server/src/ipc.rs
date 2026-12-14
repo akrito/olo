@@ -368,9 +368,6 @@ pub struct IpcState {
     /// The socket file, when we made it (not olo-session).
     _file: Option<crate::sockfile::Owned>,
     subscribers: Vec<Subscriber>,
-    /// Connections told whether a person sees a window of theirs
-    /// (`Request::WatchSight`, sight.rs).
-    pub sight: Vec<crate::sight::Watch>,
     /// Keys other programs took (`GrabKeys`, grabs.rs): who, the id they
     /// gave, the chord.
     pub key_grabs: Vec<(Rc<Conn>, String, olo_protocol::shortcuts::Chord)>,
@@ -550,7 +547,6 @@ pub fn init<B: Backend + 'static>(handle: &LoopHandle<'static, AnvilState<B>>, w
         path,
         _file: file,
         subscribers: Vec::new(),
-        sight: Vec::new(),
         key_grabs: Vec::new(),
         owned_input: Vec::new(),
         put_down: PutDown::default(),
@@ -675,7 +671,6 @@ impl<B: Backend + 'static> AnvilState<B> {
                 | Request::LayerClients
                 | Request::Subscribe
                 | Request::SubscribeTo { .. }
-                | Request::WatchSight { .. }
                 | Request::GetSettings
                 | Request::Workspaces
                 | Request::Outputs
@@ -1272,10 +1267,6 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Reply::Ok
             }
             Request::GrabKeys { keys } => self.grab_keys(conn, keys),
-            Request::WatchSight { surface } => {
-                self.watch_sight(conn, surface);
-                return None;
-            }
             Request::SetRecordingOptions { options } => {
                 let mut settings = self.rescue.as_ref().map_or(&self.settings, |r| &r.real).clone();
                 settings.screen_recording = options;

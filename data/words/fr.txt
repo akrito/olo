@@ -1640,6 +1640,9 @@ Un autre programme a demandé à Caméra une photo avec {}. Elle sera enregistr�
 Another program asked Camera for a video with {} and {}. It will be saved to {}.
 Un autre programme a demandé à Caméra une vidéo avec {} et {}. Elle sera enregistrée dans {}.
 
+Another program asked Camera for a video with {} and {}. The microphone is recorded without voice processing. It will be saved to {}.
+Un autre programme a demandé à Caméra une vidéo avec {} et {}. Le micro est enregistré sans traitement de la voix. La vidéo sera enregistrée dans {}.
+
 Another program asked Camera for a video with {}, without sound. It will be saved to {}.
 Un autre programme a demandé à Caméra une vidéo avec {}, sans son. Elle sera enregistrée dans {}.
 

@@ -543,6 +543,7 @@ Another Window
 Another account
 Another program asked Camera for a photo with {}. It will be saved to {}.
 Another program asked Camera for a video with {} and {}. It will be saved to {}.
+Another program asked Camera for a video with {} and {}. The microphone is recorded without voice processing. It will be saved to {}.
 Another program asked Camera for a video with {}, without sound. It will be saved to {}.
 Another program asked for a photo. Press Escape to cancel.
 Another program asked for a video. Press Escape to cancel.

@@ -157,15 +157,6 @@ pub enum Request {
     GrabKeys {
         keys: Vec<(String, String)>,
     },
-    /// Tell this connection whether a person can see a window of its own
-    /// process: `surface`, the protocol id of the window's `wl_surface`.
-    /// [`Reply::Ok`], then [`Event::SightChanged`] on this connection
-    /// alone: at once, and again each time what it says changes, until
-    /// the connection closes. Camera counts down for another program's
-    /// capture only while the person sees the countdown.
-    WatchSight {
-        surface: u32,
-    },
     ListWindows,
     /// The windows and active display before the Command Palette takes focus.
     PaletteContext,
@@ -1477,11 +1468,6 @@ pub enum Event {
         id: String,
         pressed: bool,
     },
-    /// Whether a person can see the window a [`Request::WatchSight`]
-    /// names (sent only to the connection that asked).
-    SightChanged {
-        sight: Sight,
-    },
     /// A display drew a frame with something new on it: what a
     /// screenshot shows has changed (headless screens: Agent Screens'
     /// watchers take a picture then, not on a timer).
@@ -1537,7 +1523,7 @@ impl Event {
             Event::PowerButton { .. } => EventKind::PowerButton,
             Event::Chord { .. } => EventKind::Chord,
             Event::UsableAreasChanged { .. } => EventKind::UsableAreas,
-            Event::KeyGrab { .. } | Event::SightChanged { .. } => return None,
+            Event::KeyGrab { .. } => return None,
         })
     }
 }
@@ -1763,28 +1749,14 @@ pub struct Frame {
     pub height: i32,
 }
 
-/// Whether a person can see a window ([`Request::WatchSight`]).
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default)]
-pub struct Sight {
-    /// All of the window's content is on a display that is on, with
-    /// nothing over it: no other window, panel or overlay, the window
-    /// neither minimized nor on another workspace, the screen unlocked.
-    pub seen: bool,
-    /// What hides it, when it isn't seen.
-    pub hidden: Option<Hidden>,
-    /// The display it is on (its connector).
-    pub output: Option<String>,
-    /// That display is one of this computer's screens, not the virtual
-    /// screen of a headless app_server (an agent's screen, a test).
-    pub local: bool,
-}
-
-/// What hides a window from a person ([`Sight::hidden`]).
+/// What hides a window from a person: the `hidden` enum of Olo's
+/// Wayland protocol `olo_surface_sight_v1`
+/// (crates/interface/protocols/olo-surface-sight-v1.xml), in its order.
+/// app_server works it out; the kit hands it to apps.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Hidden {
-    /// The process has no window with that surface.
+    /// app_server shows no window with this surface now.
     NoWindow,
     /// The window hasn't drawn its first frame yet.
     NotDrawn,
