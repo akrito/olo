@@ -7441,6 +7441,7 @@ dependencies = [
  "olo-armada-elevation-wire",
  "olo-armada-proto",
  "olo-armada-pty",
+ "olo-pqc",
  "olo-rex-vt",
  "olo-screen-fill-wire",
  "olo-ssh-sign",
@@ -7457,6 +7458,8 @@ dependencies = [
  "tracing",
  "unicode-segmentation",
  "unicode-width",
+ "ureq",
+ "url",
  "zeroize",
 ]
 

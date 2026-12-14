@@ -561,6 +561,24 @@ impl Db {
         Ok(OldTerminals::Gone { cursors, events_left, notices_left })
     }
 
+    pub(crate) fn integrations<T: serde::de::DeserializeOwned>(&self, project: &str, kind: &str) -> Result<Vec<T>, DbError> {
+        let c = self.conn.lock().unwrap();
+        let mut q = c.prepare("SELECT details FROM integrations WHERE project=?1 AND kind=?2 ORDER BY name")?;
+        q.query_map(params![project, kind], |row| row.get::<_, String>(0))?
+            .map(|row| Ok(serde_json::from_str(&row?)?)).collect()
+    }
+
+    pub(crate) fn save_integration<T: serde::Serialize>(&self, project: &str, kind: &str, name: &str, value: Option<&T>) -> Result<(), DbError> {
+        let c = self.conn.lock().unwrap();
+        if let Some(value) = value {
+            c.execute("INSERT OR REPLACE INTO integrations(project,kind,name,details) VALUES(?1,?2,?3,?4)",
+                params![project, kind, name, serde_json::to_string(value)?])?;
+        } else {
+            c.execute("DELETE FROM integrations WHERE project=?1 AND kind=?2 AND name=?3", params![project, kind, name])?;
+        }
+        Ok(())
+    }
+
     pub fn get_tree(&self, tree_id: &str) -> Result<TreeManifest, DbError> {
         let c = self.conn.lock().unwrap();
         Self::tree_on(&c, tree_id)
@@ -3369,6 +3387,13 @@ fn init_tables(c: &Connection) -> Result<(), rusqlite::Error> {
             root_cwd TEXT NOT NULL,
             manifest_json TEXT NOT NULL,
             updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS integrations (
+            project TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            details TEXT NOT NULL,
+            PRIMARY KEY(project,kind,name)
         );
         CREATE TABLE IF NOT EXISTS port_forwards (
             id TEXT PRIMARY KEY,

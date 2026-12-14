@@ -17,6 +17,32 @@ mod vault_service_tests {
     }
 
     #[test]
+    fn managed_integration_stops_using_a_field_when_its_share_ends() {
+        use olo_armada_proto::integrations::{Auth, Binding, Mcp, Scope, Transport};
+        let (eng, dir) = two_projects();
+        let _service = Service::start(&eng, false);
+        let person = CallerContext::operator();
+        let Some(ResponseData::VaultItem(item)) = ask(&eng, &person, Request::VaultImportPrivate(login(None))).data else { panic!() };
+        let call = |change| ask(&eng, &person, Request::Mcp { tree_id:"website".into(), scope:Scope::Project, change });
+        let bind = |field: &str| call(Mcp::Add {
+            name:"local".into(), harnesses:vec![CliKind::Codex],
+            transport: Transport::Http { url:"http://127.0.0.1:1/demo".into(),
+                auth:Auth::VaultHeader {header:"X-Demo".into(),binding:Binding {item_id:item.item_id.clone(),field:field.into()}} },
+        });
+        let share = |share| assert!(ask(&eng,&person,Request::VaultShare {tree_id:"website".into(),item_ids:vec![item.item_id.clone()],share}).ok);
+        assert!(!bind("password").ok);
+        share(VaultShare::On);
+        assert!(!bind("missing").ok);
+        assert!(bind("password").ok);
+        share(VaultShare::Off);
+        assert!(!call(Mcp::Test { name:"local".into() }).ok);
+        let agent = eng.db.get_agent("website","qa").unwrap();
+        let mut args = vec!["codex".into()];
+        assert!(eng.managed_servers(&agent,&dir.join("unused"),&mut args).is_err());
+        assert_eq!(args,["codex"]);
+    }
+
+    #[test]
     fn agents_cannot_administer_the_vault_or_choose_how_to_share_an_import() {
         let (eng, _dir) = two_projects();
         let qa = agent_caller(&eng, "website", "qa");

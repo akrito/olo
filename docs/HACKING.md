@@ -44042,6 +44042,56 @@ typed road is what is left where none is open
   leaves what the harness draws of a prompt.
 - **`delivers_natively`** (`AgentView`): whether every moment has a
   road of its harness's (today a Claude Code given the daemon's hooks).
+- **Managed MCP servers and skills** (Armada requests 130 and 131).
+  The app and `oa` use `Request::Mcp` and `Request::Skill`. The daemon
+  checks the caller on the run socket. A project's named lead can make
+  changes there at the user's request. Only people manage host entries
+  or sign in. The SQLite `integrations` table keeps entries by project,
+  kind and name. Host entries use a separate scope. The same display
+  name can occur in both. An old database starts with no entries.
+  People can replace TREE with `--host` even before they create a
+  project. For example, `oa mcp list --host` lists the host's servers.
+  Host stdio tests run in the account's home.
+
+  `oa mcp add TREE NAME --url URL --auth oauth --harnesses claude,codex`
+  leaves sign-in to a person. Codex 0.177.4 accepted a per-start server
+  with `mcp login --no-browser`. A person uses `oa mcp sign-in TREE NAME
+  --harness codex`, opens the URL, then supplies the callback URL on
+  standard input to `oa mcp finish TREE NAME`. Use `oa mcp cancel TREE
+  NAME` to close it. Editing or removing the server cancels sign-in.
+  The process expires after five minutes. Codex owns
+  its credentials. Claude Code 2.1.346 accepted the server at launch
+  but its login command couldn't see it. Antigravity 1.5.30 lists the
+  host's servers. Armada reads their names only. Pi has no managed MCP
+  support. Leave account connectors under their existing switch.
+
+  The start supplies one Codex `mcp_servers` table. Two overrides lost
+  the account's disables in a private probe. Claude Code receives a
+  single JSON configuration with its existing connector policy.
+  A Vault binding names an item and a field. Host entries cannot bind
+  them. The daemon checks the share and field when saving the binding,
+  testing and starting. Only the selected server receives the value.
+  The run bridge uses the run's own socket and an opaque revision.
+  Before each HTTP request it checks the run, server revision, enabled
+  program and shared field again. A stdio child gets its environment
+  once, at launch.
+  `oa mcp test TREE NAME` starts the specified program or contacts the
+  configured URL. It initializes the server and asks for the tool list.
+  It reports a count or failure, never server output. OAuth servers
+  need a check from the signed-in client.
+
+  `oa skill import TREE NAME --from FOLDER --harnesses claude,codex
+  --preview` reads a local folder containing SKILL.md. Review the files
+  and destinations before omitting `--preview`. Armada skips missing
+  worktrees, the daemon's state, the account's home and checkouts that
+  overlap other projects. Claude Code reads
+  `.claude/skills`. Codex reads `.agents/skills`, a folder it shares
+  with Antigravity and Pi. Updating or removing an import compares all
+  its files with the installed revision first. The host's own copies
+  and Olo's built-in installer stay separate. `oa skill reload TREE NAME`
+  reports the revision and the next start for each agent. It sends no
+  message and never restarts a running agent.
+
 - **The account's MCP connectors, off unless a person switches them
   on** (`AgentPolicy.account_mcp`, `oa agent assist … --account-mcp
   on|off`). Off, Claude Code is started with `--strict-mcp-config`

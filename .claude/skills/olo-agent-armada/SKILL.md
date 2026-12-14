@@ -1042,6 +1042,38 @@ oa skill list [--json]                                     # where each harness 
 oa skill install [CLI...]                                  # none named: each harness on the host
 oa skill show [olo-agent-armada|olo-screens]
 
+# At the user's request, the project's named lead can manage its servers
+# and skills. Other agents and forks cannot. Only people can use --host
+# in place of TREE, even before creating a project.
+# Keep the account's connectors off. Give the server its own settings.
+oa mcp list TREE
+oa mcp add TREE linear --url https://issues.example/mcp --auth oauth --harnesses claude,codex
+oa mcp show TREE linear
+# Replace the example URL with the one the user chose. Tell the user
+# which server needs sign-in. Only people can sign in. Armada can start
+# sign-in for a launch-only server in Codex. Claude Code cannot do that.
+oa mcp add TREE notes --command /opt/notes/server --env API_KEY=ITEM_ID:FIELD --harnesses codex -- serve
+oa mcp edit TREE notes --url https://notes.example/mcp --header X-API-Key=ITEM_ID:FIELD --harnesses codex
+# Edit replaces the settings. Use shared Vault fields. Never copy a value
+# into a URL, option or message. Test starts the configured program or
+# connects to the URL and lists tools. It never calls one.
+oa mcp test TREE notes
+oa mcp enable TREE notes --harnesses claude
+oa mcp disable TREE notes --harnesses codex
+oa mcp remove TREE notes
+# Check a local source in this project and every destination before writing.
+oa skill import TREE notes --from skills/notes --harnesses claude,codex --preview
+oa skill import TREE notes --from skills/notes --harnesses claude,codex
+oa skill list TREE
+oa skill show TREE notes
+oa skill update TREE notes --preview
+oa skill update TREE notes
+oa skill reload TREE notes
+oa skill remove TREE notes
+# Reload reports the installed revision and when each agent can use it.
+# It never restarts an agent. Allow for the next start. If a file differs,
+# show the user which copy changed and leave it alone.
+
 # Remote Host Token Pool Accounts (Claude / Codex / Pi)
 oa pool status --json
 oa pool enable <ID>

@@ -16,6 +16,7 @@ pub mod harness_change;
 pub mod files;
 pub mod folders;
 pub mod holds;
+pub mod integrations;
 pub mod job_log;
 pub mod keys;
 pub mod op_cli;

@@ -32,6 +32,8 @@ mod account_login;
 #[path = "quota/check.rs"]
 #[cfg_attr(not(test), expect(dead_code, reason = "No managed account selector until Account Pool is available."))]
 pub(crate) mod check;
+#[path = "integrations.rs"]
+mod integrations;
 #[path = "access.rs"]
 pub(crate) mod access;
 #[path = "auto_answer.rs"]
@@ -407,6 +409,7 @@ pub struct ArmadaEngine {
     self_weak: Mutex<Weak<Self>>,
     /// The daemon's own executable, run first in each run as its init (`runs`).
     agent_init: Mutex<Option<PathBuf>>,
+    integrations: integrations::Changes,
     /// What each running agent's hooks have said this run (`hooks`).
     hooks: Mutex<HashMap<(String, String), hooks::RunHooks>>,
     /// Auto Approve's allowances through a hook, gathered an agent a window (`hooks`).
@@ -1309,6 +1312,7 @@ impl ArmadaEngine {
             agent_viewers: Mutex::new(AgentViewers::default()),
             job_bursts: Mutex::new(HashMap::new()),
             agent_init: Mutex::new(None),
+            integrations: Default::default(),
             hooks: Mutex::new(HashMap::new()),
             auto_allowed: Mutex::new(HashMap::new()),
             typists: Mutex::new(HashMap::new()),
@@ -5463,6 +5467,8 @@ impl ArmadaEngine {
                 }))
             }
 
+            Request::Mcp { tree_id, scope, change } => self.mcp(caller, &tree_id, scope, change),
+            Request::Skill { tree_id, scope, change } => self.skill(caller, &tree_id, scope, change),
             Request::Port { tree_id, change } => self.port_command(caller, tree_id, change),
             Request::AnswerCurrent(answer) => self.answer_current(caller, answer),
             Request::AppPort { ticket, change } => self.app_port(caller, ticket, change),
@@ -7831,6 +7837,10 @@ impl ArmadaEngine {
             return Err(("start_failed".into(), why));
         }
 
+        if let Err(reason) = self.managed_servers(&stored, &ep.daemon_socket(), &mut argv) {
+            self.endpoints.retire_run(tree_id, handle, ep.spawn);
+            return Err(reason);
+        }
         let cfg = PtySpawnConfig {
             argv,
             cwd: PathBuf::from(&stored.manifest.cwd),
@@ -15548,6 +15558,23 @@ for i in range(0, len(args), 2):
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn managed_integration_only_the_lead_can_manage_its_project() {
+        let (eng, dir) = test_engine();
+        two_projects_with_leads(&eng, dir.to_str().unwrap());
+        eng.db.update_tree("website", |t| t.owner_role_handle = Some("lead".into())).unwrap();
+        let list = |tree: &str| serde_json::from_value::<Request>(serde_json::json!({
+            "method":"mcp", "params":{"tree_id":tree, "scope":"project", "change":{"action":"list"}}
+        })).unwrap();
+        let lead = agent_caller(&eng, "website", "lead");
+        assert!(ask(&eng, &lead, list("website")).ok);
+        assert!(!ask(&eng, &lead, list("billing")).ok);
+        for handle in ["lead-fork", "b-1"] {
+            assert!(!ask(&eng, &agent_caller(&eng, "website", handle), list("website")).ok);
+        }
+    }
+
+    include!("integration_tests.rs");
     include!("vault_engine_tests.rs");
 
     /// A project and its agents (`lead`, `qa`, `b-2`), and another project (`shop`, its

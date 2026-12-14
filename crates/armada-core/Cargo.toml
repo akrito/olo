@@ -33,6 +33,9 @@ tracing.workspace = true
 unicode-segmentation = "1"
 unicode-width = "0.2"
 zeroize = "1"
+url = "2"
+olo-pqc = { workspace = true, features = ["tls"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 
 [dev-dependencies]
 socket2 = "0.6"

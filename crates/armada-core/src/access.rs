@@ -411,6 +411,21 @@ impl ArmadaEngine {
             Request::TreeUp { tree_id, .. } => own(tree_id).and(lead_only("start the whole project")),
             Request::TreeDrain { selector, .. } | Request::TreeRestore { selector, .. } => own(&selector.tree_id).and(lead_only("drain or restore the project")),
 
+            Request::Mcp { scope, tree_id, change } => {
+                use olo_armada_proto::integrations::{Mcp, Scope};
+                self.require_project_owner(me, tree_id)?;
+                if *scope == Scope::Host || matches!(change, Mcp::SignIn { .. } | Mcp::Finish { .. } | Mcp::Cancel { .. }) {
+                    return Err(refuse("Only a person can manage host servers or sign in."));
+                }
+                Ok(())
+            }
+            Request::Skill { scope, tree_id, .. } => {
+                self.require_project_owner(me, tree_id)?;
+                if *scope == olo_armada_proto::integrations::Scope::Host {
+                    return Err(refuse("Only a person can manage host skills."));
+                }
+                Ok(())
+            }
             Request::AgentHarnessPreview { tree_id, .. } | Request::AgentHarnessChange { tree_id, .. } => self.require_project_owner(me, tree_id),
             Request::AgentList { tree_id, .. } => {
                 if tree_id.is_none() {

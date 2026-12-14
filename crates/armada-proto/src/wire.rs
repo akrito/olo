@@ -1005,6 +1005,8 @@ pub struct GrantedKey {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params", rename_all = "snake_case")]
 pub enum Request {
+    Mcp { tree_id: String, scope: crate::integrations::Scope, change: crate::integrations::Mcp },
+    Skill { tree_id: String, scope: crate::integrations::Scope, change: crate::integrations::Skill },
     AnswerCurrent(crate::quick::Answer),
     Port {
         tree_id: String,
@@ -2366,6 +2368,9 @@ pub fn wire_of(line: &str) -> u32 {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "data", rename_all = "snake_case")]
 pub enum ResponseData {
+    McpServers(crate::integrations::Servers),
+    McpSignIn(crate::integrations::SignIn),
+    ManagedSkills(crate::integrations::Skills),
     CurrentAnswer(crate::quick::Status),
     Ports(Vec<crate::ports::Listed>),
     Ok,

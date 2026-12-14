@@ -1704,6 +1704,13 @@ fn serve_counted(engine: &Arc<ArmadaEngine>, stream: UnixStream, principal: Prin
         if !trimmed.starts_with('{') {
             drop(ask.take());
         }
+        if let Some(revision) = trimmed.strip_prefix("MCP_PIPE ") {
+            if !people && olo_armada_proto::is_full_id(revision) {
+                let caller = CallerContext { principal, ..Default::default() };
+                let _ = engine.mcp_pipe(caller, revision, reader, out);
+            }
+            return;
+        }
         if people && trimmed == "SUBSCRIBE_PUSH" {
             engine.serve_push_stream(out);
             return;
