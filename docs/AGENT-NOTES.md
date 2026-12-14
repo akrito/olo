@@ -4951,6 +4951,16 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   key's Super stays down until Fn is let go, so every key pressed in the
   same Fn hold arrives with Super held. A recording of the Fn keys needs
   each key on its own, with Fn let go between keys, or the keys mix.
+- F7 and a typed Super+P can't be told apart except by the time between
+  Super and P (recorded 2026-12-15, 20 presses of Fn+F7 and 22 Super+P
+  chords as fast as a person could press them, from the typing node
+  `event5`). F7: 0.8 to 1.0 ms, in every press. Chords: 2, 4, 9, 11, 18
+  ms and up. The vendor node (`event4`) and the ASUS interface (`hidraw1`)
+  send nothing for F7, and both keys carry the ordinary scancodes
+  (0x700e3 for Left Meta, 0x70013 for P). A recorder only needs read
+  access to those nodes, which the `input` group has; it grabs nothing.
+  Keep only the keys of interest from `event5`, since it carries
+  everything typed.
 - `/sys/class/leds/asus::kbd_backlight/brightness_hw_changed` can't be
   read (ENODATA) until the light key has been pressed once since boot.
 - The kernel's ring buffer here fills with overlayfs lines from rootless
