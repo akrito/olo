@@ -336,7 +336,7 @@ impl Panel {
         ];
         const TRACKER: &[Section] = &[section("Windows", "tracker", Page::Tracker), section("Default Apps", "default-apps", Whole(Panel::DefaultApps))];
         const CHROME: &[Section] = &[section("General", "google-chrome", Page::Chrome), section("Default Apps", "default-apps", Whole(Panel::DefaultApps))];
-        const MAIL: &[Section] = &[section("Accounts", "integrations", Accounts(&["Google", "Fastmail"])), section("Assistant", "ai", Ai(&[ai::Part::Mail]))];
+        const MAIL: &[Section] = &[section("Accounts", "integrations", Accounts(&["Google", "Fastmail", "IMAP"])), section("Assistant", "ai", Ai(&[ai::Part::Mail]))];
         const CALENDAR: &[Section] = &[section("Accounts", "integrations", Accounts(&["Google", "Fastmail", "CalDAV"])), section("Assistant", "ai", Ai(&[ai::Part::Calendar]))];
         const CAMERA: &[Section] = &[section("General", "camera", Page::Camera)];
         const TELEGRAM: &[Section] = &[section("Account", "integrations", Accounts(&["Telegram"])), section("Notifications", "notifications", Whole(Panel::Notifications))];

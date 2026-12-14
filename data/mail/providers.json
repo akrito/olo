@@ -1,0 +1,16 @@
+{
+  "_about": "Mail providers Olo knows, for finding an account's servers (olo_mail::discover). domains: the addresses' domains; mx: the registrable domains of the MX hosts of a domain hosted there; tab: the Integrations tab that sets it up instead; oauth: a sign-in Olo can't do yet; imap and smtp: host:port[:starttls]; sent: who keeps a copy of what's sent (append, server, detect).",
+  "providers": [
+    { "name": "Gmail", "domains": ["gmail.com", "googlemail.com"], "mx": ["google.com", "googlemail.com"], "tab": "Google" },
+    { "name": "Fastmail", "domains": ["fastmail.com", "fastmail.fm", "fastmail.net", "fastmail.org", "fastmail.de", "fastmail.cn", "messagingengine.com"], "mx": ["messagingengine.com"], "tab": "Fastmail" },
+    { "name": "Outlook.com", "domains": ["outlook.com", "hotmail.com", "live.com", "msn.com", "outlook.de", "hotmail.de", "live.de"], "mx": ["outlook.com"], "oauth": "Microsoft" },
+    { "name": "mailbox.org", "domains": ["mailbox.org"], "mx": ["mailbox.org"], "imap": "imap.mailbox.org:993", "smtp": "smtp.mailbox.org:465", "sent": "append" },
+    { "name": "Posteo", "domains": ["posteo.de", "posteo.net", "posteo.org", "posteo.eu", "posteo.at", "posteo.ch"], "mx": ["posteo.de"], "imap": "posteo.de:993", "smtp": "posteo.de:465", "sent": "append" },
+    { "name": "iCloud", "domains": ["icloud.com", "me.com", "mac.com"], "mx": ["icloud.com"], "imap": "imap.mail.me.com:993", "smtp": "smtp.mail.me.com:587:starttls", "app_passwords": "https://account.apple.com/account/manage" },
+    { "name": "Yahoo", "domains": ["yahoo.com", "yahoo.de", "yahoo.co.uk", "yahoo.fr", "ymail.com", "rocketmail.com"], "mx": ["yahoodns.net"], "imap": "imap.mail.yahoo.com:993", "smtp": "smtp.mail.yahoo.com:465", "sent": "server", "app_passwords": "https://login.yahoo.com/account/security/app-passwords" },
+    { "name": "AOL", "domains": ["aol.com", "aol.de", "aim.com"], "imap": "imap.aol.com:993", "smtp": "smtp.aol.com:465", "sent": "server", "app_passwords": "https://login.aol.com/account/security/app-passwords" },
+    { "name": "GMX", "domains": ["gmx.de", "gmx.net", "gmx.at", "gmx.ch", "gmx.com"], "mx": ["gmx.net"], "imap": "imap.gmx.net:993", "smtp": "mail.gmx.net:465" },
+    { "name": "WEB.DE", "domains": ["web.de"], "mx": ["web.de"], "imap": "imap.web.de:993", "smtp": "smtp.web.de:587:starttls" },
+    { "name": "T-Online", "domains": ["t-online.de", "magenta.de"], "imap": "secureimap.t-online.de:993", "smtp": "securesmtp.t-online.de:465" }
+  ]
+}

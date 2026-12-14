@@ -46,17 +46,23 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 pub mod book;
+pub mod cert;
 pub mod compose;
 pub mod demo;
+pub mod discover;
+mod dns;
 pub mod imap;
 pub mod mime;
 pub mod rich;
+pub mod servers;
 pub mod smtp;
 pub mod standin;
 pub mod store;
 pub mod sync;
+pub mod utf7;
 
 pub use mime::{Message, parse};
+pub use servers::{Endpoint, ImapAccount, Security, SentCopy, Servers, SmtpEndpoint};
 pub use store::{Flags, Folder, Role, Store, Summary};
 
 /// Who keeps the mail.
@@ -65,15 +71,20 @@ pub use store::{Flags, Folder, Role, Store, Summary};
 pub enum Provider {
     Gmail,
     Fastmail,
+    /// Any other IMAP server, its servers its own
+    /// ([`servers::ImapAccount`]).
+    Imap,
 }
 
 impl Provider {
+    /// The providers whose servers are known.
     pub const ALL: [Provider; 2] = [Provider::Gmail, Provider::Fastmail];
 
     pub fn name(self) -> &'static str {
         match self {
             Provider::Gmail => "Gmail",
             Provider::Fastmail => "Fastmail",
+            Provider::Imap => "IMAP",
         }
     }
 
@@ -82,23 +93,27 @@ impl Provider {
         match self {
             Provider::Gmail => "gmail",
             Provider::Fastmail => "fastmail",
+            Provider::Imap => "imap",
         }
     }
 
-    /// Its IMAP server (TLS, port 993).
+    /// Its IMAP server (TLS, port 993); an IMAP account's is its own
+    /// ([`servers::servers_of`]), and this is empty.
     pub fn host(self) -> &'static str {
         match self {
             Provider::Gmail => "imap.gmail.com",
             Provider::Fastmail => "imap.fastmail.com",
+            Provider::Imap => "",
         }
     }
 
-    /// Where its app passwords are made.
+    /// Where its app passwords are made (an IMAP account's: not known).
     pub fn app_passwords(self) -> &'static str {
         match self {
             Provider::Gmail => "https://myaccount.google.com/apppasswords",
             // (Privacy & Security: Manage app passwords and access.)
             Provider::Fastmail => "https://app.fastmail.com/settings/security",
+            Provider::Imap => "",
         }
     }
 }
@@ -126,9 +141,24 @@ impl Account {
     }
 }
 
-/// Where the accounts are listed (`OLO_MAIL_ACCOUNTS`: another file, a
-/// test's).
+/// A test's own list of accounts and keyring, for the whole process
+/// ([`use_files`]).
+static FILES: std::sync::OnceLock<(PathBuf, PathBuf)> = std::sync::OnceLock::new();
+
+/// This process lists its accounts in `accounts` (the IMAP accounts
+/// beside it) and keeps their passwords in files in `secrets`, never the
+/// login keyring: a test's own, set before any account is read, with no
+/// environment changed.
+pub fn use_files(accounts: PathBuf, secrets: PathBuf) {
+    let _ = FILES.set((accounts, secrets));
+}
+
+/// Where the accounts are listed ([`use_files`]'s or `OLO_MAIL_ACCOUNTS`:
+/// another file, a test's).
 pub fn accounts_path() -> PathBuf {
+    if let Some((accounts, _)) = FILES.get() {
+        return accounts.clone();
+    }
     std::env::var_os("OLO_MAIL_ACCOUNTS").map(PathBuf::from).unwrap_or_else(|| olo_xdg::config_dir().join("mail.json"))
 }
 
@@ -142,8 +172,9 @@ pub fn own_accounts() -> Vec<Account> {
 /// Olo that are ticked for Mail (Preferences ▸ Integrations ▸ Google:
 /// they sign in through the account's own app, `olo_google::accounts`),
 /// the Fastmail accounts ticked for it (Integrations ▸ Fastmail,
-/// `olo_fastmail`), then any added here before those were (Gmail's with
-/// an app password).
+/// `olo_fastmail`), any added here before those were (Gmail's with
+/// an app password), then those on other IMAP servers (Integrations ▸
+/// IMAP, [`servers`]).
 pub fn accounts() -> Vec<Account> {
     // (A test's own list: this computer's accounts elsewhere aren't in it,
     // unless it names a list of theirs too.)
@@ -160,7 +191,14 @@ pub fn accounts() -> Vec<Account> {
         adopt_fastmail();
         all.extend(olo_fastmail::serving(olo_fastmail::Service::Mail).into_iter().map(|a| Account { provider: Provider::Fastmail, address: a.address }));
     }
-    merged(all, own_accounts())
+    let mut all = merged(all, own_accounts());
+    for a in servers::imap_accounts() {
+        let a = a.account();
+        if !all.iter().any(|b| b.is(&a.id())) {
+            all.push(a);
+        }
+    }
+    all
 }
 
 /// The Gmail accounts added here with an app password before Google
@@ -264,7 +302,7 @@ fn merged(mut all: Vec<Account>, own: Vec<Account>) -> Vec<Account> {
 /// The files that say which accounts there are: followed by whoever
 /// shows or watches them.
 pub fn watched() -> Vec<PathBuf> {
-    vec![accounts_path(), olo_google::accounts::path(), olo_fastmail::path()]
+    vec![accounts_path(), servers::path(), olo_google::accounts::path(), olo_fastmail::path()]
 }
 
 /// What signs an account in.
@@ -272,8 +310,24 @@ pub fn watched() -> Vec<PathBuf> {
 pub enum Auth {
     /// An app password.
     Password(String),
+    /// An IMAP account's password as kept for one saved version of the
+    /// account: the keyring's name for it, and the password. It signs in
+    /// only to the servers of that version ([`servers::servers_for`]).
+    Saved(String, String),
     /// A Google access token (`AUTHENTICATE XOAUTH2`).
     Token(String),
+}
+
+impl Auth {
+    /// As `provider`'s servers take it: Gmail's and Fastmail's app
+    /// passwords without the spaces their pages show them with (in fours);
+    /// any other server's password exactly as it was typed.
+    pub fn for_provider(self, provider: Provider) -> Auth {
+        match (self, provider) {
+            (Auth::Password(p), Provider::Gmail | Provider::Fastmail) => Auth::Password(p.chars().filter(|c| !c.is_whitespace()).collect()),
+            (auth, _) => auth,
+        }
+    }
 }
 
 impl From<&str> for Auth {
@@ -309,7 +363,24 @@ pub fn auth_of(account: &Account) -> Result<Auth, String> {
     {
         return Ok(Auth::Password(p));
     }
-    password(&account.address).map(Auth::Password).ok_or_else(|| "no app password in the keyring".to_owned())
+    // (An IMAP account's, under the name its saved version gives it: the
+    // password and the servers it goes to come from one version.)
+    if account.provider == Provider::Imap {
+        if standin_imap().is_some() {
+            return Ok(Auth::Password(standin::PASSWORD.into()));
+        }
+        let kept = servers::imap_account_of(account).ok_or_else(|| format!("{} isn’t set up any more", account.address))?;
+        let key = kept.secret.ok_or_else(|| "no password in the keyring".to_owned())?;
+        return password(&key).map(|p| Auth::Saved(key, p)).ok_or_else(|| "no password in the keyring".to_owned());
+    }
+    password(&account.address).map(Auth::Password).ok_or_else(|| "no password in the keyring".to_owned())
+}
+
+/// Keep `password` for `account` in the login keyring, under its
+/// address (an IMAP account's goes with each saved version of it:
+/// [`servers::save_imap_account`]). Blocking.
+pub fn keep_account_password(account: &Account, password: &str) -> Result<(), String> {
+    keep_password(&account.address, password)
 }
 
 /// The accounts set up are these.
@@ -332,7 +403,7 @@ fn attributes(address: &str) -> [(&str, &str); 3] {
 /// address), so nothing a test adds or removes touches the person's
 /// login keyring, which a test session's programs can reach.
 fn test_password(address: &str) -> Option<PathBuf> {
-    let dir = std::env::var_os("OLO_MAIL_SECRETS")?;
+    let dir = FILES.get().map(|(_, s)| s.clone().into_os_string()).or_else(|| std::env::var_os("OLO_MAIL_SECRETS"))?;
     let name: String = address.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '@') { c } else { '_' }).collect();
     Some(PathBuf::from(dir).join(name))
 }
@@ -366,11 +437,19 @@ pub fn password(address: &str) -> Option<String> {
 
 /// Forget `address`'s app password. Blocking.
 pub fn forget_password(address: &str) {
-    if let Some(file) = test_password(address) {
-        let _ = std::fs::remove_file(file);
-        return;
+    let _ = forget_secret(address);
+}
+
+/// Forget the password kept under `key`, saying whether that failed
+/// (one already gone is no failure). Blocking.
+pub fn forget_secret(key: &str) -> Result<(), String> {
+    if let Some(file) = test_password(key) {
+        return match std::fs::remove_file(file) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        };
     }
-    let _ = olo_system::secrets::delete(&attributes(address));
+    olo_system::secrets::delete(&attributes(key)).map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// How long the server has to answer anything (an idle wait aside).
@@ -421,29 +500,55 @@ pub(crate) fn standin_smtp() -> Result<Option<String>, String> {
     }
 }
 
-/// Whether `host` is this computer: a stand-in's, the only one spoken
-/// to in plain words (no TLS).
-pub(crate) fn loopback(host: &str) -> bool {
+/// Whether `host` is this computer (`localhost`, 127.0.0.1, ::1): a
+/// server there (Proton Bridge, a stand-in) is the only kind spoken to in
+/// plain text, with no TLS.
+pub fn loopback(host: &str) -> bool {
     let host = host.trim_start_matches('[').trim_end_matches(']');
     host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
-/// Where a session connects: the provider's server (TLS), or a test's
-/// stand-in (plain, on loopback).
+/// Connected for plain text to a server at `host`, as the person chose
+/// it ([`Security::Plain`]): only where the name is this computer's and
+/// every address it resolves to is a loopback one, and only to those
+/// addresses. Err for any other host, nothing connected.
+pub(crate) fn plain_to(host: &str, port: u16) -> Result<TcpStream, Failed> {
+    let elsewhere = || Failed::new(Trouble::PlainElsewhere, host, format!("{host} isn’t this computer: Olo speaks plain text only to a server on this computer"));
+    if !loopback(host) {
+        return Err(elsewhere());
+    }
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    let addrs: Vec<std::net::SocketAddr> = (bare, port).to_socket_addrs().map_err(|e| Failed::new(Trouble::NotFound, host, format!("{host} couldn’t be found ({e})")))?.collect();
+    if addrs.is_empty() || !addrs.iter().all(|a| a.ip().is_loopback()) {
+        return Err(elsewhere());
+    }
+    connect_to(host, &addrs)
+}
+
+/// Where a session connects: an IMAP server (TLS from the first byte,
+/// the certificate the system's or one trusted for it; plain text where
+/// the person chose it for one on this computer, as Proton Bridge is),
+/// or a test's stand-in (plain, on loopback).
 #[derive(Debug, Clone)]
 pub enum Server {
-    Tls(&'static str),
+    Remote(Endpoint),
     Plain(String),
 }
 
 impl Server {
-    /// The account's provider's server, or the stand-in a test names
-    /// (`OLO_MAIL_IMAP`, `HOST:PORT`).
-    pub fn of(account: &Account) -> Server {
-        match standin_imap() {
+    /// The account's IMAP server, or the stand-in a test names
+    /// (`OLO_MAIL_IMAP`, `HOST:PORT`). Err: an IMAP account that isn't
+    /// listed any more.
+    pub fn of(account: &Account) -> Result<Server, String> {
+        Ok(match standin_imap() {
             Some(at) => Server::Plain(at),
-            None => Server::Tls(account.provider.host()),
-        }
+            None => Server::Remote(servers::servers_of(account).ok_or_else(|| format!("{} isn’t set up any more", account.address))?.imap),
+        })
+    }
+
+    /// A known server's (TLS, port 993).
+    pub fn tls(host: &str) -> Server {
+        Server::Remote(Endpoint { host: host.to_owned(), port: servers::IMAPS, security: Security::Tls, pinned: None })
     }
 }
 
@@ -495,6 +600,15 @@ pub struct Session {
     stream: BufReader<Stream>,
     /// The connection itself: its waits, and stopping it from elsewhere.
     socket: TcpStream,
+    /// What it reaches, as opened ([`Session::reach`]).
+    reach: Option<String>,
+    /// The saved version of the account it signed in as
+    /// ([`Session::secret`]).
+    secret: Option<String>,
+    /// The last command's tagged answer where it wasn't OK, the server's
+    /// own words: kept apart from this side's errors, so a sign-in
+    /// refused is said by its codes alone ([`Session::refusal`]).
+    refused: Option<String>,
     tag: u32,
     /// The UID the next message to come will have: what's new is from
     /// here (moved on as messages are read).
@@ -512,6 +626,9 @@ pub struct Session {
     caps: Vec<String>,
     /// The mailbox open (its name and UIDVALIDITY), if one is.
     selected: Option<(String, u32)>,
+    /// It greeted signed in already (`* PREAUTH`, RFC 3501 7.1.4): no
+    /// sign-in is sent.
+    preauth: bool,
 }
 
 /// The most mailboxes besides the inbox a watch looks in.
@@ -520,17 +637,33 @@ pub const ELSEWHERE_MOST: usize = 30;
 /// tells at once.
 pub const ELSEWHERE_EVERY: Duration = Duration::from_secs(5);
 
-/// TLS as the system's certificates have it.
-fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
-    use rustls_platform_verifier::BuilderVerifierExt as _;
-    let provider = Arc::new(olo_pqc::tls::provider());
-    let config = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|e| e.to_string())?
-        .with_platform_verifier()
-        .map_err(|e| e.to_string())?
-        .with_no_client_auth();
-    Ok(Arc::new(config))
+/// `socket` with TLS over it to `host`: the system's certificates
+/// checking it, or the one trusted for it (`pinned`, [`cert`]).
+fn tls(host: &str, port: u16, pinned: Option<&str>, socket: TcpStream) -> Result<Stream, Failed> {
+    socket.set_read_timeout(Some(PATIENCE)).map_err(|e| e.to_string())?;
+    socket.set_write_timeout(Some(PATIENCE)).map_err(|e| e.to_string())?;
+    let name = rustls::pki_types::ServerName::try_from(host.to_owned()).map_err(|e| e.to_string())?;
+    let (config, refused) = cert::config(host, port, pinned)?;
+    let mut session = rustls::ClientConnection::new(config, name).map_err(|e| e.to_string())?;
+    let mut sock = socket.try_clone().map_err(|e| e.to_string())?;
+    while session.is_handshaking() {
+        session.complete_io(&mut sock).map_err(|e| cert::failed(host, e, &refused))?;
+    }
+    Ok(Stream::Tls(Box::new(rustls::StreamOwned::new(session, socket))))
+}
+
+/// A mailbox's name as a command writes it: modified UTF-7, quoted.
+pub(crate) fn mailbox_name(name: &str) -> String {
+    quoted(&utf7::encode(name))
+}
+
+/// Who an account's sign-in was refused by, in words: its provider, or
+/// an IMAP account's server.
+fn whose(account: &Account) -> String {
+    match account.provider {
+        Provider::Imap => servers::servers_of(account).map_or_else(|| account.address.clone(), |s| s.imap.host),
+        p => p.name().to_owned(),
+    }
 }
 
 /// A string as IMAP takes it: quoted, `"` and `\` escaped.
@@ -547,14 +680,190 @@ fn quoted(s: &str) -> String {
     out
 }
 
+/// Whether `user` and `auth` can be sent as they are: a control
+/// character (a line break, a NUL) would end or split the command or the
+/// SASL message it's put in, so neither is sent with one.
+pub(crate) fn sendable(user: &str, auth: &Auth, who: &str) -> Result<(), Failed> {
+    let secret = match auth {
+        Auth::Password(p) | Auth::Token(p) | Auth::Saved(_, p) => p.as_str(),
+    };
+    if user.chars().chain(secret.chars()).any(char::is_control) {
+        return Err(Failed::new(Trouble::Unsendable, who, format!("the user name or password for {who} holds a control character, so it wasn’t sent")));
+    }
+    Ok(())
+}
+
+/// What kept Olo from signing in to a server. Preferences says each kind
+/// in the person's language and frames the field it's about; the
+/// English words of [`Failed`] stay for logs and the command line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// The server's name has no address.
+    NotFound,
+    /// None of its addresses answered on the port.
+    Unreachable,
+    /// IMAP on port 143, which wants STARTTLS: Olo uses TLS from the
+    /// first byte for IMAP.
+    WantsStartTls,
+    /// SMTP set to STARTTLS on a server that doesn't offer it.
+    NoStartTls,
+    /// TLS couldn't be agreed, often because the port doesn't speak TLS
+    /// from the first byte.
+    Tls,
+    /// Its certificate is one neither the system nor the account trusts
+    /// ([`Failed::untrusted`] has it).
+    Certificate,
+    /// It refused the user name and password.
+    SignIn,
+    /// The user name or password holds a control character (a line
+    /// break, a NUL), which would break the command it's sent in: not
+    /// sent.
+    Unsendable,
+    /// Plain text was asked for a server that isn't on this computer.
+    PlainElsewhere,
+    /// Stopped by the person before this step began: nothing more sent.
+    Stopped,
+    /// Anything else: the words say what.
+    Other,
+}
+
+/// Why signing in to a server failed: the kind of trouble, the server's
+/// name (empty where it isn't known), the words in English, the
+/// server's own reply where it gave one (empty where it didn't), and the
+/// certificate it showed where that was the trouble.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failed {
+    pub trouble: Trouble,
+    pub host: String,
+    pub why: String,
+    /// The server's reply, made safe to show: control characters and
+    /// runs of spaces made one space, at most [`MOST_SAID`] characters.
+    /// For a refused sign-in, only the codes in it ([`auth_code`]).
+    pub said: String,
+    /// The certificate refused, with the server and port that showed it:
+    /// what was tried, not looked up afterwards.
+    pub untrusted: Option<Box<cert::Untrusted>>,
+}
+
+/// The most of a server's reply kept to be shown.
+const MOST_SAID: usize = 160;
+
+/// What a server said, safe to show and to log: printable characters
+/// only, spaces collapsed, cut at [`MOST_SAID`] characters.
+pub(crate) fn tamed(said: &str) -> String {
+    let mut out = String::new();
+    for word in said.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()) {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    match out.char_indices().nth(MOST_SAID) {
+        Some((at, _)) => format!("{}…", &out[..at]),
+        None => out,
+    }
+}
+
+impl Failed {
+    pub(crate) fn new(trouble: Trouble, host: &str, why: impl Into<String>) -> Failed {
+        Failed { trouble, host: host.to_owned(), why: why.into(), said: String::new(), untrusted: None }
+    }
+
+    /// A refused sign-in's reply, kept only as the codes in it that Olo
+    /// knows ([`auth_code`]): what a server says beside them may echo
+    /// what it was sent.
+    pub(crate) fn coded(self, said: &str) -> Failed {
+        Failed { said: auth_code(said), ..self }
+    }
+
+    /// A code, in brackets after the words, where there is one.
+    pub(crate) fn code_said(code: &str) -> String {
+        if code.is_empty() { String::new() } else { format!(" ({code})") }
+    }
+}
+
+/// Whether a tagged IMAP answer is OK (in any case, RFC 3501 9).
+fn said_ok(rest: &str) -> bool {
+    rest.get(..2).is_some_and(|w| w.eq_ignore_ascii_case("OK")) && rest[2..].chars().next().is_none_or(|c| c == ' ')
+}
+
+/// The codes in a server's refusal of a sign-in, and nothing else of its
+/// words: IMAP's response code (`AUTHENTICATIONFAILED`, RFC 5530), SMTP's
+/// reply code and enhanced status (`535 5.7.8`). Empty where it has none.
+pub fn auth_code(said: &str) -> String {
+    let said = said.trim_start();
+    let mut out: Vec<String> = Vec::new();
+    // (IMAP: "NO [CODE] …"; the code is capitals and hyphens.)
+    if let Some((_, rest)) = said.split_once('[')
+        && let Some((code, _)) = rest.split_once(']')
+    {
+        let word = code.split_whitespace().next().unwrap_or_default();
+        // (Only codes the RFCs name: anything else in brackets may be
+        // what was sent.)
+        const KNOWN: [&str; 12] =
+            ["AUTHENTICATIONFAILED", "AUTHORIZATIONFAILED", "EXPIRED", "PRIVACYREQUIRED", "CONTACTADMIN", "NOPERM", "INUSE", "UNAVAILABLE", "SERVERBUG", "LIMIT", "ALERT", "CANNOT"];
+        if KNOWN.iter().any(|k| word.eq_ignore_ascii_case(k)) {
+            out.push(word.to_ascii_uppercase());
+        }
+    }
+    // (SMTP: "535 5.7.8 …"; a reply code, then an enhanced one.)
+    let mut words = said.split_whitespace();
+    // (A reply code is three digits, the first 2 to 5 (RFC 5321 4.2); an
+    // enhanced one is class.subject.detail, its class the reply's own and
+    // 2, 4 or 5 (RFC 3463 2).)
+    if let Some(reply) = words.next().filter(|w| w.len() == 3 && w.bytes().all(|c| c.is_ascii_digit()) && (b'2'..=b'5').contains(&w.as_bytes()[0])) {
+        out.push(reply.to_owned());
+        if let Some(enhanced) = words.next().filter(|w| {
+            let parts: Vec<&str> = w.split('.').collect();
+            parts.len() == 3
+                && parts[0].len() == 1
+                && parts[0].as_bytes()[0] == reply.as_bytes()[0]
+                && reply.as_bytes()[0] != b'3'
+                && parts.iter().all(|p| !p.is_empty() && p.len() <= 3 && p.bytes().all(|c| c.is_ascii_digit()))
+        }) {
+            out.push(enhanced.to_owned());
+        }
+    }
+    out.join(" ")
+}
+
+impl From<String> for Failed {
+    fn from(why: String) -> Failed {
+        Failed { trouble: Trouble::Other, host: String::new(), why, said: String::new(), untrusted: None }
+    }
+}
+
+impl From<&str> for Failed {
+    fn from(why: &str) -> Failed {
+        Failed::from(why.to_owned())
+    }
+}
+
+impl From<Failed> for String {
+    fn from(f: Failed) -> String {
+        f.why
+    }
+}
+
+impl std::fmt::Display for Failed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.why)
+    }
+}
+
 /// Connect to `host:port` within `PATIENCE`, each of its addresses tried.
-fn connect(host: &str, port: u16) -> Result<TcpStream, String> {
-    let addrs = (host, port).to_socket_addrs().map_err(|e| format!("{host} couldn’t be found ({e})"))?;
-    let mut last = format!("{host} couldn’t be found");
-    for addr in addrs {
+fn connect(host: &str, port: u16) -> Result<TcpStream, Failed> {
+    let addrs: Vec<std::net::SocketAddr> = (host, port).to_socket_addrs().map_err(|e| Failed::new(Trouble::NotFound, host, format!("{host} couldn’t be found ({e})")))?.collect();
+    connect_to(host, &addrs)
+}
+
+/// Connected to the first of `addrs` (`host`'s) that answers.
+pub(crate) fn connect_to(host: &str, addrs: &[std::net::SocketAddr]) -> Result<TcpStream, Failed> {
+    let mut last = Failed::new(Trouble::NotFound, host, format!("{host} couldn’t be found"));
+    for &addr in addrs {
         match TcpStream::connect_timeout(&addr, PATIENCE) {
             Ok(s) => return Ok(s),
-            Err(e) => last = format!("{host} couldn’t be reached ({e})"),
+            Err(e) => last = Failed::new(Trouble::Unreachable, host, format!("{host} couldn’t be reached ({e})")),
         }
     }
     Err(last)
@@ -570,21 +879,111 @@ impl Session {
         self.broken
     }
 
-    /// Sign in to `account` with `auth` (its app password: spaces, as
-    /// Google shows it in fours, left out; or a Google token) and open
-    /// its inbox.
+    /// Sign in to `account` with `auth` (an app password of Gmail's or
+    /// Fastmail's without the spaces Google shows it in fours with; an
+    /// IMAP account's password as typed; or a Google token) and open its
+    /// inbox.
     pub fn open(account: &Account, auth: impl Into<Auth>) -> Result<Session, String> {
-        Session::open_at(&Server::of(account), account, auth)
+        let auth = auth.into();
+        if let Some(at) = standin_imap() {
+            // (A stand-in stands in for the account's own server: its
+            // mail kept as that version's.)
+            let mut s = Session::open_at(&Server::Plain(at), account, auth)?;
+            s.reach = servers::reach(account);
+            return Ok(s);
+        }
+        // (The servers, user name and password of one saved version of
+        // the account, read once: never this version's password to the
+        // last one's server.)
+        let (servers, reach) = servers::version_for(account, &auth)?;
+        let user = if account.provider == Provider::Imap { servers.username.clone() } else { account.address.clone() };
+        let secret = if let Auth::Saved(key, _) = &auth { Some(key.clone()) } else { None };
+        let mut s = Session::signed_in(&Server::Remote(servers.imap.clone()), &user, auth.for_provider(account.provider), &whose(account))?;
+        s.reach = reach;
+        s.secret = secret;
+        s.select_inbox()?;
+        Ok(s)
+    }
+
+    /// What this session reaches ([`servers::reach`]), as it was when it
+    /// was opened: what it reads is kept as that server's.
+    pub fn reach(&self) -> Option<&str> {
+        self.reach.as_deref()
+    }
+
+    /// The saved version of the account it signed in as: its password's
+    /// name in the keyring ([`Auth::Saved`]); None for any other sign-in.
+    pub fn secret(&self) -> Option<&str> {
+        self.secret.as_deref()
     }
 
     /// [`Session::open`] at `server`.
     pub fn open_at(server: &Server, account: &Account, auth: impl Into<Auth>) -> Result<Session, String> {
+        // (An IMAP account signs in with its own user name; the others,
+        // and a stand-in, with the address.)
+        let user = match (account.provider, server) {
+            (Provider::Imap, Server::Remote(_)) => servers::servers_of(account).map_or_else(|| account.address.clone(), |s| s.username),
+            _ => account.address.clone(),
+        };
+        let mut s = Session::signed_in(server, &user, auth.into().for_provider(account.provider), &whose(account))?;
+        s.select_inbox()?;
+        Ok(s)
+    }
+
+    /// Connected to `server` and signed in as `user` with `auth`, the
+    /// way the server says it takes (CAPABILITY, read first): `AUTHENTICATE
+    /// PLAIN` where it offers it, else `LOGIN`, which is never sent where
+    /// the server says `LOGINDISABLED` (RFC 3501 6.2.3: that refuses
+    /// LOGIN alone, so PLAIN offered beside it is still used); a token
+    /// with `XOAUTH2`. It's told who's
+    /// asking where it wants to know (`ID`, RFC 2971: NetEase's servers
+    /// refuse a mailbox to a client that doesn't say). `who`: whose
+    /// server it is, in what's said when it refuses. No mailbox open.
+    pub fn signed_in(server: &Server, user: &str, auth: Auth, who: &str) -> Result<Session, Failed> {
+        sendable(user, &auth, who)?;
         let mut s = Session::greeted(server)?;
-        match auth.into() {
-            Auth::Password(password) => {
-                let pass: String = password.chars().filter(|c| !c.is_whitespace()).collect();
-                s.command(&format!("LOGIN {} {}", quoted(&account.address), quoted(&pass)))
-                    .map_err(|e| if e.starts_with("NO") || e.starts_with("BAD") { format!("{} didn’t take the address and app password ({})", account.provider.name(), e.trim()) } else { e })?;
+        if s.caps.is_empty() {
+            s.read_caps()?;
+        }
+        if s.preauth {
+            // (Signed in by the connection itself, as a server on this
+            // computer may be: nothing to send.)
+        } else {
+            s.sign_in(user, auth, who)?;
+        }
+        // (What it can do is said again once signed in: servers say more
+        // then.)
+        s.read_caps()?;
+        if s.can("ID") {
+            // (Its answer, who the server is, isn't needed.)
+            let _ = s.command(&format!("ID (\"name\" \"Olo Mail\" \"version\" {})", quoted(env!("CARGO_PKG_VERSION"))));
+        }
+        Ok(s)
+    }
+
+    /// The sign-in itself, as [`Session::signed_in`] says.
+    fn sign_in(&mut self, user: &str, auth: Auth, who: &str) -> Result<(), Failed> {
+        let s = self;
+        match auth {
+            Auth::Password(pass) | Auth::Saved(_, pass) => {
+                // (Gmail's and Fastmail's take an app password, made for Olo.)
+                let what = if matches!(who, "Gmail" | "Fastmail") { "address and app password" } else { "user name and password" };
+                let no = |code: &str| format!("{who} didn’t take the {what}{code}");
+                if s.can("AUTH=PLAIN") {
+                    use base64::Engine as _;
+                    let said = base64::engine::general_purpose::STANDARD.encode(format!("\0{user}\0{pass}"));
+                    // (In one line where the server takes it, SASL-IR;
+                    // else after its go-ahead.)
+                    if s.can("SASL-IR") {
+                        s.command(&format!("AUTHENTICATE PLAIN {said}")).map_err(|e| s.refusal(e, who, no))?;
+                    } else {
+                        s.authenticate("PLAIN", &said).map_err(|e| s.refusal(e, who, no))?;
+                    }
+                } else if s.can("LOGINDISABLED") {
+                    return Err(Failed::new(Trouble::Other, who, format!("{who} doesn’t take a password over this connection (it says LOGINDISABLED and offers no other way)")));
+                } else {
+                    s.command(&format!("LOGIN {} {}", quoted(user), quoted(&pass))).map_err(|e| s.refusal(e, who, no))?;
+                }
             }
             // (RFC 7628's forerunner, as Google has it: the address and
             // the token in one go. Refused, the server says why in a
@@ -592,22 +991,62 @@ impl Session {
             // `command` does.)
             Auth::Token(token) => {
                 use base64::Engine as _;
-                let said = base64::engine::general_purpose::STANDARD.encode(format!("user={}\x01auth=Bearer {token}\x01\x01", account.address));
-                s.command(&format!("AUTHENTICATE XOAUTH2 {said}")).map_err(|e| {
-                    if e.starts_with("NO") || e.starts_with("BAD") {
-                        format!("{} didn’t take the account’s sign-in ({}): is Mail allowed for it, and IMAP turned on in its Gmail settings?", account.provider.name(), e.trim())
-                    } else {
-                        e
-                    }
-                })?;
+                let said = base64::engine::general_purpose::STANDARD.encode(format!("user={user}\x01auth=Bearer {token}\x01\x01"));
+                let no = |code: &str| format!("{who} didn’t take the account’s sign-in{code}: is Mail allowed for it, and IMAP turned on in its Gmail settings?");
+                s.command(&format!("AUTHENTICATE XOAUTH2 {said}")).map_err(|e| s.refusal(e, who, no))?;
             }
         }
-        let caps = s.command("CAPABILITY")?;
-        s.caps = caps.iter().filter(|c| c.text.starts_with("* CAPABILITY")).flat_map(|c| c.text.split_whitespace().skip(2).map(str::to_ascii_uppercase)).collect();
-        let can = |what: &str| caps.iter().any(|c| c.text.split_whitespace().any(|w| w.eq_ignore_ascii_case(what)));
-        (s.idle, s.list_status) = (can("IDLE"), can("LIST-STATUS"));
-        s.select_inbox()?;
-        Ok(s)
+        Ok(())
+    }
+
+    /// A sign-in that failed, as said: where the server answered it (any
+    /// tagged answer but OK, in any case), by the codes in that answer
+    /// alone ([`auth_code`]), never its words, which may echo what was
+    /// sent; else this side's own error `e` (the connection lost).
+    fn refusal(&mut self, e: String, who: &str, no: impl FnOnce(&str) -> String) -> Failed {
+        match self.refused.take() {
+            Some(reply) => Failed::new(Trouble::SignIn, who, no(&Failed::code_said(&auth_code(&reply)))).coded(&reply),
+            None => Failed::from(e),
+        }
+    }
+
+    /// What the server says it can do, read (CAPABILITY).
+    fn read_caps(&mut self) -> Result<(), String> {
+        let caps = self.command("CAPABILITY")?;
+        self.caps =
+            caps.iter().filter(|c| c.text.get(..12).is_some_and(|w| w.eq_ignore_ascii_case("* CAPABILITY"))).flat_map(|c| c.text.split_whitespace().skip(2).map(str::to_ascii_uppercase)).collect();
+        (self.idle, self.list_status) = (self.can("IDLE"), self.can("LIST-STATUS"));
+        Ok(())
+    }
+
+    /// `AUTHENTICATE mechanism`, its one answer sent after the server's
+    /// go-ahead (a server without SASL-IR).
+    fn authenticate(&mut self, mechanism: &str, answer: &str) -> Result<(), String> {
+        self.refused = None;
+        self.tag += 1;
+        let tag = format!("o{}", self.tag);
+        self.send(&format!("{tag} AUTHENTICATE {mechanism}"))?;
+        let lost = |e: io::Error| format!("the server stopped answering ({e})");
+        let mut answered = false;
+        for _ in 0..100 {
+            let line = self.line().map_err(lost)?;
+            if let Some(rest) = line.strip_prefix(&format!("{tag} ")) {
+                let rest = rest.trim_end();
+                if said_ok(rest) {
+                    return Ok(());
+                }
+                self.refused = Some(rest.to_owned());
+                return Err(rest.to_owned());
+            }
+            if line.starts_with('+') {
+                // (A second go-ahead: refused, why said. An empty line
+                // ends it.)
+                self.send(if answered { "" } else { answer })?;
+                answered = true;
+            }
+        }
+        self.broken = true;
+        Err("the server didn’t answer the sign-in".into())
     }
 
     /// The inbox opened (again), to watch: how many it has, and the UID
@@ -630,15 +1069,20 @@ impl Session {
     /// every mailbox but the inbox, sent mail, drafts and the trash, its
     /// junk and archive first. [`ELSEWHERE_MOST`] at most.
     pub fn elsewhere(&mut self, provider: Provider) -> Result<Vec<String>, String> {
+        // (Another server's by the special-use flags, as Fastmail's; one
+        // that is Gmail's underneath, by Gmail's.)
+        let gmail = provider == Provider::Gmail || self.can("X-GM-EXT-1");
         let has = |flags: &[String], f: &str| flags.iter().any(|x| x.eq_ignore_ascii_case(f));
         let mut boxes: Vec<(u8, String)> = self
             .mailboxes()?
             .into_iter()
             .filter(|(name, flags)| {
                 !name.eq_ignore_ascii_case("INBOX")
-                    && match provider {
-                        Provider::Gmail => has(flags, "\\All") || has(flags, "\\Junk"),
-                        Provider::Fastmail => !["\\Sent", "\\Drafts", "\\Trash", "\\All", "\\Flagged", "\\Important"].iter().any(|f| has(flags, f)),
+                    && if gmail {
+                        has(flags, "\\All") || has(flags, "\\Junk")
+                    } else {
+                        !["\\Sent", "\\Drafts", "\\Trash", "\\All", "\\Flagged", "\\Important"].iter().any(|f| has(flags, f))
+                            && !matches!(Role::of(name, flags), Role::Sent | Role::Drafts | Role::Trash)
                     }
             })
             .map(|(name, flags)| {
@@ -672,7 +1116,7 @@ impl Session {
                 let (n, r) = rest.split_once(" (")?;
                 (n.to_owned(), r)
             };
-            Some((name, bracket_free_number(rest, "UIDNEXT")?))
+            Some((utf7::decode(&name), bracket_free_number(rest, "UIDNEXT")?))
         };
         let answers = if self.list_status {
             self.command("LIST \"\" \"*\" RETURN (STATUS (UIDNEXT))")?
@@ -680,7 +1124,7 @@ impl Session {
             let mut all = Vec::new();
             for b in boxes {
                 // (One gone since it was listed: the rest still asked.)
-                if let Ok(a) = self.command(&format!("STATUS {} (UIDNEXT)", quoted(b))) {
+                if let Ok(a) = self.command(&format!("STATUS {} (UIDNEXT)", mailbox_name(b))) {
                     all.extend(a);
                 }
             }
@@ -690,35 +1134,66 @@ impl Session {
     }
 
     /// Connected to `server`, and greeted (not signed in).
-    fn greeted(server: &Server) -> Result<Session, String> {
+    fn greeted(server: &Server) -> Result<Session, Failed> {
         let (socket, raw) = match server {
             Server::Plain(at) => {
                 let (host, port) = at.rsplit_once(':').ok_or("no port")?;
                 if !loopback(host) {
-                    return Err(format!("{host} isn’t this computer: a stand-in is only spoken to on loopback"));
+                    return Err(format!("{host} isn’t this computer: a stand-in is only spoken to on loopback").into());
                 }
                 let socket = connect(host, port.parse().map_err(|_| "no port")?)?;
                 (socket.try_clone().map_err(|e| e.to_string())?, Stream::Plain(socket))
             }
-            Server::Tls(host) => {
-                let socket = connect(host, 993)?;
-                socket.set_read_timeout(Some(PATIENCE)).map_err(|e| e.to_string())?;
-                let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| e.to_string())?;
-                let mut session = rustls::ClientConnection::new(tls_config()?, name).map_err(|e| e.to_string())?;
-                let mut sock = socket.try_clone().map_err(|e| e.to_string())?;
-                while session.is_handshaking() {
-                    session.complete_io(&mut sock).map_err(|e| format!("{host}: {e}"))?;
+            // (Plain text, as the person chose for a server on this
+            // computer, Proton Bridge: nothing it's sent leaves it.)
+            Server::Remote(at) if at.security == Security::Plain => {
+                let socket = plain_to(&at.host, at.port)?;
+                (socket.try_clone().map_err(|e| e.to_string())?, Stream::Plain(socket))
+            }
+            Server::Remote(at) if at.security == Security::StartTls => {
+                return Err(Failed::new(Trouble::WantsStartTls, &at.host, format!("{} is set to STARTTLS, which Olo doesn’t use for IMAP: use TLS on port 993", at.host)));
+            }
+            Server::Remote(at) => {
+                // (Only TLS from the first byte: a server on 143 would
+                // want STARTTLS, which Olo doesn't speak to IMAP servers.)
+                if at.port == 143 {
+                    return Err(Failed::new(Trouble::WantsStartTls, &at.host, format!("{} on port 143 wants STARTTLS, which Olo doesn’t use for IMAP: use port 993", at.host)));
                 }
-                (sock, Stream::Tls(Box::new(rustls::StreamOwned::new(session, socket))))
+                let socket = connect(&at.host, at.port)?;
+                let sock = socket.try_clone().map_err(|e| e.to_string())?;
+                (sock, tls(&at.host, at.port, at.pinned.as_deref(), socket)?)
             }
         };
         socket.set_read_timeout(Some(PATIENCE)).map_err(|e| e.to_string())?;
         socket.set_write_timeout(Some(PATIENCE)).map_err(|e| e.to_string())?;
-        let mut s =
-            Session { broken: false, stream: BufReader::new(raw), socket, tag: 0, uid_next: 0, exists: 0, idle: false, list_status: false, partial: Vec::new(), caps: Vec::new(), selected: None };
+        let mut s = Session {
+            broken: false,
+            stream: BufReader::new(raw),
+            socket,
+            reach: None,
+            secret: None,
+            refused: None,
+            tag: 0,
+            uid_next: 0,
+            exists: 0,
+            idle: false,
+            list_status: false,
+            partial: Vec::new(),
+            caps: Vec::new(),
+            selected: None,
+            preauth: false,
+        };
         let greeting = s.line().map_err(|e| format!("the server didn’t greet ({e})"))?;
-        if !greeting.starts_with("* OK") && !greeting.starts_with("* PREAUTH") {
-            return Err(format!("the server didn’t greet: {}", greeting.trim()));
+        // (Its words in any case: RFC 3501 9 makes them case-insensitive.)
+        let upper = greeting.to_ascii_uppercase();
+        s.preauth = upper.starts_with("* PREAUTH");
+        if !upper.starts_with("* OK") && !s.preauth {
+            return Err(format!("the server didn’t greet: {}", tamed(&greeting)).into());
+        }
+        // (What it can do, where its greeting says: `[CAPABILITY …]`.)
+        if let Some(at) = upper.find("[CAPABILITY ") {
+            let said = &greeting[at + 12..];
+            s.caps = said[..said.find(']').unwrap_or(said.len())].split_whitespace().map(str::to_ascii_uppercase).collect();
         }
         Ok(s)
     }
@@ -795,13 +1270,13 @@ impl Session {
                 None => rest.split_once(' ').map_or("", |(_, r)| r),
             }
             .trim();
-            let name = if let Some(raw) = l.literals.first() {
+            let name = utf7::decode(&if let Some(raw) = l.literals.first() {
                 String::from_utf8_lossy(raw).into_owned()
             } else if let Some(q) = after_delimiter.strip_prefix('"') {
                 q.strip_suffix('"').unwrap_or(q).replace("\\\"", "\"").replace("\\\\", "\\")
             } else {
                 after_delimiter.to_owned()
-            };
+            });
             if !name.is_empty() {
                 out.push((name, flags));
             }
@@ -812,7 +1287,7 @@ impl Session {
     /// Look in `mailbox` from here on, read only (nothing is marked as
     /// read, nothing can be changed): how many messages it has.
     pub fn look_in(&mut self, mailbox: &str) -> Result<u32, String> {
-        let answers = self.command(&format!("EXAMINE {}", quoted(mailbox)))?;
+        let answers = self.command(&format!("EXAMINE {}", mailbox_name(mailbox)))?;
         self.exists = answers.iter().find_map(|a| a.text.strip_prefix("* ").and_then(|r| r.strip_suffix(" EXISTS")).and_then(|n| n.trim().parse().ok())).unwrap_or(0);
         self.uid_next = answers.iter().find_map(|a| bracket_number(&a.text, "UIDNEXT")).unwrap_or(0);
         Ok(self.exists)
@@ -821,9 +1296,24 @@ impl Session {
     /// The messages of the mailbox looked in that match `criteria`
     /// (IMAP's own search keys: `SUBJECT "code" SINCE 1-Jan-2026`), by
     /// UID, oldest first.
+    ///
+    /// An answer with no `SEARCH` line (any case), or one with a word that
+    /// isn't a UID, is an Err, not "none": a server that didn't say isn't
+    /// one that found nothing.
     pub fn search(&mut self, criteria: &str) -> Result<Vec<u32>, String> {
         let found = self.command(&format!("UID SEARCH {criteria}"))?;
-        let mut uids: Vec<u32> = found.iter().filter_map(|a| a.text.strip_prefix("* SEARCH")).flat_map(|r| r.split_whitespace().filter_map(|n| n.parse::<u32>().ok())).collect();
+        // ("* SEARCH" as a whole word, in any case, then UIDs: each a
+        // number from 1, nothing else.)
+        let lines: Vec<&str> =
+            found.iter().filter_map(|a| a.text.get(..8).filter(|h| h.eq_ignore_ascii_case("* SEARCH")).map(|_| &a.text[8..]).filter(|rest| rest.is_empty() || rest.starts_with(' '))).collect();
+        if lines.is_empty() {
+            return Err("the server’s answer to SEARCH had no SEARCH line".into());
+        }
+        let mut uids: Vec<u32> = Vec::new();
+        for word in lines.iter().flat_map(|r| r.split_whitespace()) {
+            let uid = word.parse::<u32>().ok().filter(|&u| u > 0 && word.bytes().all(|b| b.is_ascii_digit()));
+            uids.push(uid.ok_or_else(|| format!("the server’s answer to SEARCH had “{}” in it", tamed(word)))?);
+        }
         uids.sort_unstable();
         uids.dedup();
         Ok(uids)
@@ -967,6 +1457,7 @@ impl Session {
     }
 
     fn read_command(&mut self, cmd: &str, summary: bool) -> Result<(Vec<Untagged>, String), String> {
+        self.refused = None;
         self.tag += 1;
         let tag = format!("o{}", self.tag);
         self.send(&format!("{tag} {cmd}"))?;
@@ -992,9 +1483,10 @@ impl Session {
             }
             if let Some(rest) = line.strip_prefix(&format!("{tag} ")) {
                 let rest = rest.trim_end().to_owned();
-                if rest.starts_with("OK") {
+                if said_ok(&rest) {
                     return Ok((answers, rest));
                 }
+                self.refused = Some(rest.clone());
                 return Err(rest);
             }
             let mut one = Untagged::default();
@@ -1377,7 +1869,7 @@ mod tests {
     #[ignore]
     fn the_real_servers_greet() {
         for p in Provider::ALL {
-            let mut s = Session::greeted(&Server::Tls(p.host())).unwrap_or_else(|e| panic!("{}: {e}", p.name()));
+            let mut s = Session::greeted(&Server::tls(p.host())).unwrap_or_else(|e| panic!("{}: {e}", p.name()));
             let caps = s.command("CAPABILITY").unwrap();
             assert!(caps.iter().any(|c| c.text.contains("IDLE")), "{}: {caps:?}", p.name());
             s.close();
@@ -1397,6 +1889,106 @@ mod tests {
         assert_eq!(server.logins(), ["me@example.com token"]);
         let e = Session::open_at(&Server::Plain(server.address()), &account(), Auth::Token("stale".into())).err().unwrap();
         assert!(e.starts_with("Gmail didn’t take the account’s sign-in"), "{e}");
+    }
+
+    /// Signed in the way a server says it takes a password: AUTHENTICATE
+    /// PLAIN in one line where it offers it, LOGIN where it says nothing
+    /// of AUTH=, no password at all where it says LOGINDISABLED; told
+    /// who's asking where it wants to know (ID). A server on 143 is never
+    /// connected to.
+    #[test]
+    fn signs_in_as_the_server_takes_it() {
+        let server = standin::Server::start(Vec::new());
+        server.signs_in(standin::SignIn::Plain);
+        server.wants_id();
+        let s = Session::open_at(&Server::Plain(server.address()), &account(), "pass word").unwrap();
+        s.close();
+        let said = server.said();
+        assert!(said.iter().any(|c| c == "AUTHENTICATE PLAIN") && !said.iter().any(|c| c == "LOGIN"), "{said:?}");
+        assert!(said.iter().any(|c| c.starts_with("ID (\"name\" \"Olo Mail\"")), "{said:?}");
+        assert_eq!(server.logins(), ["me@example.com password"]);
+
+        let server = standin::Server::start(Vec::new());
+        server.signs_in(standin::SignIn::Disabled);
+        let e = Session::open_at(&Server::Plain(server.address()), &account(), "x").err().unwrap();
+        assert!(e.contains("LOGINDISABLED"), "{e}");
+        assert!(server.logins().is_empty() && !server.said().iter().any(|c| c == "LOGIN"), "a password sent where the server won't take one");
+
+        let e = Session::signed_in(&Server::Remote(Endpoint { host: "127.0.0.1".into(), port: 143, security: Security::Tls, pinned: None }), "me", "x".into(), "example").err().unwrap();
+        assert_eq!(e.trouble, Trouble::WantsStartTls, "{e}");
+
+        // (Signed in by its greeting, PREAUTH: no password sent, its
+        // mailboxes listed all the same.)
+        let server = standin::Server::start(Vec::new());
+        server.account("me@example.com", false);
+        server.signs_in(standin::SignIn::Preauth);
+        let mut s = Session::open_at(&Server::Plain(server.address()), &account(), "secret").unwrap();
+        assert!(!s.list_all().unwrap().is_empty());
+        assert!(server.logins().is_empty() && !server.said().iter().any(|c| c == "LOGIN" || c == "AUTHENTICATE PLAIN"), "a password sent to a server that had signed in already");
+
+        // (A control character in a password: refused before anything is
+        // sent, never a second command smuggled in.)
+        let server = standin::Server::start(Vec::new());
+        let imap = Account { provider: Provider::Imap, address: "me@example.com".into() };
+        let e = Session::open_at(&Server::Plain(server.address()), &imap, "x\r\nA2 DELETE INBOX").err().unwrap();
+        assert!(e.contains("control"), "{e}");
+        assert!(server.logins().is_empty() && server.said().is_empty(), "{:?}", server.said());
+    }
+
+    /// A German server's mailboxes, named in modified UTF-7, listed as a
+    /// person reads them and opened by those names; a watch leaves its
+    /// sent mail and drafts alone though no special-use flag says which
+    /// they are.
+    #[test]
+    fn mailboxes_named_in_other_languages() {
+        let server = standin::Server::start(Vec::new());
+        for name in ["Entw&APw-rfe", "Gesendete Objekte", "Spamverdacht"] {
+            server.mailbox(name, "");
+        }
+        server.put("Entw&APw-rfe", standin::ago(10), CODE);
+        let mut s = Session::open_at(&Server::Plain(server.address()), &account(), "x").unwrap();
+        let names: Vec<String> = s.list_all().unwrap().into_iter().map(|l| l.name).collect();
+        assert!(names.contains(&"Entwürfe".to_owned()), "{names:?}");
+        assert_eq!(s.open_box("Entwürfe", true).unwrap().exists, 1);
+        assert!(server.said().iter().any(|c| c == "EXAMINE \"Entw&APw-rfe\""), "{:?}", server.said());
+        assert_eq!(s.elsewhere(Provider::Imap).unwrap(), ["Spamverdacht"]);
+        s.close();
+    }
+
+    /// A sign-in refused in any way a server can (in another case, with
+    /// a code Olo doesn't know, with no code, garbled): said by known
+    /// codes alone, never the server's words, which may echo the password.
+    #[test]
+    fn a_refusal_keeps_no_server_words() {
+        for (answer, code) in [("no [AUTHENTICATIONFAILED] SENTINEL-7Q", "AUTHENTICATIONFAILED"), ("No [SENTINEL-7Q] wrong", ""), ("BAD SENTINEL-7Q", ""), ("WHAT SENTINEL-7Q", "")] {
+            let at = standin::scripted("* OK ready\r\n", move |line| {
+                let tag = line.split(' ').next().unwrap_or_default();
+                if line.contains("CAPABILITY") { format!("* CAPABILITY IMAP4rev1 AUTH=PLAIN SASL-IR\r\n{tag} OK done\r\n") } else { format!("{tag} {answer}\r\n") }
+            });
+            let f = Session::signed_in(&Server::Plain(at), "me", Auth::Password("SENTINEL-7Q".into()), "Example").err().unwrap();
+            assert_eq!((f.trouble, f.said.as_str()), (Trouble::SignIn, code), "{answer}");
+            assert!(!format!("{f:?}").contains("SENTINEL"), "the server's words kept: {f:?}");
+        }
+    }
+
+    /// A SEARCH answer is a whole SEARCH word and UIDs from 1: anything
+    /// else is an error, not "none found".
+    #[test]
+    fn a_search_answer_is_read_strictly() {
+        for (answer, ok) in [("* search 4 2", Some(vec![2, 4])), ("* SEARCH", Some(vec![])), ("* SEARCHED 4", None), ("* SEARCH 0", None), ("* SEARCH +4", None), ("", None)] {
+            let at = standin::scripted("* OK ready\r\n", move |line| {
+                let tag = line.split(' ').next().unwrap_or_default();
+                if line.contains("CAPABILITY") {
+                    format!("* CAPABILITY IMAP4rev1\r\n{tag} OK done\r\n")
+                } else if line.contains("SEARCH") {
+                    format!("{answer}{}{tag} OK done\r\n", if answer.is_empty() { "" } else { "\r\n" })
+                } else {
+                    format!("{tag} OK done\r\n")
+                }
+            });
+            let mut s = Session::signed_in(&Server::Plain(at), "me", Auth::Password("pw".into()), "Example").unwrap();
+            assert_eq!(s.search("ALL").ok(), ok, "{answer:?}");
+        }
     }
 
     /// A wrong password, said plainly.

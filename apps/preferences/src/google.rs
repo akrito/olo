@@ -47,7 +47,7 @@ use olo_sync::Mutex;
 use crate::{
     Msg, PanelView,
     form::Ui,
-    integrations::{buttons, service},
+    integrations::{buttons, sentence, service},
 };
 
 /// How an account's sign-in stands.
@@ -439,18 +439,6 @@ fn connect(client: &olo_google::Client, signed: &olo_google::SignedIn) -> Result
         [] => format!("Connected {}.", account.address),
         some => olo_kit::tr!("Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.", account.address, some.join(" or ")),
     })
-}
-
-/// What went wrong, as a sentence.
-fn sentence(why: &str) -> String {
-    let mut s = why.trim().to_owned();
-    if let Some(first) = s.chars().next() {
-        s.replace_range(..first.len_utf8(), &first.to_uppercase().to_string());
-    }
-    if !s.ends_with('.') && !s.ends_with('…') && !s.ends_with('?') {
-        s.push('.');
-    }
-    s
 }
 
 fn act(ui: &Ui, f: impl Fn(&mut State, &mut Cx<PanelView>) + 'static) -> impl Fn(&olo_kit::ClickEvent, &mut olo_kit::WindowCx) + 'static {

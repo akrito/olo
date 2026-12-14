@@ -144,6 +144,10 @@ struct State {
     /// It says UIDPLUS (a server without it can't take only some
     /// messages away).
     uidplus: bool,
+    /// How it takes a password.
+    sign_in: SignIn,
+    /// It wants to be told who's asking (ID, RFC 2971).
+    id: bool,
 }
 
 impl State {
@@ -152,6 +156,33 @@ impl State {
             Some(b) => b,
             None => &mut self.any,
         }
+    }
+}
+
+/// How the IMAP stand-in takes a password.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignIn {
+    /// LOGIN only (it says nothing of AUTH=).
+    Login,
+    /// AUTHENTICATE PLAIN too, in one line (AUTH=PLAIN, SASL-IR).
+    Plain,
+    /// Neither: LOGINDISABLED, as a server says over a connection it
+    /// won't take a password on.
+    Disabled,
+    /// Signed in before a word is said (a PREAUTH greeting, RFC 3501
+    /// 7.1.4), as the person whose mailboxes it has (`any`'s, else).
+    Preauth,
+}
+
+impl State {
+    /// What it says it can do before signing in.
+    fn greeting_caps(&self) -> String {
+        let auth = match self.sign_in {
+            SignIn::Login => "",
+            SignIn::Plain => " AUTH=PLAIN SASL-IR",
+            SignIn::Disabled | SignIn::Preauth => " LOGINDISABLED",
+        };
+        format!("IMAP4rev1 IDLE{auth}{}", if self.id { " ID" } else { "" })
     }
 }
 
@@ -197,7 +228,18 @@ impl Server {
         for (at, raw) in messages {
             any.boxes[0].add(at, &raw, Vec::new());
         }
-        let state = Arc::new(Mutex::new(State { any, accounts: HashMap::new(), logins: Vec::new(), said: Vec::new(), list_status: true, ignore_count: false, moves: true, uidplus: true }));
+        let state = Arc::new(Mutex::new(State {
+            any,
+            accounts: HashMap::new(),
+            logins: Vec::new(),
+            said: Vec::new(),
+            list_status: true,
+            ignore_count: false,
+            moves: true,
+            uidplus: true,
+            sign_in: SignIn::Login,
+            id: false,
+        }));
         let bell = Arc::new(Bell { rung: Mutex::new(0), cv: std::sync::Condvar::new() });
         let (st, b) = (state.clone(), bell.clone());
         let _ = std::thread::Builder::new().name("standin-imap".into()).spawn(move || {
@@ -296,6 +338,16 @@ impl Server {
         let mut st = self.lock();
         st.uidplus = false;
         st.moves = false;
+    }
+
+    /// It takes a password the way given.
+    pub fn signs_in(&self, how: SignIn) {
+        self.lock().sign_in = how;
+    }
+
+    /// It wants to be told who's asking (ID).
+    pub fn wants_id(&self) {
+        self.lock().id = true;
     }
 
     /// Each sign-in: "ADDRESS PASSWORD".
@@ -493,10 +545,15 @@ fn serve(stream: TcpStream, state: &Mutex<State>, bell: &Bell) {
     let mut reader = BufReader::new(read);
     let mut w = stream;
     let say = |w: &mut TcpStream, s: &str| w.write_all(s.as_bytes()).is_ok();
-    if !say(&mut w, "* OK [CAPABILITY IMAP4rev1 IDLE] Stand-in ready\r\n") {
+    let (caps, preauth) = {
+        let st = lock();
+        (st.greeting_caps(), (st.sign_in == SignIn::Preauth).then(|| st.accounts.keys().next().cloned().unwrap_or_default()))
+    };
+    let greeting = if preauth.is_some() { "PREAUTH" } else { "OK" };
+    if !say(&mut w, &format!("* {greeting} [CAPABILITY {caps}] Stand-in ready\r\n")) {
         return;
     }
-    let mut c = Conn { user: None, current: 0, read_only: false, told: 0, changes: 0 };
+    let mut c = Conn { user: preauth, current: 0, read_only: false, told: 0, changes: 0 };
     let mut line = String::new();
     loop {
         line.clear();
@@ -514,11 +571,25 @@ fn serve(stream: TcpStream, state: &Mutex<State>, bell: &Bell) {
             lock().said.push("LOGIN".into());
             let (address, rest) = unquote(args);
             let (password, _) = unquote(rest);
-            if password == "wrong" {
+            if matches!(lock().sign_in, SignIn::Disabled | SignIn::Preauth) {
+                format!("{tag} NO [PRIVACYREQUIRED] LOGIN is disabled\r\n")
+            } else if password == "wrong" {
                 format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)\r\n")
             } else {
                 lock().logins.push(format!("{address} {password}"));
                 c.user = Some(address);
+                format!("{tag} OK signed in\r\n")
+            }
+        } else if let Some(said) = cmd.strip_prefix("AUTHENTICATE PLAIN ").filter(|_| lock().sign_in == SignIn::Plain) {
+            lock().said.push("AUTHENTICATE PLAIN".into());
+            let text = base64::engine::general_purpose::STANDARD.decode(said.trim()).ok().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
+            let mut parts = text.split('\0');
+            let (_, who, password) = (parts.next(), parts.next().unwrap_or_default().to_owned(), parts.next().unwrap_or_default().to_owned());
+            if password == "wrong" {
+                format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n")
+            } else {
+                lock().logins.push(format!("{who} {password}"));
+                c.user = Some(who);
                 format!("{tag} OK signed in\r\n")
             }
         } else if let Some(said) = cmd.strip_prefix("AUTHENTICATE XOAUTH2 ") {
@@ -573,14 +644,19 @@ fn serve(stream: TcpStream, state: &Mutex<State>, bell: &Bell) {
             lock().said.push(cmd.clone());
             let mut st = lock();
             let ignore_count = st.ignore_count;
-            let (list_status, moves, st_uidplus) = (st.list_status, st.moves, st.uidplus);
+            let (list_status, moves, st_uidplus, id, before) = (st.list_status, st.moves, st.uidplus, st.id, st.greeting_caps());
             let b = st.boxes(&user);
             let current = c.current.min(b.boxes.len() - 1);
             let count = b.boxes[current].messages.len() as u32;
             if upper == "CAPABILITY" {
                 let more = format!("{}{}{}", if list_status { " LIST-STATUS" } else { "" }, if moves { " MOVE" } else { "" }, if b.gmail { " X-GM-EXT-1" } else { "" });
                 let uidplus = if st_uidplus { " UIDPLUS" } else { "" };
-                format!("* CAPABILITY IMAP4rev1 IDLE{uidplus} SPECIAL-USE{more}\r\n{tag} OK\r\n")
+                // (Before signing in, how it takes a password; after, what
+                // it can do with the mail.)
+                let caps = if c.user.is_none() { before } else { format!("IMAP4rev1 IDLE{uidplus} SPECIAL-USE{more}{}", if id { " ID" } else { "" }) };
+                format!("* CAPABILITY {caps}\r\n{tag} OK\r\n")
+            } else if upper.starts_with("ID ") && id {
+                format!("* ID (\"name\" \"standin\")\r\n{tag} OK\r\n")
             } else if let Some((verb, name)) = cmd.split_once(' ').filter(|(v, _)| v.eq_ignore_ascii_case("SELECT") || v.eq_ignore_ascii_case("EXAMINE")) {
                 let (name, _) = unquote(name);
                 match b.find(&name) {
@@ -1058,6 +1134,19 @@ pub struct Sent {
 struct SmtpState {
     sent: Vec<Sent>,
     imap: Option<Server>,
+    /// What EHLO says of signing in ("PLAIN XOAUTH2", "LOGIN").
+    auth: String,
+    /// The biggest message it takes (SIZE), if it says.
+    size: Option<usize>,
+    /// It offers STARTTLS; and, `inject`, says more right after its
+    /// go-ahead, as an attacker before TLS would.
+    starttls: bool,
+    inject: bool,
+    /// It files what it sends in the sender's Sent itself (Office 365's
+    /// way), for any account of the IMAP stand-in's.
+    files_sent: bool,
+    /// Each command, a password's words left out.
+    said: Vec<String>,
 }
 
 /// The SMTP stand-in.
@@ -1076,7 +1165,7 @@ impl Smtp {
     pub fn start_with(imap: Option<Server>) -> Smtp {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
         let address = listener.local_addr().expect("its address").to_string();
-        let state = Arc::new(Mutex::new(SmtpState { sent: Vec::new(), imap }));
+        let state = Arc::new(Mutex::new(SmtpState { sent: Vec::new(), imap, auth: "PLAIN XOAUTH2".into(), size: None, starttls: false, inject: false, files_sent: false, said: Vec::new() }));
         let st = state.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming().map_while(Result::ok) {
@@ -1093,7 +1182,39 @@ impl Smtp {
 
     /// What's been sent, in order.
     pub fn sent(&self) -> Vec<Sent> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner()).sent.clone()
+        self.lock().sent.clone()
+    }
+
+    /// It offers only these ways of signing in (EHLO's AUTH: "LOGIN").
+    pub fn auth(&self, mechanisms: &str) {
+        self.lock().auth = mechanisms.into();
+    }
+
+    /// It takes messages of at most `bytes` (SIZE).
+    pub fn size(&self, bytes: usize) {
+        self.lock().size = Some(bytes);
+    }
+
+    /// It offers STARTTLS; `inject`: and says more right after its
+    /// go-ahead (what a client must not read as said over TLS).
+    pub fn starttls(&self, inject: bool) {
+        let mut st = self.lock();
+        st.starttls = true;
+        st.inject = inject;
+    }
+
+    /// It files what it sends in the sender's Sent itself.
+    pub fn files_sent(&self) {
+        self.lock().files_sent = true;
+    }
+
+    /// Each command it was given (AUTH's words left out).
+    pub fn said(&self) -> Vec<String> {
+        self.lock().said.clone()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, SmtpState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -1116,9 +1237,46 @@ fn serve_smtp(stream: TcpStream, state: &Mutex<SmtpState>) {
         }
         let l = line.trim_end().to_owned();
         let upper = l.to_ascii_uppercase();
+        let (auth, size, starttls, inject) = {
+            let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+            st.said.push(if upper.starts_with("AUTH ") { upper.split(' ').take(2).collect::<Vec<_>>().join(" ") } else { l.clone() });
+            (st.auth.clone(), st.size, st.starttls, st.inject)
+        };
+        let offers = |m: &str| auth.split_whitespace().any(|a| a == m);
         let ok = if upper.starts_with("EHLO") || upper.starts_with("HELO") {
-            say(&mut w, "250-standin\r\n250-AUTH PLAIN XOAUTH2\r\n250 8BITMIME")
-        } else if let Some(said) = l.strip_prefix("AUTH PLAIN ") {
+            let mut lines = vec!["standin".to_owned(), format!("AUTH {auth}")];
+            if let Some(n) = size {
+                lines.push(format!("SIZE {n}"));
+            }
+            if starttls {
+                lines.push("STARTTLS".into());
+            }
+            lines.push("8BITMIME".into());
+            let last = lines.len() - 1;
+            let text: Vec<String> = lines.iter().enumerate().map(|(i, l)| format!("250{}{l}", if i == last { ' ' } else { '-' })).collect();
+            say(&mut w, &text.join("\r\n"))
+        } else if upper == "STARTTLS" && starttls {
+            // (Its go-ahead, then, where it's an attacker's, more words
+            // before TLS: a client must end the connection.)
+            say(&mut w, if inject { "220 2.0.0 Ready to start TLS\r\n250 injected" } else { "220 2.0.0 Ready to start TLS" })
+        } else if upper == "AUTH LOGIN" && offers("LOGIN") {
+            // (The name, then the password, each asked for.)
+            let mut ask = |w: &mut TcpStream, prompt: &str| -> Option<String> {
+                if !say(w, prompt) {
+                    return None;
+                }
+                let mut l = String::new();
+                std::io::Read::by_ref(&mut reader).take(MOST_COMMAND).read_line(&mut l).ok()?;
+                Some(b64(l.trim_end()))
+            };
+            let (Some(who), Some(pass)) = (ask(&mut w, "334 VXNlcm5hbWU6"), ask(&mut w, "334 UGFzc3dvcmQ6")) else { return };
+            if pass == "wrong" {
+                say(&mut w, "535 5.7.8 Authentication failed")
+            } else {
+                user = Some(who);
+                say(&mut w, "235 2.7.0 Accepted")
+            }
+        } else if let Some(said) = l.strip_prefix("AUTH PLAIN ").filter(|_| offers("PLAIN")) {
             let text = b64(said);
             let mut parts = text.split('\0');
             let (_, who, pass) = (parts.next(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
@@ -1142,10 +1300,15 @@ fn serve_smtp(stream: TcpStream, state: &Mutex<SmtpState>) {
                 say(&mut w, "535 5.7.8 Invalid credentials")
             }
         } else if upper.starts_with("MAIL FROM:") {
+            let said_size = upper.split_whitespace().find_map(|w| w.strip_prefix("SIZE=")).and_then(|n| n.parse::<usize>().ok());
             if user.is_none() {
                 say(&mut w, "530 5.7.0 Authentication Required")
+            } else if let (Some(most), Some(n)) = (size, said_size)
+                && n > most
+            {
+                say(&mut w, "552 5.3.4 Message size exceeds fixed maximum message size")
             } else {
-                from = l[10..].trim().trim_matches(['<', '>']).to_owned();
+                from = l[10..].split_whitespace().next().unwrap_or_default().trim_matches(['<', '>']).to_owned();
                 to.clear();
                 say(&mut w, "250 2.1.0 OK")
             }
@@ -1173,7 +1336,7 @@ fn serve_smtp(stream: TcpStream, state: &Mutex<SmtpState>) {
                 }
             }
             let sent = Sent { user: user.clone().unwrap_or_default(), from: from.clone(), to: to.clone(), data: data.clone() };
-            let imap = {
+            let (imap, files_sent) = {
                 let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
                 st.sent.push(sent);
                 // (The last hundred kept: every one, for ever, grew the
@@ -1181,7 +1344,7 @@ fn serve_smtp(stream: TcpStream, state: &Mutex<SmtpState>) {
                 if st.sent.len() > 100 {
                     st.sent.remove(0);
                 }
-                st.imap.clone()
+                (st.imap.clone(), st.files_sent)
             };
             // Delivered to the stand-in's own accounts; a Gmail one's own
             // copy in its Sent Mail (as Gmail keeps one).
@@ -1194,7 +1357,7 @@ fn serve_smtp(stream: TcpStream, state: &Mutex<SmtpState>) {
                         }
                     }
                     if let Some(b) = st.accounts.get_mut(&from.to_ascii_lowercase())
-                        && b.gmail
+                        && (b.gmail || files_sent)
                         && let Some(i) = b.of_role("\\Sent")
                     {
                         b.put(i, ago(0), &data, vec!["\\Seen".into()]);
@@ -1215,6 +1378,29 @@ fn serve_smtp(stream: TcpStream, state: &Mutex<SmtpState>) {
             return;
         }
     }
+}
+
+/// A peer that greets with `greeting` and answers each line it's sent
+/// with `answer(line)` (its whole reply, line ends included), for one
+/// connection: a test's own server, saying what no real one should.
+pub fn scripted(greeting: &str, answer: impl Fn(&str) -> String + Send + 'static) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let at = listener.local_addr().expect("its address").to_string();
+    let greeting = greeting.to_owned();
+    std::thread::spawn(move || {
+        let Ok((socket, _)) = listener.accept() else { return };
+        let Ok(mut out) = socket.try_clone() else { return };
+        if out.write_all(greeting.as_bytes()).is_err() {
+            return;
+        }
+        for line in BufReader::new(socket).lines() {
+            let Ok(line) = line else { break };
+            if out.write_all(answer(&line).as_bytes()).is_err() {
+                break;
+            }
+        }
+    });
+    at
 }
 
 #[cfg(test)]

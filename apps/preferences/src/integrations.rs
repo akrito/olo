@@ -4,7 +4,8 @@
 //! accounts connected to Olo, and which of Mail, Calendar and DiskBackup
 //! use each (`google.rs`). Fastmail: its accounts, and which of Mail and
 //! Calendar use each (`fastmail.rs`). CalDAV: other servers' calendars
-//! (`caldav.rs`). GitHub: its token. Telegram: its API ID and signing in
+//! (`caldav.rs`). IMAP: Mail's accounts on other mail servers
+//! (`imap.rs`). GitHub: its token. Telegram: its API ID and signing in
 //! (`telegram.rs`).
 //! GitHub: Terminal shows each tab's pull request and its
 //! checks with it. The sign-in is `olo_system::github`'s: a token Olo keeps
@@ -54,13 +55,14 @@ pub struct State {
     pub telegram: crate::telegram::State,
     pub fastmail: crate::fastmail::State,
     pub caldav: crate::caldav::State,
+    pub imap: crate::imap::State,
     pub google: crate::google::State,
     /// The tab shown ([`TABS`]).
     pub tab: usize,
 }
 
 /// The panel's tabs: a provider's or a service's each.
-pub const TABS: [&str; 5] = ["Google", "Fastmail", "CalDAV", "GitHub", "Telegram"];
+pub const TABS: [&str; 6] = ["Google", "Fastmail", "CalDAV", "IMAP", "GitHub", "Telegram"];
 
 impl State {
     pub fn new(cx: &mut Cx<PanelView>) -> State {
@@ -81,6 +83,7 @@ impl State {
             telegram: crate::telegram::State::new(cx),
             fastmail: crate::fastmail::State::new(cx),
             caldav: crate::caldav::State::new(cx),
+            imap: crate::imap::State::new(),
             google: crate::google::State::new(cx),
             tab: 0,
         };
@@ -127,6 +130,19 @@ pub fn service(icon: &'static str, about: &str, status: String) -> impl IntoElem
         // no header was translated, nor even listed among Olo's words. How
         // it stands comes in the language chosen already: `how_many`.)
         .child(div().flex_1().min_w_0().flex().flex_col().gap(px(m::TIGHT)).child(StringView::new(olo_kit::words::of_text(about)).dim(true).wrap(true)).child(StringView::new(status).wrap(true)))
+}
+
+/// What went wrong, as a sentence: a capital first, a full stop last
+/// (none after one that ends in "…" or "?").
+pub fn sentence(why: &str) -> String {
+    let mut s = why.trim().to_owned();
+    if let Some(first) = s.chars().next() {
+        s.replace_range(..first.len_utf8(), &first.to_uppercase().to_string());
+    }
+    if !s.ends_with('.') && !s.ends_with('…') && !s.ends_with('?') {
+        s.push('.');
+    }
+    s
 }
 
 /// How a tab's accounts stand, in the language chosen: `read`, once they
@@ -266,7 +282,8 @@ pub fn ui_of(ui: &mut Ui, st: &mut State, only: &[&str]) {
         0 => crate::google::ui(ui, &mut st.google),
         1 => crate::fastmail::ui(ui, &mut st.fastmail),
         2 => crate::caldav::ui(ui, &mut st.caldav),
-        3 => github(ui, st),
+        3 => crate::imap::ui(ui, &mut st.imap),
+        4 => github(ui, st),
         _ => crate::telegram::ui(ui, &mut st.telegram),
     });
     if shown.len() < 2 {

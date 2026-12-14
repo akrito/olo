@@ -111,6 +111,7 @@
 4 hours
 4 items
 4 weeks
+465 with TLS, or 587 with STARTTLS.
 48 hours
 5 Minutes
 5 Minutes Before
@@ -315,6 +316,8 @@ Add a Section…
 Add a place
 Add a repository: its packages and updates come with Fedora’s. Add only ones you trust: whoever makes it can put anything on this computer.
 Add an App…
+Add an IMAP Account
+Add an IMAP Account…
 Add an account in Preferences
 Add an account to the pool
 Add items for yourself or share them with this project’s agents.
@@ -710,6 +713,7 @@ Asking the host for this project’s agents.
 Asking the host what screens it has.
 Asking the host…
 Asking whether {} can use sudo
+Asking {} for its mail settings…
 Asking…
 Asks a question
 Asks for your password when a program needs more rights.
@@ -1009,6 +1013,7 @@ Can’t come back as it was: {} and {} more.
 Can’t come back as it was: {}.
 Can’t move {} to {}
 Can’t reach {}
+Can’t sign in
 Cap unwritten data in memory
 Caps Lock is another Control key
 Capture Client Requests Again
@@ -1040,6 +1045,7 @@ Change Identity…
 Change Mode
 Change Port…
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
+Change what you need, then save.
 Change {} to {}?
 Changed both here and in 1Password: 1Password’s version replaces it here, and yours is kept as “{} (conflict)”
 Changed by {} {}
@@ -1072,6 +1078,7 @@ Check for Updates
 Check that this is the key of the host you mean ({}) before trusting it: whoever set the host up can read it out, or its console shows it. Nothing has been sent to the host.
 Check the account name, and that one of your keys is in ~{}/.ssh/authorized_keys there.
 Check the backups chosen are whole, quickly: everything they need there, the store’s checksums compared with what was sent, and a few samples read back (as after each backup). What’s damaged is repaired as far as it can be.
+Check them, then add the account. Nothing has been sent to them yet.
 Checked
 Checked {}
 Checked {}.
@@ -1325,6 +1332,7 @@ Connected to “{}”
 Connected to “{}”: {}
 Connected {}
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
+Connected, {n} mailboxes
 Connected, {}%
 Connected.
 Connecting again…
@@ -1351,6 +1359,7 @@ Contacts
 Container images and Flatpak runtimes
 Contents
 Context switches
+Continue
 Control
 Control+C
 Conversation
@@ -1879,6 +1888,7 @@ Edit Account…
 Edit Event…
 Edit Host Connection
 Edit Host…
+Edit IMAP Account
 Edit Location
 Edit Message
 Edit Name
@@ -2263,6 +2273,10 @@ Forwarded
 Forwarded from {}
 Forward…
 Found as {}. Leave it empty for that name.
+Found by trying the usual server names.
+Found in Olo’s list of providers.
+Found in {}’s DNS.
+Found in {}’s own mail settings.
 Four fingers
 Fourth folder
 Free
@@ -2514,6 +2528,8 @@ Humidity
 Humidity and pressure ({})
 I/O Pressure
 ID
+IMAP
+IMAP over TLS is on port 993.
 INI
 IP Address: {}
 IP address:
@@ -2606,7 +2622,11 @@ Includes {}. Built {}. Your windows stay open.
 Includes {}. Choose one item alone to preview it.
 Includes {}. Installing it restarts the window server. Olo's windows stay open, but {} will close.
 Includes {}. Your windows stay open.
+Incoming (IMAP)
 Incoming call
+Incoming port
+Incoming server
+Incoming user name
 Incomplete expression
 Indent Less
 Indent More
@@ -2679,6 +2699,8 @@ Invalid one-time password secret
 Invert Selection
 Invite:
 Is waiting for me
+Issued by
+Issued to
 It Matches
 It backs up once the computer is connected by a cable. {}. {}.
 It backs up once the computer is plugged in. {}. {}.
@@ -2709,6 +2731,7 @@ It lasts until it's turned off, the link goes away or the computer restarts. Cha
 It learned from {} of your touches, but app_server didn't keep it: it's likely older than this Preferences. Upgrade Olo (the new build in Deskbar's tray), then train again.
 It leaves:
 It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
+It looks like name@example.org.
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 It needs at least three palms and three fingers among the touches it learns from. Train again and do each exercise as its film shows.
 It plays at a quarter of full volume, whatever yours is set to, and not while the sound is muted.
@@ -2857,6 +2880,7 @@ Its own sensor
 Its own sign-in
 Its packager wrote nothing.
 Its packages’ signatures aren’t checked.
+Its password isn’t in the keyring. Edit the account and type it again.
 Its password isn’t in the keyring: remove it and add it again.
 Its power limit is the computer's to set, as a laptop's is.
 Its program is stopped where it runs, or, waiting for its turn, it waits no more. What it wrote is kept.
@@ -3219,7 +3243,9 @@ Looking for sound devices…
 Looking for the fingerprint sensor…
 Looking for the phone…
 Looking for volumes…
+Looking for {}’s mail servers…
 Looking this computer over…
+Looking up {}’s mail servers…
 Looking…
 Looks like {} × {}
 Loss:
@@ -3257,6 +3283,8 @@ Mail and Calendar sign in to Fastmail with an app password of each account’s o
 Mail for {}
 Mail is read only while a page waits for a code, for up to a minute.
 Mail is read only while a page waits for a code, for up to a minute. A phone, set up in Phone, is looked in too.
+Mail reads and sends mail for your accounts on other IMAP servers, such as mailbox.org, Posteo, iCloud or a domain of your own.
+Mail stops reading this account. Its mail stays on the server.
 Mail to {} ({})
 Mail, Calendar and DiskBackup sign in to Google through an app of each account’s own, “Olo (its address)”, in its Google Cloud project: an agent makes it for you. Tick what each account is used for.
 Mail: Fastmail didn’t take the address and app password.
@@ -3295,6 +3323,7 @@ Manage Token Pool…
 Manage its accounts and service in its window. Sync from Desktop… there moves yours over.
 Manage…
 Manually
+Many providers need an app password for Olo instead of your account password. Olo keeps the password in your login keyring.
 Mapped
 Mappings
 Mar
@@ -3377,6 +3406,7 @@ More files: {}
 More main windows
 More noise
 More space between windows
+Most take the whole address.
 Mostly clear
 Mostly clear and drizzle
 Mostly clear and flurries
@@ -3619,6 +3649,7 @@ No Due Date
 No Group
 No Groups
 No Guesses Found
+No IMAP accounts yet
 No Item Selected
 No Job Chosen
 No Jobs Yet
@@ -3892,6 +3923,7 @@ Nothing is pasted into {}.
 Nothing is saved until the file reads again, mended by hand or by the version that wrote it, or until you start fresh.
 Nothing is saved until then.
 Nothing is saved while Armada can’t read its settings.
+Nothing is sent to them yet.
 Nothing matches “{}”.
 Nothing matches.
 Nothing more today
@@ -3929,6 +3961,7 @@ Nothing was changed on {}.
 Nothing was cleared
 Nothing was removed from {}’s folder: another host is connected now.
 Nothing was removed: another host is connected now.
+Nothing was sent to it.
 Nothing was sent. {}
 Nothing was sent: {}
 Nothing was synced to {}.
@@ -4031,6 +4064,11 @@ Olo Rex Client signs in as {} with an SSH key from Olo Passwords, and changes no
 Olo Rex Client signs in as {}@{}, as it will to connect.
 Olo Rex Client: Agents & Sessions
 Olo Rex:
+Olo couldn’t find this address’s servers.
+Olo couldn’t make a secure connection to {}. Check the port and security.
+Olo couldn’t save the account.
+Olo couldn’t sign in to the incoming server.
+Olo couldn’t sign in to the outgoing server.
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 Olo has no Token Pool for that host.
 Olo has no Token Pool for {}.
@@ -4057,6 +4095,9 @@ Olo on this host keeps every agent’s screens in the account’s folder. Downlo
 Olo on this host keeps every agent’s screens in the account’s folder. Downloads Olo’s latest release (checked against its checksum, without wallpapers or Chrome) into ~/.local/share/olo/desktop as {}. Nothing is replaced while a screen is running.
 Olo runs on this computer: there is nothing to install on it.
 Olo saying its name
+Olo signs in to both servers again before it keeps the change.
+Olo signs in to both servers and signs out again. No mail is sent.
+Olo signs in with it to check the servers.
 Olo updates its skills for agents at each agent’s start, or now.
 Olo upgrades once the build finishes. Your windows stay open.
 Olo will download it (about {} MB), install it and reload in place.
@@ -4206,6 +4247,7 @@ Open links on this computer
 Open my.telegram.org
 Open the sign-in page on this computer, or scan the code with your phone. After you sign in, this page shows the pairing code.
 Open the website
+Open the {} Tab
 Open with {}
 Open {} to see it.
 Open {} to see them.
@@ -4255,6 +4297,10 @@ Out of quota till {}
 Out of reach
 Out of the list and the tab’s count, for you alone: under Archived.
 Outdoor License
+Outgoing (SMTP)
+Outgoing port
+Outgoing server
+Outgoing user name
 Output
 Overdue
 Overview
@@ -4438,6 +4484,7 @@ Olo updates the cursors it draws as soon as the theme loads. Restart apps that d
 Polish
 Pool
 Port
+Port 143 wants STARTTLS, which Olo doesn’t use for IMAP.
 Port {} is in use by another app.
 Port {} isn’t forwarded from {} any more
 Port:
@@ -4490,6 +4537,7 @@ Previous Tab
 Previous Week
 Previous auto-tiling layout
 Previous day, week or month
+Previous fingerprint: {}
 Previous tab in the window
 Previous workspace
 Print
@@ -5386,6 +5434,7 @@ Signed out here
 Signing in as {} with a key from Olo Passwords
 Signing in as {}…
 Signing in to Fastmail…
+Signing in to {}…
 Signs In With
 Signs in directly on host {} without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
 Signs in directly on this host without touching your active account until complete. Running {} agents restart when idle and resume their conversations.
@@ -5774,6 +5823,7 @@ That passphrase didn’t open “{}”.
 That password isn’t right.
 That password isn’t right. Try again:
 That secret is empty in Passwords.
+That tab connects the account to Mail and Calendar with its own sign-in.
 That's all of them. Press {} to learn your hands.
 That's all this step needs.
 That’s too big to be a .repo file.
@@ -5843,6 +5893,7 @@ The backups have no version of it.
 The backups have only the version there now.
 The backups take {} there
 The bell's count in:
+The certificate of {} has changed since you trusted it. Trust the new one only if you know why it changed, for example because you renewed it yourself. Otherwise someone may be intercepting the connection.
 The change couldn’t be made: {}.
 The change’s result is unknown. Check the agent before trying again.
 The clipboard holds no file or picture to attach.
@@ -6378,6 +6429,8 @@ Trust
 Trust & Connect
 Trust Folder
 Trust Folder and Repository
+Trust This Certificate
+Trust This Certificate?
 Trust This Host
 Trust this repository’s key?
 Trusting the key…
@@ -6390,6 +6443,7 @@ Try it
 Try the Phone Again
 Try the Vault again after the host’s service is running.
 Trying each setting on it: {} of {}…
+Trying the usual server names at {}…
 Tuned for {}
 Tuned for:
 Tuning
@@ -6429,14 +6483,22 @@ Type a to-do above, and press Return.
 Type here to try the settings
 Type in All Panes
 Type the PIN for “{}” (often 0000).
+Type the account’s password.
 Type the code “{}” shows on its screen.
 Type the go-ahead in its terminal
+Type the incoming server.
+Type the incoming server’s port.
 Type the key to press after {}. Esc leaves it as it is.
 Type the keys. Esc cancels; ⌫ removes them.
 Type the keys…
+Type the outgoing server.
+Type the outgoing server’s port.
 Type the passkey shown by “{}”.
 Type the password it’s to be opened with.
 Type the repository’s address.
+Type the user name the incoming server takes.
+Type the whole address.
+Type them below. Your provider’s help pages list them.
 Type this
 Type to filter…
 Type with your palms down
@@ -6512,6 +6574,7 @@ Unsafe shutdowns
 Unsupported CPU architecture ({})
 Until Tomorrow
 Until Turned Off
+Until it does, Mail can’t read this account.
 Until this finishes, {} stays stopped.
 Until {}
 Until:
@@ -6653,6 +6716,7 @@ Use an admin account on this host’s SSH address.
 Use any account with sudo access (e.g. admin@build-server or ubuntu@203.0.113.7).
 Use as:
 Use login user in place
+Use port 993, where servers take IMAP over TLS from the start.
 Use the Usual Order
 Use the kyber I/O scheduler on NVMe drives
 Use the pool
@@ -6660,6 +6724,7 @@ Use this account
 Use {}
 Use:
 User
+User name:
 User {}, over SSH
 Username
 Username or Site
@@ -6673,6 +6738,7 @@ Using too much memory
 Usual round trip
 VPN
 VT engine:
+Valid until
 Validate Fully…
 Validate fully? Every byte {}{} is read back from {} and checked, as a restore would: it can take a while, at the download limit. The usual Validate compares checksums and reads only a sample back.
 Validated
@@ -7037,6 +7103,8 @@ Your palm over the right edge
 Your password couldn’t be checked ({}).
 Your password store has no items, or isn’t unlocked.
 Your phone’s calls, messages and one-time codes.
+Your provider’s help pages name it. It often starts with “imap.”
+Your provider’s help pages name it. It often starts with “smtp.”
 Your repositories
 Your services, timers, crontab and the Rex server on {} are running again.
 Your settings as they were are in “{}”.
@@ -7466,6 +7534,7 @@ that test no longer holds slots
 the DiskBackup service isn’t running
 the account signed in
 the account’s
+the account’s password or an app password
 the agent didn’t start: {}
 the backup isn't open
 the backups' folder in Google Drive was made again elsewhere: following it there
@@ -7557,6 +7626,7 @@ turned off for every host
 typing in {}’s message bar
 typing in {}’s terminal
 unassigned
+unchanged: the one in the keyring
 under a minute
 under a second
 unknown
@@ -7797,6 +7867,7 @@ your own picture
 {} a minute
 {} a second
 {} accounts
+{} accounts are set up on the {} tab.
 {} added a reminder for {}: {}
 {} ago
 {} ago · click a graph for another moment
@@ -7851,6 +7922,7 @@ your own picture
 {} couldn’t all be put back: {}
 {} couldn’t all be started again: {}
 {} couldn’t be cloned: {}
+{} couldn’t be found. Check the server’s name.
 {} couldn’t be put back in the Trash. Look in “{}”.
 {} couldn’t be read: {}
 {} couldn’t be unpacked.
@@ -7869,11 +7941,14 @@ your own picture
 {} didn’t accept your keys for root
 {} didn’t accept your keys for {}
 {} didn’t answer
+{} didn’t answer. Check the port, or try again later.
 {} didn’t download: {}
 {} didn’t say how its limits stand.
+{} didn’t take the user name and password ({}).
 {} different commands, of {} run
 {} does not have sudo on this host
 {} doesn’t hold a JSON object.
+{} doesn’t offer STARTTLS on this port. Use TLS on port 465 if it has it.
 {} dpi as it comes
 {} effort
 {} extents
@@ -8001,6 +8076,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} isn’t text (line {}, column {}).
 {} items in it, {} unpacked
 {} joined the pool; {} still isn’t signed in.
+{} keeps its mail at {}. These are that provider’s servers.
 {} kept in {}{}.
 {} kept of {}
 {} kept, still shared with builds' target folders
@@ -8021,6 +8097,8 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} minutes before
 {} ms
 {} need you
+{} needs a {} sign-in, which Olo doesn’t have yet.
+{} needs an app password for Olo. Make an App Password opens the page where you create one.
 {} needs full access.
 {} needs signing in again
 {} needs your answer
@@ -8099,6 +8177,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} sent “{}”
 {} sessions with {} are back on {}.
 {} shared with this screen
+{} shows a certificate that your system doesn’t trust. Trust it only if you know the certificate belongs to this server, for example because you run the server yourself.
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
 {} signs in with the Token Pool, whose {} accounts are all paused: turn one on ({}) or choose Its own sign-in.
 {} signs in with:
@@ -8280,6 +8359,7 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {}’s Screens Can’t Be Reached
 {}’s Token Pool is from an older Olo. Update it to see and manage it here.
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
+{}’s certificate isn’t one your system trusts.
 {}’s command is taken off:
 {}’s command, not a job
 {}’s conversation is chosen here once the host has this version of Olo Agent Armada.
@@ -9899,6 +9979,37 @@ Choose Emoji…
 Change Emoji…
 Leave the name empty to use the app’s title.
 Couldn’t rename this window.
+Add a Google, Fastmail or IMAP account to read its mail here.
+TLS
+STARTTLS
+None, this computer only
+{} didn’t take the user name and password.
+The user name or password has a line break or another control character in it. Type it again.
+{} isn’t on this computer. Olo uses no security only for a server on this computer.
+Type the address, then click Continue.
+Olo asks the address’s domain for its mail settings, never the whole address. Nothing is sent to the servers until you add the account.
+These servers are at {}, not at your address’s domain.
+Add the account only if this is your mail provider. Nothing has been sent to them yet.
+{} isn’t on this computer.
+Choose TLS for a server elsewhere. “None” is only for one on this computer.
+Choose TLS or STARTTLS for a server elsewhere. “None” is only for one on this computer.
+Type the password again.
+The address, a server or a user name changed, so Olo doesn’t send the saved password there.
+{} is set up already.
+Edit that account on the IMAP tab, or type another address.
+Olo couldn’t remove the account. {}
+The account was changed elsewhere while you edited it.
+Close this window and edit the account again.
+The account was changed elsewhere, so Olo didn’t remove it.
+The account is removed, but Olo couldn’t take its password out of the keyring. {}
+the account was moved to another server since it was sent
+A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+the account was moved to another server
+the account of the message forwarded was saved again since: its attachments can’t go with it
+the account was saved again since this was suggested: nothing was sent
+Nothing was deleted: the account was saved again while you were asked.
+Its account was saved again since: nothing was done.
 Swiping
 Three fingers:
 Go back and forward

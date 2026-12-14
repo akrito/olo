@@ -340,6 +340,9 @@ SSH 키 1개
 4 weeks
 4주
 
+465 with TLS, or 587 with STARTTLS.
+TLS는 465, STARTTLS는 587입니다.
+
 48 hours
 48시간
 
@@ -951,6 +954,12 @@ Add a repository: its packages and updates come with Fedora’s. Add only ones y
 
 Add an App…
 앱 추가…
+
+Add an IMAP Account
+IMAP 계정 추가
+
+Add an IMAP Account…
+IMAP 계정 추가…
 
 Add an account in Preferences
 환경설정에서 계정 추가
@@ -2137,6 +2146,9 @@ Asking the host…
 Asking whether {} can use sudo
 {}이(가) sudo를 쓸 수 있는지 확인 중
 
+Asking {} for its mail settings…
+{}에 메일 설정을 묻는 중…
+
 Asking…
 요청 중…
 
@@ -3034,6 +3046,9 @@ Can’t move {} to {}
 Can’t reach {}
 {}에 연결할 수 없음
 
+Can’t sign in
+로그인할 수 없음
+
 Cap unwritten data in memory
 메모리의 미기록 데이터 제한
 
@@ -3126,6 +3141,9 @@ Change Port…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 환경설정 ▸ 키보드 ▸ 단축키에서 변경하세요.
+
+Change what you need, then save.
+필요한 부분을 바꾼 다음 저장하십시오.
 
 Change {} to {}?
 {}을(를) {}(으)로 변경할까요?
@@ -3222,6 +3240,9 @@ Check the account name, and that one of your keys is in ~{}/.ssh/authorized_keys
 
 Check the backups chosen are whole, quickly: everything they need there, the store’s checksums compared with what was sent, and a few samples read back (as after each backup). What’s damaged is repaired as far as it can be.
 선택한 백업의 무결성을 빠르게 검사합니다. 필요한 데이터가 모두 있는지 확인하고 저장소의 체크섬을 전송 당시 값과 비교한 뒤, 매번 백업 후에 하듯 일부를 다시 읽습니다. 손상된 부분은 가능한 만큼 복구합니다.
+
+Check them, then add the account. Nothing has been sent to them yet.
+확인한 다음 계정을 추가하십시오. 아직 서버에 아무것도 보내지 않았습니다.
 
 Checked
 확인됨
@@ -3982,6 +4003,9 @@ Connected {}
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 {0} 연결은 되었지만 로그인 시 {1} 권한이 거부되었습니다. 다시 로그인해 요청한 권한을 모두 허용하세요.
 
+Connected, {n} mailboxes
+other: 연결됨, 메일함 {n}개
+
 Connected, {}%
 연결됨, {}%
 
@@ -4059,6 +4083,9 @@ Contents
 
 Context switches
 문맥 전환
+
+Continue
+계속
 
 Control
 Control
@@ -5644,6 +5671,9 @@ Edit Host Connection
 Edit Host…
 호스트 편집…
 
+Edit IMAP Account
+IMAP 계정 편집
+
 Edit Location
 위치 편집
 
@@ -6796,6 +6826,18 @@ Forward…
 Found as {}. Leave it empty for that name.
 {} 이름으로 발견했습니다. 이 이름을 쓰려면 비워 두세요.
 
+Found by trying the usual server names.
+흔히 쓰는 서버 이름을 시도해 찾았습니다.
+
+Found in Olo’s list of providers.
+Olo의 제공업체 목록에서 찾았습니다.
+
+Found in {}’s DNS.
+{}의 DNS에서 찾았습니다.
+
+Found in {}’s own mail settings.
+{}의 자체 메일 설정에서 찾았습니다.
+
 Four fingers
 네 손가락
 
@@ -7549,6 +7591,12 @@ I/O 부하
 ID
 ID
 
+IMAP
+IMAP
+
+IMAP over TLS is on port 993.
+TLS를 통한 IMAP은 포트 993을 씁니다.
+
 INI
 INI
 
@@ -7825,8 +7873,20 @@ Includes {}. Installing it restarts the window server. Olo's windows stay open, 
 Includes {}. Your windows stay open.
 {} 포함. 열어 둔 창은 유지됩니다.
 
+Incoming (IMAP)
+수신(IMAP)
+
 Incoming call
 수신 전화
+
+Incoming port
+수신 포트
+
+Incoming server
+수신 서버
+
+Incoming user name
+수신 사용자 이름
 
 Incomplete expression
 완성되지 않은 수식
@@ -8044,6 +8104,12 @@ Invite:
 Is waiting for me
 내 입력을 기다릴 때
 
+Issued by
+발급자
+
+Issued to
+발급 대상
+
 It Matches
 일치함
 
@@ -8133,6 +8199,9 @@ It leaves:
 
 It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
 컴퓨터 앞에 있는 사용자가 USB로 모니터(Apple Studio Display, Pro Display XDR, LG UltraFine)의 밝기를 조절할 수 있습니다. 현재 연결된 해당 모니터가 없습니다. 수정하면 /etc/udev/rules.d/70-olo-displays.rules를 설치합니다.
+
+It looks like name@example.org.
+name@example.org와 같은 형식입니다.
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 기록된 대화가 아닌 다른 대화에 있을 수 있지만, 이를 증명할 수 없었습니다: {}.
@@ -8577,6 +8646,9 @@ Its packager wrote nothing.
 
 Its packages’ signatures aren’t checked.
 이 저장소의 패키지 서명은 검사하지 않습니다.
+
+Its password isn’t in the keyring. Edit the account and type it again.
+암호가 키링에 없습니다. 계정을 편집하고 다시 입력하십시오.
 
 Its password isn’t in the keyring: remove it and add it again.
 키 모음에 암호가 없습니다. 계정을 제거하고 다시 추가하세요.
@@ -9664,8 +9736,14 @@ Looking for the phone…
 Looking for volumes…
 볼륨 찾는 중…
 
+Looking for {}’s mail servers…
+{}의 메일 서버를 찾는 중…
+
 Looking this computer over…
 컴퓨터 점검 중…
+
+Looking up {}’s mail servers…
+{}의 메일 서버를 조회하는 중…
 
 Looking…
 확인 중…
@@ -9777,6 +9855,12 @@ Mail is read only while a page waits for a code, for up to a minute.
 
 Mail is read only while a page waits for a code, for up to a minute. A phone, set up in Phone, is looked in too.
 페이지가 코드를 기다릴 때만 최대 1분간 메일을 읽습니다. ‘전화’에서 설정한 휴대전화도 확인합니다.
+
+Mail reads and sends mail for your accounts on other IMAP servers, such as mailbox.org, Posteo, iCloud or a domain of your own.
+Mail은 mailbox.org, Posteo, iCloud, 자체 도메인처럼 다른 IMAP 서버에 있는 계정의 메일을 읽고 보냅니다.
+
+Mail stops reading this account. Its mail stays on the server.
+Mail이 이 계정을 더 이상 읽지 않습니다. 메일은 서버에 그대로 남습니다.
 
 Mail to {} ({})
 {0}에서 받는 메일 ({1})
@@ -9891,6 +9975,9 @@ Manage…
 
 Manually
 수동으로
+
+Many providers need an app password for Olo instead of your account password. Olo keeps the password in your login keyring.
+많은 제공업체가 계정 암호 대신 Olo용 앱 암호를 요구합니다. Olo는 암호를 로그인 키링에 보관합니다.
 
 Mapped
 매핑됨
@@ -10137,6 +10224,9 @@ More noise
 
 More space between windows
 창 사이 간격 넓히기
+
+Most take the whole address.
+대부분 주소 전체를 받습니다.
 
 Mostly clear
 대체로 맑음
@@ -10863,6 +10953,9 @@ No Groups
 
 No Guesses Found
 추천 단어 없음
+
+No IMAP accounts yet
+아직 IMAP 계정이 없습니다
 
 No Item Selected
 선택한 항목 없음
@@ -11683,6 +11776,9 @@ Nothing is saved until then.
 Nothing is saved while Armada can’t read its settings.
 Armada가 설정을 읽을 수 없는 동안에는 아무것도 저장되지 않습니다.
 
+Nothing is sent to them yet.
+아직 서버에 아무것도 보내지 않았습니다.
+
 Nothing matches “{}”.
 “{}”과(와) 일치하는 항목이 없습니다.
 
@@ -11793,6 +11889,9 @@ Nothing was removed from {}’s folder: another host is connected now.
 
 Nothing was removed: another host is connected now.
 아무것도 제거하지 않았습니다. 지금은 다른 호스트에 연결되어 있습니다.
+
+Nothing was sent to it.
+아무것도 보내지 않았습니다.
 
 Nothing was sent. {}
 아무것도 보내지 않았습니다. {}
@@ -12100,6 +12199,21 @@ Olo Rex Client: 에이전트 및 세션
 Olo Rex:
 Olo Rex:
 
+Olo couldn’t find this address’s servers.
+Olo가 이 주소의 서버를 찾지 못했습니다.
+
+Olo couldn’t make a secure connection to {}. Check the port and security.
+Olo가 {}에 보안 연결을 만들지 못했습니다. 포트와 보안 설정을 확인하십시오.
+
+Olo couldn’t save the account.
+Olo가 계정을 저장하지 못했습니다.
+
+Olo couldn’t sign in to the incoming server.
+Olo가 수신 서버에 로그인하지 못했습니다.
+
+Olo couldn’t sign in to the outgoing server.
+Olo가 발신 서버에 로그인하지 못했습니다.
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 이 컴퓨터에는 {}용 Olo 앱이 없습니다. Google Cloud ▸ 해당 Olo 프로젝트 ▸ 클라이언트에서 클라이언트 ID와 비밀 키를 입력하거나, 취소한 뒤 ‘Google 계정 추가…’를 선택하면 에이전트가 설정합니다.
 
@@ -12177,6 +12291,15 @@ Olo가 이 컴퓨터에서 실행되므로 설치할 것이 없습니다.
 
 Olo saying its name
 Olo가 자기 이름을 말하는 소리
+
+Olo signs in to both servers again before it keeps the change.
+Olo는 변경 사항을 저장하기 전에 두 서버에 다시 로그인합니다.
+
+Olo signs in to both servers and signs out again. No mail is sent.
+Olo는 두 서버에 로그인했다가 다시 로그아웃합니다. 메일은 보내지 않습니다.
+
+Olo signs in with it to check the servers.
+Olo는 이것으로 로그인해 서버를 확인합니다.
 
 Olo updates its skills for agents at each agent’s start, or now.
 Olo가 에이전트를 시작할 때마다 에이전트용 스킬을 업데이트합니다. 지금 업데이트할 수도 있습니다.
@@ -12625,6 +12748,9 @@ Open the sign-in page on this computer, or scan the code with your phone. After 
 Open the website
 웹사이트 열기
 
+Open the {} Tab
+{} 탭 열기
+
 Open with {}
 {} 앱으로 열기
 
@@ -12771,6 +12897,18 @@ Out of the list and the tab’s count, for you alone: under Archived.
 
 Outdoor License
 야외 활동 면허
+
+Outgoing (SMTP)
+발신(SMTP)
+
+Outgoing port
+발신 포트
+
+Outgoing server
+발신 서버
+
+Outgoing user name
+발신 사용자 이름
 
 Output
 출력
@@ -13321,6 +13459,9 @@ Pool
 Port
 포트
 
+Port 143 wants STARTTLS, which Olo doesn’t use for IMAP.
+포트 143은 STARTTLS를 쓰는데, Olo는 IMAP에 STARTTLS를 쓰지 않습니다.
+
 Port {} is in use by another app.
 포트 {}을(를) 다른 앱이 사용 중입니다.
 
@@ -13476,6 +13617,9 @@ Previous auto-tiling layout
 
 Previous day, week or month
 이전 일, 주 또는 월
+
+Previous fingerprint: {}
+이전 지문: {}
 
 Previous tab in the window
 창의 이전 탭
@@ -16165,6 +16309,9 @@ Signing in as {}…
 Signing in to Fastmail…
 Fastmail에 로그인 중…
 
+Signing in to {}…
+{}에 로그인하는 중…
+
 Signs In With
 로그인 방법
 
@@ -17329,6 +17476,9 @@ That password isn’t right. Try again:
 That secret is empty in Passwords.
 Passwords의 비밀 값이 비어 있습니다.
 
+That tab connects the account to Mail and Calendar with its own sign-in.
+그 탭은 자체 로그인으로 계정을 Mail과 Calendar에 연결합니다.
+
 That's all of them. Press {} to learn your hands.
 입력을 모두 마쳤습니다. {} 키를 눌러 손의 터치 패턴을 학습하세요.
 
@@ -17535,6 +17685,9 @@ The backups take {} there
 
 The bell's count in:
 종 아이콘의 숫자 표시 위치:
+
+The certificate of {} has changed since you trusted it. Trust the new one only if you know why it changed, for example because you renewed it yourself. Otherwise someone may be intercepting the connection.
+{}의 인증서가 신뢰한 뒤로 바뀌었습니다. 바뀐 이유를 아는 경우에만(예: 직접 갱신한 경우) 새 인증서를 신뢰하십시오. 그렇지 않으면 누군가 연결을 가로채고 있을 수 있습니다.
 
 The change couldn’t be made: {}.
 변경할 수 없습니다: {}.
@@ -19141,6 +19294,12 @@ Trust Folder
 Trust Folder and Repository
 폴더와 저장소 신뢰
 
+Trust This Certificate
+이 인증서 신뢰
+
+Trust This Certificate?
+이 인증서를 신뢰하겠습니까?
+
 Trust This Host
 이 호스트 신뢰
 
@@ -19176,6 +19335,9 @@ Try the Vault again after the host’s service is running.
 
 Trying each setting on it: {} of {}…
 각 설정을 시험하는 중: {} / {}…
+
+Trying the usual server names at {}…
+{}에서 흔히 쓰는 서버 이름을 시도하는 중…
 
 Tuned for {}
 {}에 최적화됨
@@ -19294,11 +19456,20 @@ Type in All Panes
 Type the PIN for “{}” (often 0000).
 ‘{}’의 PIN을 입력하세요(보통 0000).
 
+Type the account’s password.
+계정 암호를 입력하십시오.
+
 Type the code “{}” shows on its screen.
 ‘{}’ 화면에 표시된 코드를 입력하세요.
 
 Type the go-ahead in its terminal
 터미널에 허락을 입력하세요
+
+Type the incoming server.
+수신 서버를 입력하십시오.
+
+Type the incoming server’s port.
+수신 서버 포트를 입력하십시오.
 
 Type the key to press after {}. Esc leaves it as it is.
 {} 다음에 누를 키를 누르세요. Esc를 누르면 그대로 둡니다.
@@ -19309,6 +19480,12 @@ Type the keys. Esc cancels; ⌫ removes them.
 Type the keys…
 키를 누르세요…
 
+Type the outgoing server.
+발신 서버를 입력하십시오.
+
+Type the outgoing server’s port.
+발신 서버 포트를 입력하십시오.
+
 Type the passkey shown by “{}”.
 ‘{}’에 표시된 페어링 코드를 입력하세요.
 
@@ -19317,6 +19494,15 @@ Type the password it’s to be opened with.
 
 Type the repository’s address.
 저장소 주소를 입력하세요.
+
+Type the user name the incoming server takes.
+수신 서버가 받는 사용자 이름을 입력하십시오.
+
+Type the whole address.
+주소 전체를 입력하십시오.
+
+Type them below. Your provider’s help pages list them.
+아래에 입력하십시오. 제공업체 도움말 페이지에 나와 있습니다.
 
 Type this
 다음 내용 입력
@@ -19542,6 +19728,9 @@ Until Tomorrow
 
 Until Turned Off
 직접 끌 때까지
+
+Until it does, Mail can’t read this account.
+그때까지 Mail은 이 계정을 읽을 수 없습니다.
 
 Until this finishes, {} stays stopped.
 이 작업이 끝날 때까지 {}은(는) 중지된 상태로 있습니다.
@@ -19966,6 +20155,9 @@ Use as:
 Use login user in place
 로그인 사용자를 그대로 사용
 
+Use port 993, where servers take IMAP over TLS from the start.
+처음부터 TLS로 IMAP을 받는 포트 993을 쓰십시오.
+
 Use the Usual Order
 기본 순서 사용
 
@@ -19986,6 +20178,9 @@ Use:
 
 User
 사용자
+
+User name:
+사용자 이름:
 
 User {}, over SSH
 SSH를 통해 {} 사용자로 연결
@@ -20025,6 +20220,9 @@ VPN
 
 VT engine:
 VT 엔진:
+
+Valid until
+유효 기간
 
 Validate Fully…
 전체 검증…
@@ -21117,6 +21315,12 @@ Your password store has no items, or isn’t unlocked.
 
 Your phone’s calls, messages and one-time codes.
 휴대전화의 통화, 메시지, 일회용 코드를 연동합니다.
+
+Your provider’s help pages name it. It often starts with “imap.”
+제공업체 도움말 페이지에 나와 있습니다. 보통 “imap.”으로 시작합니다.
+
+Your provider’s help pages name it. It often starts with “smtp.”
+제공업체 도움말 페이지에 나와 있습니다. 보통 “smtp.”로 시작합니다.
 
 Your repositories
 내 저장소
@@ -22405,6 +22609,9 @@ the account signed in
 the account’s
 계정의 설정
 
+the account’s password or an app password
+계정 암호 또는 앱 암호
+
 the agent didn’t start: {}
 에이전트를 시작하지 못함: {}
 
@@ -22677,6 +22884,9 @@ typing in {}’s terminal
 
 unassigned
 할당되지 않음
+
+unchanged: the one in the keyring
+변경 없음: 키링에 있는 암호
 
 under a minute
 1분 미만
@@ -23398,6 +23608,9 @@ other: {n}개 작업 중
 {} accounts
 계정 {}개
 
+{} accounts are set up on the {} tab.
+{} 계정은 {} 탭에서 설정합니다.
+
 {} added a reminder for {}: {}
 {}이(가) {}에게 알림을 추가했습니다: {}
 
@@ -23560,6 +23773,9 @@ other: {n}개 작업 중
 {} couldn’t be cloned: {}
 {} 복제 실패: {}
 
+{} couldn’t be found. Check the server’s name.
+{}을(를) 찾을 수 없습니다. 서버 이름을 확인하십시오.
+
 {} couldn’t be put back in the Trash. Look in “{}”.
 휴지통에 되돌리지 못했습니다: {}. ‘{}’을(를) 확인하세요.
 
@@ -23614,11 +23830,17 @@ other: {n}개 작업 중
 {} didn’t answer
 {}에서 응답이 없었습니다
 
+{} didn’t answer. Check the port, or try again later.
+{}이(가) 응답하지 않았습니다. 포트를 확인하거나 나중에 다시 시도하십시오.
+
 {} didn’t download: {}
 {} 다운로드 실패: {}
 
 {} didn’t say how its limits stand.
 {}이(가) 한도 상태를 응답하지 않았습니다.
+
+{} didn’t take the user name and password ({}).
+{}이(가) 사용자 이름과 암호를 받아들이지 않았습니다({}).
 
 {} different commands, of {} run
 총 {1}회 실행한 명령 중 서로 다른 명령 {0}개
@@ -23628,6 +23850,9 @@ other: {n}개 작업 중
 
 {} doesn’t hold a JSON object.
 {}에 JSON 객체가 없습니다.
+
+{} doesn’t offer STARTTLS on this port. Use TLS on port 465 if it has it.
+{}은(는) 이 포트에서 STARTTLS를 제공하지 않습니다. 지원한다면 포트 465에서 TLS를 쓰십시오.
 
 {} dpi as it comes
 기본 해상도 {}dpi
@@ -24010,6 +24235,9 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 {} joined the pool; {} still isn’t signed in.
 {}이(가) 풀에 들어왔습니다. {}은(는) 아직 로그인되지 않았습니다.
 
+{} keeps its mail at {}. These are that provider’s servers.
+{}의 메일은 {}에 있습니다. 이 제공업체의 서버입니다.
+
 {} kept in {}{}.
 {1}에 {0} 보관{2}.
 
@@ -24069,6 +24297,12 @@ Passwords의 {}(으)로 Passwords가 잠길 때까지 되돌릴 수 있습니다
 
 {} need you
 {}개가 응답을 기다림
+
+{} needs a {} sign-in, which Olo doesn’t have yet.
+{}은(는) {} 로그인이 필요한데, Olo는 아직 지원하지 않습니다.
+
+{} needs an app password for Olo. Make an App Password opens the page where you create one.
+{}은(는) Olo용 앱 암호를 요구합니다. 앱 암호 만들기를 누르면 만드는 페이지가 열립니다.
 
 {} needs full access.
 {} 앱에 전체 접근 권한이 필요합니다.
@@ -24303,6 +24537,9 @@ Olo 문구 {1}개 중 {0}개가 {2}(으)로 제공됩니다. 나머지는 영어
 
 {} shared with this screen
 이 화면과 {} 공유 중
+
+{} shows a certificate that your system doesn’t trust. Trust it only if you know the certificate belongs to this server, for example because you run the server yourself.
+{}이(가) 시스템이 신뢰하지 않는 인증서를 보여 줍니다. 인증서가 이 서버의 것임을 아는 경우에만(예: 서버를 직접 운영하는 경우) 신뢰하십시오.
 
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
 {}은(는) Token Pool로 로그인하지만 {} 계정이 없습니다: 계정을 추가하거나(“{}”) “자체 로그인”을 선택하세요.
@@ -24846,6 +25083,9 @@ RAM의 {}%
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {}의 Token Pool은 이전 Olo의 것입니다. 여기서 보고 관리하려면 업데이트하세요. 계정은 그대로 남고, 응답 중인 것은 끊기지 않습니다.
+
+{}’s certificate isn’t one your system trusts.
+시스템이 {}의 인증서를 신뢰하지 않습니다.
 
 {}’s command is taken off:
 {}의 명령이 제거됩니다:
@@ -29703,6 +29943,99 @@ Leave the name empty to use the app’s title.
 
 Couldn’t rename this window.
 이 창의 이름을 변경할 수 없습니다.
+
+Add a Google, Fastmail or IMAP account to read its mail here.
+Google, Fastmail 또는 IMAP 계정을 추가하면 여기에서 메일을 읽을 수 있습니다.
+
+TLS
+TLS
+
+STARTTLS
+STARTTLS
+
+None, this computer only
+없음, 이 컴퓨터만
+
+{} didn’t take the user name and password.
+{}에서 사용자 이름과 암호를 받아들이지 않았습니다.
+
+The user name or password has a line break or another control character in it. Type it again.
+사용자 이름이나 암호에 줄바꿈이나 다른 제어 문자가 있습니다. 다시 입력하세요.
+
+{} isn’t on this computer. Olo uses no security only for a server on this computer.
+{}은(는) 이 컴퓨터에 있지 않습니다. Olo는 이 컴퓨터의 서버에만 보안 없이 연결합니다.
+
+Type the address, then click Continue.
+주소를 입력한 다음 계속을 클릭하세요.
+
+Olo asks the address’s domain for its mail settings, never the whole address. Nothing is sent to the servers until you add the account.
+Olo는 주소의 도메인에 메일 설정을 묻고, 전체 주소는 보내지 않습니다. 계정을 추가하기 전에는 서버에 아무것도 보내지 않습니다.
+
+These servers are at {}, not at your address’s domain.
+이 서버들은 주소의 도메인이 아니라 {}에 있습니다.
+
+Add the account only if this is your mail provider. Nothing has been sent to them yet.
+이것이 사용하는 메일 제공업체일 때만 계정을 추가하세요. 아직 아무것도 보내지 않았습니다.
+
+{} isn’t on this computer.
+{}은(는) 이 컴퓨터에 있지 않습니다.
+
+Choose TLS for a server elsewhere. “None” is only for one on this computer.
+다른 곳의 서버에는 TLS를 선택하세요. “없음”은 이 컴퓨터의 서버 전용입니다.
+
+Choose TLS or STARTTLS for a server elsewhere. “None” is only for one on this computer.
+다른 곳의 서버에는 TLS 또는 STARTTLS를 선택하세요. “없음”은 이 컴퓨터의 서버 전용입니다.
+
+Type the password again.
+암호를 다시 입력하세요.
+
+The address, a server or a user name changed, so Olo doesn’t send the saved password there.
+주소, 서버 또는 사용자 이름이 바뀌어 Olo가 저장된 암호를 그곳으로 보내지 않습니다.
+
+{} is set up already.
+{}은(는) 이미 설정되어 있습니다.
+
+Edit that account on the IMAP tab, or type another address.
+IMAP 탭에서 해당 계정을 편집하거나 다른 주소를 입력하세요.
+
+Olo couldn’t remove the account. {}
+Olo가 계정을 제거하지 못했습니다. {}
+
+The account was changed elsewhere while you edited it.
+편집하는 동안 계정이 다른 곳에서 변경되었습니다.
+
+Close this window and edit the account again.
+이 창을 닫고 계정을 다시 편집하세요.
+
+The account was changed elsewhere, so Olo didn’t remove it.
+계정이 다른 곳에서 변경되어 Olo가 제거하지 않았습니다.
+
+The account is removed, but Olo couldn’t take its password out of the keyring. {}
+계정은 제거되었지만 Olo가 키링에서 비밀번호를 지우지 못했습니다. {}
+
+the account was moved to another server since it was sent
+보낸 후 계정이 다른 서버로 옮겨졌습니다
+
+A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
+보낸 메시지를 보낸 편지함에 넣지 못했습니다: 보낸 후 계정이 다른 서버로 옮겨졌습니다.
+
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+계정은 제거되었지만 Olo가 디스크에 확실히 저장하지 못했습니다. {}
+
+the account was moved to another server
+계정이 다른 서버로 옮겨졌습니다
+
+the account of the message forwarded was saved again since: its attachments can’t go with it
+전달할 메시지의 계정이 그 후 다시 저장되었습니다. 첨부 파일을 함께 보낼 수 없습니다
+
+the account was saved again since this was suggested: nothing was sent
+제안된 후 계정이 다시 저장되었습니다. 아무것도 보내지 않았습니다
+
+Nothing was deleted: the account was saved again while you were asked.
+아무것도 삭제되지 않았습니다. 확인하는 동안 계정이 다시 저장되었습니다.
+
+Its account was saved again since: nothing was done.
+그 계정이 그 후 다시 저장되었습니다. 아무것도 하지 않았습니다.
 
 Swiping
 쓸어넘기기

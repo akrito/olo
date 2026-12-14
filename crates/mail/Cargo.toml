@@ -1,6 +1,6 @@
 [package]
 name = "olo-mail"
-description = "Mail accounts for one-time codes: Gmail and Fastmail over IMAP with an app password, read natively (TLS, IMAP, MIME), the newest messages' words"
+description = "Mail accounts: Gmail, Fastmail and any IMAP and SMTP server, read and sent natively (TLS, IMAP, SMTP, MIME), their servers found from the address"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -18,7 +18,13 @@ encoding_rs = "0.8"
 olo-pqc = { workspace = true, features = ["tls"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 rustls-platform-verifier = "0.7"
+sha2 = "0.11"
+x509-parser = "0.18"
+roxmltree = "0.20"
+psl = "2"
+getrandom = "0.3"
+tempfile = "3"
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 
 [dev-dependencies]
 libc = "0.2"
-tempfile = "3"

@@ -262,7 +262,7 @@ fn offline_worker_whole_heals_summary(imap: &standin::Server, root: &Path) {
     store.save_body(&fid, &old_key, raw.as_bytes()).unwrap();
 
     let logins_before = imap.logins().len();
-    let worker = Worker::start(account.clone(), store.clone());
+    let worker = Worker::start(account.clone(), store.clone(), None);
     let (tx, rx) = mpsc::channel();
     worker.ask(Job::Whole { folder: "INBOX".into(), validity: 1, uid: 1, key: old_key, fresh: false, reply: Box::new(move |r| drop(tx.send(r))) });
     const HANG_GUARD: Duration = Duration::from_secs(75);
@@ -322,10 +322,7 @@ fn search_repairs_the_subject_without_undoing_a_star() {
 
 #[test]
 fn a_long_field_does_not_cost_the_folder_its_other_messages() {
-    let raw = format!(
-        "From: Sam <sam@example.org>\r\nSubject: Forwarded\r\nTo: jo@example.org,\r\n{}Message-ID: <late@example.org>\r\n\r\nBody.",
-        "\tzoe@example.org,\r\n".repeat(15_000)
-    );
+    let raw = format!("From: Sam <sam@example.org>\r\nSubject: Forwarded\r\nTo: jo@example.org,\r\n{}Message-ID: <late@example.org>\r\n\r\nBody.", "\tzoe@example.org,\r\n".repeat(15_000));
     for ignores_count in [false, true] {
         let dir = test_dir::new("mail-budget-");
         let store = Store::at(dir.path());
@@ -386,7 +383,8 @@ fn an_old_prefix_without_a_reported_size_is_repaired_only_once() {
     let id = account.id();
     let old: Summary = serde_json::from_value(serde_json::json!({
         "uid":1, "subject":"partial", "size":SUMMARY_BYTES
-    })).unwrap();
+    }))
+    .unwrap();
     store.save_summaries(&id, "INBOX", &[old]).unwrap();
     for first in [true, false] {
         let result = sync::sync_in(&mut s, &account, &store, None, &AtomicBool::new(false), &mut |_| {}).unwrap();

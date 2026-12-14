@@ -211,6 +211,12 @@ pub struct Filing {
     /// Its draft here, to let go of (sent: kept, it would be sent again:
     /// Astra's review).
     pub local: Option<String>,
+    /// The saved version of the account it was sent through (its
+    /// password's name in the keyring, [`olo_mail::Auth::Saved`]) and what
+    /// that reached ([`olo_mail::servers::reach`]): it's put in Sent only
+    /// on that version's server, never on one the account moved to since.
+    pub secret: Option<String>,
+    pub reach: Option<String>,
 }
 
 /// What the composer is told.
@@ -520,6 +526,11 @@ impl Composer {
                 }
                 let o = Composer::outgoing(&d, &account, &store, true)?;
                 let auth = olo_mail::auth_of(&account)?;
+                // (The version it goes through, and where that reaches,
+                // kept for filing it: smtp::send refuses it too where the
+                // account was saved again meanwhile.)
+                let secret = if let olo_mail::Auth::Saved(key, _) = &auth { Some(key.clone()) } else { None };
+                let reach = olo_mail::servers::version_for(&account, &auth).ok().and_then(|(_, r)| r);
                 let raw = compose::message(&o);
                 olo_mail::smtp::send(&account, &auth, &account.address, &o.recipients(), &raw)?;
                 // Sent: the draft let go of here at once (it can't be sent
@@ -528,7 +539,7 @@ impl Composer {
                 // Sent made, then a draft's not let go of, made a second
                 // copy in Sent: Astra's and Neon's reviews) is done by the
                 // accounts' connections after.
-                let mut filing = Filing { account: account.id(), sent: (!account.provider.keeps_sent()).then_some(raw), draft: d.server.clone(), left: d.left.clone(), local: None };
+                let mut filing = Filing { account: account.id(), sent: (!account.provider.keeps_sent()).then_some(raw), draft: d.server.clone(), left: d.left.clone(), local: None, secret, reach };
                 if let Err(e) = store.remove_draft(&d.id) {
                     filing.local = Some(d.id.clone());
                     return Ok(Some((filing, olo_kit::tr!("its draft here couldn’t be let go of ({})", e))));
@@ -651,7 +662,13 @@ fn upload(d: &Draft, account: Option<&Account>, store: &Store) -> Result<Uploade
     let mut s = olo_mail::Session::open(account, &auth)?;
     // (In its own mailbox, the Drafts it was put in: another may be
     // Drafts now: Astra's review.)
-    let replacing = d.server.as_ref().filter(|old| account.is(&old.account)).map(|old| Replacing { folder: old.folder.clone(), uid: old.uid, validity: old.validity, key: old.key.clone() });
+    let replacing = d.server.as_ref().filter(|old| account.is(&old.account)).map(|old| Replacing {
+        folder: old.folder.clone(),
+        uid: old.uid,
+        validity: old.validity,
+        key: old.key.clone(),
+        reach: old.reach.clone(),
+    });
     let put = olo_mail::sync::append_in(&mut s, account, store, Role::Drafts, &raw, &["\\Draft", "\\Seen"], replacing.as_ref());
     s.close();
     let put = put?;
@@ -681,10 +698,22 @@ fn let_go(old: &OnServer, store: &Store) -> Result<(), String> {
     let account = account_of(&old.account).ok_or_else(|| olo_kit::words::tr("the account it was saved in isn’t set up any more").to_owned())?;
     let auth = olo_mail::auth_of(&account)?;
     let mut s = olo_mail::Session::open(&account, &auth)?;
+    // (Put on a server the account was moved from: left there, its
+    // numbers maybe another's draft here; nothing more to do.)
+    if old.reach.as_deref() != s.reach() {
+        s.close();
+        return Ok(());
+    }
     let r = olo_mail::sync::act_in(&mut s, &account, store, &olo_mail::sync::Act::Delete { folder: old.folder.clone(), validity: old.validity, uids: vec![old.uid] });
     s.close();
-    store.forget_body(&old.account, &old.key);
-    r.map(|_| ())
+    r?;
+    // (Its body here let go of only once it's gone there, and under the
+    // account's lock while what's kept is that server's: a cleanup late
+    // never drops a newer body of the same key.)
+    if let Ok(_held) = store.lock_at(&old.account, old.reach.as_deref()) {
+        store.forget_body(&old.account, &old.key);
+    }
+    Ok(())
 }
 
 /// A message sent, filed: in Sent where its server doesn't keep a copy
@@ -695,6 +724,13 @@ pub fn file(f: &mut Filing, store: &Store) -> Result<(), String> {
     if let Some(raw) = &f.sent {
         let account = account_of(&f.account).ok_or_else(|| olo_kit::words::tr("the account isn’t set up any more").to_owned())?;
         let auth = olo_mail::auth_of(&account)?;
+        // (Only through the version it was sent through: Session::open
+        // reaches that version's servers alone.)
+        if let (Some(want), olo_mail::Auth::Saved(key, _)) = (&f.secret, &auth)
+            && want != key
+        {
+            return Err(olo_kit::words::tr("the account was moved to another server since it was sent").to_owned());
+        }
         let mut s = olo_mail::Session::open(&account, &auth)?;
         let r = olo_mail::sync::append_in(&mut s, &account, store, Role::Sent, raw, &["\\Seen"], None);
         s.close();
@@ -729,16 +765,29 @@ pub fn file(f: &mut Filing, store: &Store) -> Result<(), String> {
 /// another account's mailbox named another message: Astra's and Neon's
 /// reviews). Blocking.
 fn forwarded(src: &OnServer, store: &Store) -> Result<Vec<u8>, String> {
-    if !src.key.is_empty()
-        && let Some(raw) = store.body(&src.account, &src.key)
-    {
-        return Ok(raw);
-    }
     let account = account_of(&src.account).ok_or_else(|| olo_kit::words::tr("the message forwarded is in an account that isn’t set up any more: its attachments can’t go with it").to_owned())?;
+    // (Only from the saved version of the account it was read in: on
+    // another, its key and numbers may be another message's.)
+    let moved = || olo_kit::words::tr("the account of the message forwarded was saved again since: its attachments can’t go with it").to_owned();
+    if olo_mail::servers::reach(&account) != src.reach {
+        return Err(moved());
+    }
+    if !src.key.is_empty() {
+        let kept = store.lock_at(&src.account, src.reach.as_deref()).map_err(|_| moved())?;
+        if let Some(raw) = store.body(&src.account, &src.key) {
+            return Ok(raw);
+        }
+        drop(kept);
+    }
     let auth = olo_mail::auth_of(&account)?;
     let mut s = olo_mail::Session::open(&account, &auth)?;
+    if s.reach() != src.reach.as_deref() {
+        s.close();
+        return Err(moved());
+    }
     let key = if src.key.is_empty() { olo_mail::store::key_of(&src.account, "", &src.folder, src.validity, src.uid) } else { src.key.clone() };
-    let r = olo_mail::sync::whole_in(&mut s, &account, store, &src.folder, src.validity, src.uid, &key, false);
+    // (Fresh: what's kept was looked at above, under the lock.)
+    let r = olo_mail::sync::whole_in(&mut s, &account, store, &src.folder, src.validity, src.uid, &key, true);
     s.close();
     r
 }
@@ -996,15 +1045,17 @@ impl View for Composer {
         // and below its lines is the well's, not in what scrolls: a line scrolled up past
         // the top left its feet showing in it.)
         let focused = self.text.read(cx).is_focused();
-        col = col.child(div().flex_1().min_h(px(80.0)).child(ScrollView::new(&self.text_scroll).auto_hide(true).focused(focused).background(p.document_background).margin(m::TIGHT / 2.0, m::TIGHT / 2.0).child(
-            div().min_h_full().flex().flex_col().px(px(m::TIGHT)).child(&self.text).child(div().flex_1().on_mouse_down(
-                olo_kit::MouseButton::Left,
-                cx.listener(|v: &mut Composer, _: &olo_kit::MouseDownEvent, cx| {
-                    v.text.focus(cx);
-                    v.text.update(cx, |f, cx| f.caret_to_end(cx));
-                }),
-            )),
-        )));
+        col = col.child(div().flex_1().min_h(px(80.0)).child(
+            ScrollView::new(&self.text_scroll).auto_hide(true).focused(focused).background(p.document_background).margin(m::TIGHT / 2.0, m::TIGHT / 2.0).child(
+                div().min_h_full().flex().flex_col().px(px(m::TIGHT)).child(&self.text).child(div().flex_1().on_mouse_down(
+                    olo_kit::MouseButton::Left,
+                    cx.listener(|v: &mut Composer, _: &olo_kit::MouseDownEvent, cx| {
+                        v.text.focus(cx);
+                        v.text.update(cx, |f, cx| f.caret_to_end(cx));
+                    }),
+                )),
+            ),
+        ));
         // Its files (their sizes read when they were attached).
         if !self.attachments.is_empty() || !self.forwarded.is_empty() {
             let mut files = div().w_full().flex().flex_row().flex_wrap().gap(px(m::TIGHT)).items_center();
@@ -1098,7 +1149,7 @@ mod tests {
         assert!(o.text.contains("wrote:\n> Could you send the diagrams?"), "{}", o.text);
         let all = Opening::reply(&accounts, 0, &m, How::ReplyAll, "k".into(), None, 1_795_516_200, false);
         assert_eq!(all.cc, "Mary <mary@somerville.example>");
-        let src = OnServer { account: accounts[0].id(), folder: "INBOX".into(), uid: 1, validity: 7, key: "k".into() };
+        let src = OnServer { account: accounts[0].id(), folder: "INBOX".into(), uid: 1, validity: 7, key: "k".into(), reach: None };
         let f = Opening::reply(&accounts, 1, &m, How::Forward, "k".into(), Some(src.clone()), 1_795_516_200, false);
         assert!(f.subject == "Fwd: Design review" && f.to.is_empty() && f.text.contains("Forwarded message") && f.answers.is_none());
         assert_eq!((f.from, f.forwards), (Some(1), Some(src)), "from the other account, its attachments still the message's own account's");

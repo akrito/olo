@@ -21,7 +21,7 @@ use olo_sync::Mutex;
 use crate::{
     Msg, PanelView,
     form::Ui,
-    integrations::{buttons, service},
+    integrations::{buttons, sentence, service},
 };
 
 /// How an account stands.
@@ -61,18 +61,6 @@ pub struct State {
 /// The Fastmail tab's part of the Integrations panel's state, in its view.
 fn state_of(v: &mut PanelView) -> Option<&mut State> {
     crate::integrations::state_of(v).map(|i| &mut i.fastmail)
-}
-
-/// What went wrong, as a sentence.
-fn sentence(why: &str) -> String {
-    let mut s = why.trim().to_owned();
-    if let Some(first) = s.chars().next() {
-        s.replace_range(..first.len_utf8(), &first.to_uppercase().to_string());
-    }
-    if !s.ends_with('.') {
-        s.push('.');
-    }
-    s
 }
 
 /// `address` signed in to `service` with `password`: how many calendars,

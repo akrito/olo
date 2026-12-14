@@ -342,6 +342,9 @@ Open 1Password, schakel Instellingen ▸ Ontwikkelaar ▸ Integratie met andere 
 4 weeks
 4 weken
 
+465 with TLS, or 587 with STARTTLS.
+465 met TLS, of 587 met STARTTLS.
+
 48 hours
 48 uur
 
@@ -955,6 +958,12 @@ De pakketten en updates uit deze bron verschijnen naast die van Fedora. Voeg all
 
 Add an App…
 App toevoegen…
+
+Add an IMAP Account
+IMAP-account toevoegen
+
+Add an IMAP Account…
+IMAP-account toevoegen…
 
 Add an account in Preferences
 Voeg een account toe in Voorkeuren
@@ -2145,6 +2154,9 @@ De host wordt gevraagd…
 Asking whether {} can use sudo
 Nagaan of {} sudo kan gebruiken
 
+Asking {} for its mail settings…
+{} vragen om zijn mailinstellingen…
+
 Asking…
 Vraag stellen…
 
@@ -3050,6 +3062,9 @@ Kan {} niet naar {} verplaatsen
 Can’t reach {}
 Kan {} niet bereiken
 
+Can’t sign in
+Kan niet inloggen
+
 Cap unwritten data in memory
 Ongeschreven gegevens in het geheugen begrenzen
 
@@ -3142,6 +3157,9 @@ Poort wijzigen…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 Wijzig ze in Voorkeuren ▸ Toetsenbord ▸ Sneltoetsen.
+
+Change what you need, then save.
+Wijzig wat nodig is en bewaar.
 
 Change {} to {}?
 {} laten overstappen op {}?
@@ -3238,6 +3256,9 @@ Controleer de accountnaam en of een van uw sleutels daar in ~{}/.ssh/authorized_
 
 Check the backups chosen are whole, quickly: everything they need there, the store’s checksums compared with what was sent, and a few samples read back (as after each backup). What’s damaged is repaired as far as it can be.
 Controleer snel of de gekozen back-ups intact zijn. Olo kijkt of alle gegevens aanwezig zijn, vergelijkt controlesommen met die van de verzonden gegevens en leest enkele steekproeven terug, net als na elke back-up. Schade wordt waar mogelijk hersteld.
+
+Check them, then add the account. Nothing has been sent to them yet.
+Controleer ze en voeg dan het account toe. Er is nog niets naar ze verstuurd.
 
 Checked
 Gecontroleerd
@@ -4003,6 +4024,10 @@ Verbonden {}
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 {} is gekoppeld, maar heeft geen toegang tot {}. Kies Opnieuw aanmelden en geef alle gevraagde toestemmingen.
 
+Connected, {n} mailboxes
+one: Verbonden, {n} postvak
+other: Verbonden, {n} postvakken
+
 Connected, {}%
 Verbonden, {}%
 
@@ -4083,6 +4108,9 @@ Inhoud
 
 Context switches
 Contextwisselingen
+
+Continue
+Doorgaan
 
 Control
 Besturing
@@ -5678,6 +5706,9 @@ Hostverbinding bewerken
 Edit Host…
 Host bewerken…
 
+Edit IMAP Account
+IMAP-account bewerken
+
 Edit Location
 Locatie bewerken
 
@@ -6837,6 +6868,18 @@ Vooruit…
 Found as {}. Leave it empty for that name.
 Herkend als {}. Laat leeg om die naam te gebruiken.
 
+Found by trying the usual server names.
+Gevonden door de gebruikelijke servernamen te proberen.
+
+Found in Olo’s list of providers.
+Gevonden in Olo’s lijst van providers.
+
+Found in {}’s DNS.
+Gevonden in de DNS van {}.
+
+Found in {}’s own mail settings.
+Gevonden in de eigen mailinstellingen van {}.
+
 Four fingers
 Vier vingers
 
@@ -7590,6 +7633,12 @@ I/O-druk
 ID
 ID
 
+IMAP
+IMAP
+
+IMAP over TLS is on port 993.
+IMAP over TLS gebruikt poort 993.
+
 INI
 INI
 
@@ -7870,8 +7919,20 @@ Bevat {}. De installatie herstart de vensterserver. Olo-vensters blijven open, m
 Includes {}. Your windows stay open.
 Bevat {}. Uw vensters blijven open.
 
+Incoming (IMAP)
+Inkomend (IMAP)
+
 Incoming call
 Inkomend gesprek
+
+Incoming port
+Inkomende poort
+
+Incoming server
+Inkomende server
+
+Incoming user name
+Inkomende gebruikersnaam
 
 Incomplete expression
 Onvolledige uitdrukking
@@ -8089,6 +8150,12 @@ Uitnodigen:
 Is waiting for me
 Wacht op mij
 
+Issued by
+Uitgegeven door
+
+Issued to
+Uitgegeven aan
+
 It Matches
 Komt overeen
 
@@ -8178,6 +8245,9 @@ Blijft staan:
 
 It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
 Wie achter de computer zit, kan via USB de helderheid van beeldschermen als de Apple Studio Display, Pro Display XDR en LG UltraFine regelen. Er is nu geen geschikt scherm aangesloten. De correctie installeert /etc/udev/rules.d/70-olo-displays.rules.
+
+It looks like name@example.org.
+Het ziet eruit als naam@example.org.
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 Het is misschien in een ander gesprek dan het vastgelegde, en dat kon niet worden aangetoond: {}.
@@ -8622,6 +8692,9 @@ De pakketbeheerder heeft geen beschrijving gegeven.
 
 Its packages’ signatures aren’t checked.
 De handtekeningen van de pakketten worden niet gecontroleerd.
+
+Its password isn’t in the keyring. Edit the account and type it again.
+Het wachtwoord staat niet in de sleutelbos. Bewerk het account en typ het opnieuw.
 
 Its password isn’t in the keyring: remove it and add it again.
 Het wachtwoord staat niet in de sleutelbos. Verwijder het account en voeg het opnieuw toe.
@@ -9711,8 +9784,14 @@ Zoeken naar de telefoon…
 Looking for volumes…
 Volumes zoeken…
 
+Looking for {}’s mail servers…
+Mailservers van {} zoeken…
+
 Looking this computer over…
 Computer controleren…
+
+Looking up {}’s mail servers…
+Mailservers van {} opzoeken…
 
 Looking…
 Zoeken…
@@ -9824,6 +9903,12 @@ Olo leest alleen e-mail terwijl een pagina op een code wacht, maximaal een minuu
 
 Mail is read only while a page waits for a code, for up to a minute. A phone, set up in Phone, is looked in too.
 Olo leest alleen e-mail terwijl een pagina op een code wacht, maximaal een minuut. Ook een in Telefoon ingestelde telefoon wordt doorzocht.
+
+Mail reads and sends mail for your accounts on other IMAP servers, such as mailbox.org, Posteo, iCloud or a domain of your own.
+Mail leest en verstuurt de mail van je accounts op andere IMAP-servers, zoals mailbox.org, Posteo, iCloud of een eigen domein.
+
+Mail stops reading this account. Its mail stays on the server.
+Mail leest dit account niet meer. De mail blijft op de server staan.
 
 Mail to {} ({})
 E-mail aan {} ({})
@@ -9938,6 +10023,9 @@ Beheren…
 
 Manually
 Handmatig
+
+Many providers need an app password for Olo instead of your account password. Olo keeps the password in your login keyring.
+Veel providers vragen een appwachtwoord voor Olo in plaats van je accountwachtwoord. Olo bewaart het wachtwoord in je login-sleutelbos.
 
 Mapped
 Toegewezen
@@ -10184,6 +10272,9 @@ Meer ruis
 
 More space between windows
 Meer ruimte tussen vensters
+
+Most take the whole address.
+De meeste verwachten het volledige adres.
 
 Mostly clear
 Vrijwel helder
@@ -10910,6 +11001,9 @@ Geen groepen
 
 No Guesses Found
 Geen suggesties gevonden
+
+No IMAP accounts yet
+Nog geen IMAP-accounts
 
 No Item Selected
 Geen onderdeel geselecteerd
@@ -11730,6 +11824,9 @@ Tot dan wordt er niets bewaard.
 Nothing is saved while Armada can’t read its settings.
 Er wordt niets bewaard zolang Armada zijn instellingen niet kan lezen.
 
+Nothing is sent to them yet.
+Er wordt nog niets naar ze verstuurd.
+
 Nothing matches “{}”.
 Niets komt overeen met ‘{}’.
 
@@ -11840,6 +11937,9 @@ Er is niets uit de map van {} verwijderd: er is nu een andere host verbonden.
 
 Nothing was removed: another host is connected now.
 Er is niets verwijderd: er is nu een andere host verbonden.
+
+Nothing was sent to it.
+Er is niets naar verstuurd.
 
 Nothing was sent. {}
 Er is niets verzonden. {}
@@ -12147,6 +12247,21 @@ Olo Rex Client: Agents en sessies
 Olo Rex:
 Olo Rex:
 
+Olo couldn’t find this address’s servers.
+Olo kon de servers van dit adres niet vinden.
+
+Olo couldn’t make a secure connection to {}. Check the port and security.
+Olo kon geen beveiligde verbinding maken met {}. Controleer de poort en de beveiliging.
+
+Olo couldn’t save the account.
+Olo kon het account niet bewaren.
+
+Olo couldn’t sign in to the incoming server.
+Olo kon niet inloggen op de inkomende server.
+
+Olo couldn’t sign in to the outgoing server.
+Olo kon niet inloggen op de uitgaande server.
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 Olo heeft de app voor {} niet op deze computer. Vul de client-ID en het geheim in (Google Cloud ▸ Olo-project ▸ Clients), of kies Annuleren en daarna Google-account toevoegen… om het aan de agent over te laten.
 
@@ -12224,6 +12339,15 @@ Olo draait op deze computer: er hoeft niets op te worden geïnstalleerd.
 
 Olo saying its name
 Olo spreekt zijn naam uit
+
+Olo signs in to both servers again before it keeps the change.
+Olo logt opnieuw in op beide servers voordat het de wijziging bewaart.
+
+Olo signs in to both servers and signs out again. No mail is sent.
+Olo logt in op beide servers en weer uit. Er wordt geen mail verstuurd.
+
+Olo signs in with it to check the servers.
+Olo meldt zich hiermee aan om de servers te controleren.
 
 Olo updates its skills for agents at each agent’s start, or now.
 Olo werkt bij elke start van een agent zijn skills voor agents bij, of nu.
@@ -12672,6 +12796,9 @@ Open de aanmeldpagina op deze computer, of scan de code met uw telefoon. Nadat u
 Open the website
 Open de website
 
+Open the {} Tab
+Tabblad {} openen
+
 Open with {}
 Openen met {}
 
@@ -12818,6 +12945,18 @@ Uit de lijst en de telling van het tabblad, alleen voor u: onder Gearchiveerd.
 
 Outdoor License
 Jacht- en visvergunning
+
+Outgoing (SMTP)
+Uitgaand (SMTP)
+
+Outgoing port
+Uitgaande poort
+
+Outgoing server
+Uitgaande server
+
+Outgoing user name
+Uitgaande gebruikersnaam
 
 Output
 Uitvoer
@@ -13370,6 +13509,9 @@ Pool
 Port
 Poort
 
+Port 143 wants STARTTLS, which Olo doesn’t use for IMAP.
+Poort 143 vraagt om STARTTLS, dat Olo niet gebruikt voor IMAP.
+
 Port {} is in use by another app.
 Poort {} wordt door een andere app gebruikt.
 
@@ -13525,6 +13667,9 @@ Vorige tegelindeling
 
 Previous day, week or month
 Vorige dag, week of maand
+
+Previous fingerprint: {}
+Vorige vingerafdruk: {}
 
 Previous tab in the window
 Vorig tabblad in het venster
@@ -16221,6 +16366,9 @@ Aanmelden als {}…
 Signing in to Fastmail…
 Aanmelden bij Fastmail…
 
+Signing in to {}…
+Inloggen bij {}…
+
 Signs In With
 Meldt aan met
 
@@ -17389,6 +17537,9 @@ Het wachtwoord is onjuist. Probeer het opnieuw:
 That secret is empty in Passwords.
 Dit geheim is leeg in Passwords.
 
+That tab connects the account to Mail and Calendar with its own sign-in.
+Dat tabblad verbindt het account met Mail en Calendar via een eigen login.
+
 That's all of them. Press {} to learn your hands.
 Klaar. Druk op {} om het model op uw handen te trainen.
 
@@ -17599,6 +17750,9 @@ De back-ups nemen daar {} in
 
 The bell's count in:
 Kleur van de teller bij de bel:
+
+The certificate of {} has changed since you trusted it. Trust the new one only if you know why it changed, for example because you renewed it yourself. Otherwise someone may be intercepting the connection.
+Het certificaat van {} is veranderd sinds je het vertrouwde. Vertrouw het nieuwe alleen als je weet waarom het veranderd is, bijvoorbeeld omdat je het zelf hebt vernieuwd. Anders onderschept iemand misschien de verbinding.
 
 The change couldn’t be made: {}.
 De wijziging is mislukt: {}.
@@ -19218,6 +19372,12 @@ Map vertrouwen
 Trust Folder and Repository
 Map en repository vertrouwen
 
+Trust This Certificate
+Dit certificaat vertrouwen
+
+Trust This Certificate?
+Dit certificaat vertrouwen?
+
 Trust This Host
 Deze host vertrouwen
 
@@ -19253,6 +19413,9 @@ Probeer het opnieuw zodra de dienst op de host draait.
 
 Trying each setting on it: {} of {}…
 Instellingen uitproberen: {} van {}…
+
+Trying the usual server names at {}…
+Gebruikelijke servernamen bij {} proberen…
 
 Tuned for {}
 Afgestemd op {}
@@ -19371,11 +19534,20 @@ In alle panelen typen
 Type the PIN for “{}” (often 0000).
 Typ de pincode voor ‘{}’ (vaak 0000).
 
+Type the account’s password.
+Typ het wachtwoord van het account.
+
 Type the code “{}” shows on its screen.
 Typ de code op het scherm van ‘{}’.
 
 Type the go-ahead in its terminal
 Typ je akkoord in zijn terminal
+
+Type the incoming server.
+Typ de inkomende server.
+
+Type the incoming server’s port.
+Typ de poort van de inkomende server.
 
 Type the key to press after {}. Esc leaves it as it is.
 Druk op de toets die na {} moet komen. Esc laat het zoals het is.
@@ -19386,6 +19558,12 @@ Druk op de gewenste toetsen. Esc annuleert en ⌫ verwijdert de combinatie.
 Type the keys…
 Druk op de toetsen…
 
+Type the outgoing server.
+Typ de uitgaande server.
+
+Type the outgoing server’s port.
+Typ de poort van de uitgaande server.
+
 Type the passkey shown by “{}”.
 Typ de koppelcode die ‘{}’ toont.
 
@@ -19394,6 +19572,15 @@ Typ het wachtwoord waarmee u dit wilt openen.
 
 Type the repository’s address.
 Typ het adres van de repository.
+
+Type the user name the incoming server takes.
+Typ de gebruikersnaam die de inkomende server verwacht.
+
+Type the whole address.
+Typ het volledige adres.
+
+Type them below. Your provider’s help pages list them.
+Typ ze hieronder. De hulppagina’s van je provider noemen ze.
 
 Type this
 Typ deze tekst
@@ -19619,6 +19806,9 @@ Tot morgen
 
 Until Turned Off
 Tot uitschakelen
+
+Until it does, Mail can’t read this account.
+Tot dan kan Mail dit account niet lezen.
 
 Until this finishes, {} stays stopped.
 Tot dit klaar is, blijft {} gestopt.
@@ -20043,6 +20233,9 @@ Gebruiken als:
 Use login user in place
 De aanmeldgebruiker zelf gebruiken
 
+Use port 993, where servers take IMAP over TLS from the start.
+Gebruik poort 993, waar servers IMAP meteen over TLS aannemen.
+
 Use the Usual Order
 Gebruikelijke volgorde gebruiken
 
@@ -20063,6 +20256,9 @@ Gebruiken:
 
 User
 Gebruiker
+
+User name:
+Gebruikersnaam:
 
 User {}, over SSH
 Gebruiker {}, via SSH
@@ -20102,6 +20298,9 @@ VPN
 
 VT engine:
 VT-engine:
+
+Valid until
+Geldig tot
 
 Validate Fully…
 Volledig controleren…
@@ -21195,6 +21394,12 @@ Je wachtwoordopslag heeft geen items of is niet ontgrendeld.
 
 Your phone’s calls, messages and one-time codes.
 Oproepen, berichten en eenmalige codes van uw telefoon.
+
+Your provider’s help pages name it. It often starts with “imap.”
+De hulppagina’s van je provider noemen hem. Hij begint vaak met “imap.”
+
+Your provider’s help pages name it. It often starts with “smtp.”
+De hulppagina’s van je provider noemen hem. Hij begint vaak met “smtp.”
 
 Your repositories
 Uw repositories
@@ -22500,6 +22705,9 @@ het aangemelde account
 the account’s
 van het account
 
+the account’s password or an app password
+het wachtwoord van het account of een appwachtwoord
+
 the agent didn’t start: {}
 de agent is niet gestart: {}
 
@@ -22776,6 +22984,9 @@ typt in de terminal van {}
 
 unassigned
 niet toegewezen
+
+unchanged: the one in the keyring
+ongewijzigd: dat in de sleutelbos
 
 under a minute
 minder dan een minuut
@@ -23634,6 +23845,9 @@ Instellingen voor {}…
 {} accounts
 {} accounts
 
+{} accounts are set up on the {} tab.
+Accounts van {} stel je in op het tabblad {}.
+
 {} added a reminder for {}: {}
 {} heeft een herinnering voor {} toegevoegd: {}
 
@@ -23796,6 +24010,9 @@ maximaal {} cd/m², {} over het hele scherm
 {} couldn’t be cloned: {}
 {} kon niet worden gekloond: {}
 
+{} couldn’t be found. Check the server’s name.
+{} is niet gevonden. Controleer de naam van de server.
+
 {} couldn’t be put back in the Trash. Look in “{}”.
 Niet in de prullenbak teruggezet: {}. Kijk in ‘{}’.
 
@@ -23850,11 +24067,17 @@ Niet in de prullenbak teruggezet: {}. Kijk in ‘{}’.
 {} didn’t answer
 {} antwoordde niet
 
+{} didn’t answer. Check the port, or try again later.
+{} antwoordde niet. Controleer de poort of probeer het later opnieuw.
+
 {} didn’t download: {}
 {} downloaden mislukt: {}
 
 {} didn’t say how its limits stand.
 {} gaf de huidige limieten niet door.
+
+{} didn’t take the user name and password ({}).
+{} nam de gebruikersnaam en het wachtwoord niet aan ({}).
 
 {} different commands, of {} run
 {} verschillende opdrachten van {} uitgevoerde opdrachten
@@ -23864,6 +24087,9 @@ Niet in de prullenbak teruggezet: {}. Kijk in ‘{}’.
 
 {} doesn’t hold a JSON object.
 {} bevat geen JSON-object.
+
+{} doesn’t offer STARTTLS on this port. Use TLS on port 465 if it has it.
+{} biedt op deze poort geen STARTTLS aan. Gebruik TLS op poort 465 als die dat heeft.
 
 {} dpi as it comes
 standaard {} dpi
@@ -24246,6 +24472,9 @@ Het quotum voor {} is bij alle accounts op
 {} joined the pool; {} still isn’t signed in.
 {} is aan de pool toegevoegd; {} is nog steeds niet aangemeld.
 
+{} keeps its mail at {}. These are that provider’s servers.
+{} houdt zijn mail bij {}. Dit zijn de servers van die provider.
+
 {} kept in {}{}.
 {} bewaard in {}{}.
 
@@ -24305,6 +24534,12 @@ nog {}
 
 {} need you
 {} hebben u nodig
+
+{} needs a {} sign-in, which Olo doesn’t have yet.
+{} vraagt een login via {}, die Olo nog niet heeft.
+
+{} needs an app password for Olo. Make an App Password opens the page where you create one.
+{} vraagt een appwachtwoord voor Olo. Appwachtwoord maken opent de pagina waar je er een maakt.
 
 {} needs full access.
 {} vereist volledige toegang.
@@ -24539,6 +24774,9 @@ Profiel {} · {}
 
 {} shared with this screen
 {} gedeeld met dit scherm
+
+{} shows a certificate that your system doesn’t trust. Trust it only if you know the certificate belongs to this server, for example because you run the server yourself.
+{} toont een certificaat dat je systeem niet vertrouwt. Vertrouw het alleen als je weet dat het certificaat bij deze server hoort, bijvoorbeeld omdat je de server zelf beheert.
 
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
 {} meldt zich aan via de Token Pool, die geen {}-account heeft: voeg er een toe (‘{}’) of kies ‘Eigen aanmelding’.
@@ -25082,6 +25320,9 @@ De Token Pool van {} is van een oudere Olo. Werk hem bij om hem hier te zien en 
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 De Token Pool van {} is van een oudere Olo. Werk hem bij om hem hier te zien en te beheren: zijn accounts blijven, en niets wat hij beantwoordt wordt afgebroken.
+
+{}’s certificate isn’t one your system trusts.
+Je systeem vertrouwt het certificaat van {} niet.
 
 {}’s command is taken off:
 De opdracht van {} wordt verwijderd:
@@ -29981,6 +30222,99 @@ Laat de naam leeg om de titel van de app te gebruiken.
 
 Couldn’t rename this window.
 De naam van dit venster kon niet worden gewijzigd.
+
+Add a Google, Fastmail or IMAP account to read its mail here.
+Voeg een Google-, Fastmail- of IMAP-account toe om hier de mail ervan te lezen.
+
+TLS
+TLS
+
+STARTTLS
+STARTTLS
+
+None, this computer only
+Geen, alleen deze computer
+
+{} didn’t take the user name and password.
+{} accepteerde de gebruikersnaam en het wachtwoord niet.
+
+The user name or password has a line break or another control character in it. Type it again.
+De gebruikersnaam of het wachtwoord bevat een regeleinde of een ander stuurteken. Typ het opnieuw.
+
+{} isn’t on this computer. Olo uses no security only for a server on this computer.
+{} staat niet op deze computer. Olo laat beveiliging alleen weg bij een server op deze computer.
+
+Type the address, then click Continue.
+Typ het adres en klik dan op Doorgaan.
+
+Olo asks the address’s domain for its mail settings, never the whole address. Nothing is sent to the servers until you add the account.
+Olo vraagt het domein van het adres om de mailinstellingen, nooit het hele adres. Er wordt niets naar de servers gestuurd tot je het account toevoegt.
+
+These servers are at {}, not at your address’s domain.
+Deze servers staan bij {}, niet bij het domein van je adres.
+
+Add the account only if this is your mail provider. Nothing has been sent to them yet.
+Voeg het account alleen toe als dit je mailprovider is. Er is nog niets naar ze gestuurd.
+
+{} isn’t on this computer.
+{} staat niet op deze computer.
+
+Choose TLS for a server elsewhere. “None” is only for one on this computer.
+Kies TLS voor een server elders. ‘Geen’ is alleen voor een server op deze computer.
+
+Choose TLS or STARTTLS for a server elsewhere. “None” is only for one on this computer.
+Kies TLS of STARTTLS voor een server elders. ‘Geen’ is alleen voor een server op deze computer.
+
+Type the password again.
+Typ het wachtwoord opnieuw.
+
+The address, a server or a user name changed, so Olo doesn’t send the saved password there.
+Het adres, een server of een gebruikersnaam is gewijzigd, dus Olo stuurt het bewaarde wachtwoord daar niet heen.
+
+{} is set up already.
+{} is al ingesteld.
+
+Edit that account on the IMAP tab, or type another address.
+Bewerk dat account op het tabblad IMAP, of typ een ander adres.
+
+Olo couldn’t remove the account. {}
+Olo kon het account niet verwijderen. {}
+
+The account was changed elsewhere while you edited it.
+Het account is elders gewijzigd terwijl je het bewerkte.
+
+Close this window and edit the account again.
+Sluit dit venster en bewerk het account opnieuw.
+
+The account was changed elsewhere, so Olo didn’t remove it.
+Het account is elders gewijzigd, dus Olo heeft het niet verwijderd.
+
+The account is removed, but Olo couldn’t take its password out of the keyring. {}
+Het account is verwijderd, maar Olo kon het wachtwoord niet uit de sleutelbos halen. {}
+
+the account was moved to another server since it was sent
+het account is na het versturen naar een andere server verplaatst
+
+A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
+Een verstuurd bericht kon niet in Verzonden worden gezet: het account is na het versturen naar een andere server verplaatst.
+
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+Het account is verwijderd, maar Olo kon dat niet zeker op schijf zetten. {}
+
+the account was moved to another server
+het account is naar een andere server verplaatst
+
+the account of the message forwarded was saved again since: its attachments can’t go with it
+het account van het doorgestuurde bericht is sindsdien opnieuw opgeslagen: de bijlagen kunnen niet mee
+
+the account was saved again since this was suggested: nothing was sent
+het account is opnieuw opgeslagen sinds dit werd voorgesteld: er is niets verzonden
+
+Nothing was deleted: the account was saved again while you were asked.
+Er is niets verwijderd: het account is opnieuw opgeslagen terwijl het je werd gevraagd.
+
+Its account was saved again since: nothing was done.
+Het account is sindsdien opnieuw opgeslagen: er is niets gedaan.
 
 Swiping
 Vegen

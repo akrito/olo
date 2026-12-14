@@ -340,6 +340,9 @@ other: 另有 {n} 項
 4 weeks
 4 週
 
+465 with TLS, or 587 with STARTTLS.
+TLS 用 465，STARTTLS 用 587。
+
 48 hours
 48 小時
 
@@ -951,6 +954,12 @@ Add a repository: its packages and updates come with Fedora’s. Add only ones y
 
 Add an App…
 新增應用程式…
+
+Add an IMAP Account
+新增 IMAP 帳號
+
+Add an IMAP Account…
+新增 IMAP 帳號…
 
 Add an account in Preferences
 在偏好設定中新增帳號
@@ -2137,6 +2146,9 @@ Asking the host…
 Asking whether {} can use sudo
 正在確認 {} 能否使用 sudo
 
+Asking {} for its mail settings…
+正在向 {} 詢問郵件設定…
+
 Asking…
 正在詢問…
 
@@ -3034,6 +3046,9 @@ Can’t move {} to {}
 Can’t reach {}
 無法連接 {}
 
+Can’t sign in
+無法登入
+
 Cap unwritten data in memory
 限制記憶體中未寫入的資料
 
@@ -3126,6 +3141,9 @@ Change Port…
 
 Change them in Preferences ▸ Keyboard ▸ Shortcuts.
 可在「偏好設定 ▸ 鍵盤 ▸ 快速鍵」中更改。
+
+Change what you need, then save.
+修改需要的內容，然後儲存。
 
 Change {} to {}?
 將 {} 切換至 {}？
@@ -3222,6 +3240,9 @@ Check the account name, and that one of your keys is in ~{}/.ssh/authorized_keys
 
 Check the backups chosen are whole, quickly: everything they need there, the store’s checksums compared with what was sent, and a few samples read back (as after each backup). What’s damaged is repaired as far as it can be.
 快速檢查所選備份是否完整：確認資料齊全、核對儲存中的總和檢查碼與傳送時是否一致，再抽樣讀回檢查，步驟與每次備份完成後的檢查相同。發現損壞時會盡量修復。
+
+Check them, then add the account. Nothing has been sent to them yet.
+請檢查它們，然後新增帳號。尚未傳送任何內容給它們。
 
 Checked
 已檢查
@@ -3982,6 +4003,9 @@ Connected {}
 Connected {}, but its sign-in wasn’t allowed {}: Sign In Again and allow everything it asks.
 已連線 {}，但登入時未授予{}權限。請重新登入並允許所要求的全部權限。
 
+Connected, {n} mailboxes
+other: 已連線，{n} 個信箱
+
 Connected, {}%
 已連線，{}%
 
@@ -4059,6 +4083,9 @@ Contents
 
 Context switches
 上下文切換
+
+Continue
+繼續
 
 Control
 Control
@@ -5644,6 +5671,9 @@ Edit Host Connection
 Edit Host…
 編輯主機…
 
+Edit IMAP Account
+編輯 IMAP 帳號
+
 Edit Location
 編輯位置
 
@@ -6796,6 +6826,18 @@ Forward…
 Found as {}. Leave it empty for that name.
 偵測到名稱「{}」。留空即可使用此名稱。
 
+Found by trying the usual server names.
+透過嘗試常用伺服器名稱找到。
+
+Found in Olo’s list of providers.
+在 Olo 的服務供應商列表中找到。
+
+Found in {}’s DNS.
+在 {} 的 DNS 中找到。
+
+Found in {}’s own mail settings.
+在 {} 自己的郵件設定中找到。
+
 Four fingers
 四指
 
@@ -7549,6 +7591,12 @@ I/O 壓力
 ID
 ID
 
+IMAP
+IMAP
+
+IMAP over TLS is on port 993.
+透過 TLS 的 IMAP 使用連接埠 993。
+
 INI
 INI
 
@@ -7825,8 +7873,20 @@ Includes {}. Installing it restarts the window server. Olo's windows stay open, 
 Includes {}. Your windows stay open.
 包含 {}。開啟的視窗會保留。
 
+Incoming (IMAP)
+收件（IMAP）
+
 Incoming call
 來電
+
+Incoming port
+收件連接埠
+
+Incoming server
+收件伺服器
+
+Incoming user name
+收件使用者名稱
 
 Incomplete expression
 表達式不完整
@@ -8044,6 +8104,12 @@ Invite:
 Is waiting for me
 等候我回應時
 
+Issued by
+簽發者
+
+Issued to
+簽發給
+
 It Matches
 號碼一致
 
@@ -8133,6 +8199,9 @@ It leaves:
 
 It lets the person at the seat set the brightness of monitors that take it over USB (Apple Studio Display, Pro Display XDR, LG UltraFine); none is connected now. The fix installs /etc/udev/rules.d/70-olo-displays.rules.
 在電腦前操作的使用者可以透過 USB 調整 Apple Studio Display、Pro Display XDR 和 LG UltraFine 等顯示器的亮度。目前未連接這類顯示器。修正時會安裝 /etc/udev/rules.d/70-olo-displays.rules。
+
+It looks like name@example.org.
+格式如 name@example.org。
 
 It may be in another conversation than the one recorded, and that couldn’t be proven: {}.
 它可能在記錄之外的另一個對話中，但無法證明：{}。
@@ -8577,6 +8646,9 @@ Its packager wrote nothing.
 
 Its packages’ signatures aren’t checked.
 不檢查此套件來源的套件簽名。
+
+Its password isn’t in the keyring. Edit the account and type it again.
+它的密碼不在鑰匙圈中。請編輯帳號並重新輸入。
 
 Its password isn’t in the keyring: remove it and add it again.
 鑰匙圈中沒有此帳號的密碼，請移除帳號後重新新增。
@@ -9664,8 +9736,14 @@ Looking for the phone…
 Looking for volumes…
 正在尋找磁碟區…
 
+Looking for {}’s mail servers…
+正在尋找 {} 的郵件伺服器…
+
 Looking this computer over…
 正在檢查這台電腦…
+
+Looking up {}’s mail servers…
+正在查詢 {} 的郵件伺服器…
 
 Looking…
 正在尋找…
@@ -9777,6 +9855,12 @@ Mail is read only while a page waits for a code, for up to a minute.
 
 Mail is read only while a page waits for a code, for up to a minute. A phone, set up in Phone, is looked in too.
 僅當頁面等待驗證碼時才讀取郵件，最多一分鐘。也會檢查「電話」中設定的手機。
+
+Mail reads and sends mail for your accounts on other IMAP servers, such as mailbox.org, Posteo, iCloud or a domain of your own.
+Mail 讀取和傳送你在其他 IMAP 伺服器上的帳號郵件，例如 mailbox.org、Posteo、iCloud 或你自己的網域。
+
+Mail stops reading this account. Its mail stays on the server.
+Mail 將不再讀取此帳號。它的郵件會保留在伺服器上。
 
 Mail to {} ({})
 發往 {} 的郵件（{}）
@@ -9891,6 +9975,9 @@ Manage…
 
 Manually
 手動
+
+Many providers need an app password for Olo instead of your account password. Olo keeps the password in your login keyring.
+許多服務供應商要求使用 Olo 專用的應用程式密碼，而不是你的帳號密碼。Olo 將密碼保存在你的登入鑰匙圈中。
 
 Mapped
 已映射
@@ -10137,6 +10224,9 @@ More noise
 
 More space between windows
 增大視窗間距
+
+Most take the whole address.
+大多數使用完整地址。
 
 Mostly clear
 大部晴朗
@@ -10863,6 +10953,9 @@ No Groups
 
 No Guesses Found
 無拼字建議
+
+No IMAP accounts yet
+還沒有 IMAP 帳號
 
 No Item Selected
 未選擇項目
@@ -11683,6 +11776,9 @@ Nothing is saved until then.
 Nothing is saved while Armada can’t read its settings.
 在 Armada 無法讀取其設定期間，不會儲存任何內容。
 
+Nothing is sent to them yet.
+尚未傳送任何內容給它們。
+
 Nothing matches “{}”.
 沒有與「{}」相符的內容。
 
@@ -11793,6 +11889,9 @@ Nothing was removed from {}’s folder: another host is connected now.
 
 Nothing was removed: another host is connected now.
 沒有移除任何內容：現在連線的是另一台主機。
+
+Nothing was sent to it.
+沒有傳送任何內容給它。
 
 Nothing was sent. {}
 未傳送任何內容。{}
@@ -12100,6 +12199,21 @@ Olo Rex Client：代理程式與工作階段
 Olo Rex:
 Olo Rex:
 
+Olo couldn’t find this address’s servers.
+Olo 找不到此地址的伺服器。
+
+Olo couldn’t make a secure connection to {}. Check the port and security.
+Olo 無法與 {} 建立安全連線。請檢查連接埠和安全設定。
+
+Olo couldn’t save the account.
+Olo 無法儲存帳號。
+
+Olo couldn’t sign in to the incoming server.
+Olo 無法登入收件伺服器。
+
+Olo couldn’t sign in to the outgoing server.
+Olo 無法登入寄件伺服器。
+
 Olo doesn’t have {} app on this computer: give its client’s ID and secret (Google Cloud ▸ its Olo project ▸ Clients), or Cancel and Add a Google Account… to have the agent do it.
 這台電腦上沒有 {} 的專屬應用程式。請填入用戶端 ID 和金鑰（Google Cloud ▸ 對應的 Olo 專案 ▸ 用戶端），或取消並選擇「新增 Google 帳號…」，讓代理程式代為設定。
 
@@ -12177,6 +12291,15 @@ Olo 就在這台電腦上執行：不需要在這台電腦上安裝任何項目�
 
 Olo saying its name
 Olo 讀出自己的名字
+
+Olo signs in to both servers again before it keeps the change.
+儲存變更前，Olo 會重新登入兩台伺服器。
+
+Olo signs in to both servers and signs out again. No mail is sent.
+Olo 登入兩台伺服器後再登出。不會傳送郵件。
+
+Olo signs in with it to check the servers.
+Olo 用它登入以檢查伺服器。
 
 Olo updates its skills for agents at each agent’s start, or now.
 Olo 會在每個代理程式啟動時更新其代理程式技能，也可以現在更新。
@@ -12625,6 +12748,9 @@ Open the sign-in page on this computer, or scan the code with your phone. After 
 Open the website
 打開網站
 
+Open the {} Tab
+開啟「{}」標籤頁
+
 Open with {}
 使用 {} 開啟
 
@@ -12771,6 +12897,18 @@ Out of the list and the tab’s count, for you alone: under Archived.
 
 Outdoor License
 戶外許可證
+
+Outgoing (SMTP)
+寄件（SMTP）
+
+Outgoing port
+寄件連接埠
+
+Outgoing server
+寄件伺服器
+
+Outgoing user name
+寄件使用者名稱
 
 Output
 輸出
@@ -13321,6 +13459,9 @@ Pool
 Port
 連接埠
 
+Port 143 wants STARTTLS, which Olo doesn’t use for IMAP.
+連接埠 143 需要 STARTTLS，而 Olo 不在 IMAP 中使用它。
+
 Port {} is in use by another app.
 連接埠 {} 正由其他 App 使用。
 
@@ -13476,6 +13617,9 @@ Previous auto-tiling layout
 
 Previous day, week or month
 上一天、上一週或上個月
+
+Previous fingerprint: {}
+先前的指紋：{}
 
 Previous tab in the window
 視窗中的上一個分頁
@@ -16165,6 +16309,9 @@ Signing in as {}…
 Signing in to Fastmail…
 正在登入 Fastmail…
 
+Signing in to {}…
+正在登入 {}…
+
 Signs In With
 登入方式
 
@@ -17329,6 +17476,9 @@ That password isn’t right. Try again:
 That secret is empty in Passwords.
 Passwords 中的機密值為空。
 
+That tab connects the account to Mail and Calendar with its own sign-in.
+該標籤頁會透過其自己的登入方式，將帳號連接到 Mail 和 Calendar。
+
 That's all of them. Press {} to learn your hands.
 觸碰已收集完畢。按 {} 學習您的手部特徵。
 
@@ -17535,6 +17685,9 @@ The backups take {} there
 
 The bell's count in:
 鈴鐺上的計數顯示：
+
+The certificate of {} has changed since you trusted it. Trust the new one only if you know why it changed, for example because you renewed it yourself. Otherwise someone may be intercepting the connection.
+自你信任 {} 的憑證以來，它已經改變。只有在你知道它為何改變時（例如你自己更新了它）才信任新憑證。否則可能有人在攔截連線。
 
 The change couldn’t be made: {}.
 未能完成更改：{}。
@@ -19141,6 +19294,12 @@ Trust Folder
 Trust Folder and Repository
 信任資料夾和儲存庫
 
+Trust This Certificate
+信任此憑證
+
+Trust This Certificate?
+信任此憑證？
+
 Trust This Host
 信任此主機
 
@@ -19176,6 +19335,9 @@ Try the Vault again after the host’s service is running.
 
 Trying each setting on it: {} of {}…
 正在逐項試用設定：{} / {}…
+
+Trying the usual server names at {}…
+正在嘗試 {} 的常用伺服器名稱…
 
 Tuned for {}
 已針對 {} 調整
@@ -19294,11 +19456,20 @@ Type in All Panes
 Type the PIN for “{}” (often 0000).
 請輸入「{}」的 PIN（通常為 0000）。
 
+Type the account’s password.
+請輸入帳號密碼。
+
 Type the code “{}” shows on its screen.
 輸入「{}」螢幕上顯示的代碼。
 
 Type the go-ahead in its terminal
 請在它的終端機裡輸入你的許可
+
+Type the incoming server.
+請輸入收件伺服器。
+
+Type the incoming server’s port.
+請輸入收件伺服器的連接埠。
 
 Type the key to press after {}. Esc leaves it as it is.
 請按下要在 {} 之後按的鍵。按 Esc 維持不變。
@@ -19309,6 +19480,12 @@ Type the keys. Esc cancels; ⌫ removes them.
 Type the keys…
 請按下按鍵…
 
+Type the outgoing server.
+請輸入寄件伺服器。
+
+Type the outgoing server’s port.
+請輸入寄件伺服器的連接埠。
+
 Type the passkey shown by “{}”.
 輸入「{}」上顯示的配對碼。
 
@@ -19317,6 +19494,15 @@ Type the password it’s to be opened with.
 
 Type the repository’s address.
 請輸入版本庫位址。
+
+Type the user name the incoming server takes.
+請輸入收件伺服器接受的使用者名稱。
+
+Type the whole address.
+請輸入完整地址。
+
+Type them below. Your provider’s help pages list them.
+請在下方輸入。服務供應商的說明頁面會列出它們。
 
 Type this
 輸入以下內容
@@ -19542,6 +19728,9 @@ Until Tomorrow
 
 Until Turned Off
 直到手動關閉
+
+Until it does, Mail can’t read this account.
+在此之前，Mail 無法讀取此帳號。
 
 Until this finishes, {} stays stopped.
 完成之前，{} 會保持停止。
@@ -19966,6 +20155,9 @@ Use as:
 Use login user in place
 直接使用登入使用者
 
+Use port 993, where servers take IMAP over TLS from the start.
+請使用連接埠 993，伺服器在該連接埠從一開始就透過 TLS 接受 IMAP。
+
 Use the Usual Order
 恢復常用順序
 
@@ -19986,6 +20178,9 @@ Use:
 
 User
 使用者
+
+User name:
+使用者名稱：
 
 User {}, over SSH
 使用者 {}，透過 SSH
@@ -20025,6 +20220,9 @@ VPN
 
 VT engine:
 VT 引擎：
+
+Valid until
+有效期限至
 
 Validate Fully…
 完整驗證…
@@ -21117,6 +21315,12 @@ Your password store has no items, or isn’t unlocked.
 
 Your phone’s calls, messages and one-time codes.
 手機的通話、訊息與一次性驗證碼。
+
+Your provider’s help pages name it. It often starts with “imap.”
+服務供應商的說明頁面會寫明。它通常以「imap.」開頭。
+
+Your provider’s help pages name it. It often starts with “smtp.”
+服務供應商的說明頁面會寫明。它通常以「smtp.」開頭。
 
 Your repositories
 您的版本庫
@@ -22405,6 +22609,9 @@ the account signed in
 the account’s
 此帳號的
 
+the account’s password or an app password
+帳號密碼或應用程式密碼
+
 the agent didn’t start: {}
 代理程式未能啟動：{}
 
@@ -22677,6 +22884,9 @@ typing in {}’s terminal
 
 unassigned
 未指派
+
+unchanged: the one in the keyring
+不變：使用鑰匙圈中的密碼
 
 under a minute
 不到一分鐘
@@ -23398,6 +23608,9 @@ other: {n} 個工作中
 {} accounts
 {} 個帳號
 
+{} accounts are set up on the {} tab.
+{} 帳號在「{}」標籤頁中設定。
+
 {} added a reminder for {}: {}
 {} 為 {} 新增了提醒：{}
 
@@ -23560,6 +23773,9 @@ other: {n} 個工作中
 {} couldn’t be cloned: {}
 無法複製 {}：{}
 
+{} couldn’t be found. Check the server’s name.
+找不到 {}。請檢查伺服器名稱。
+
 {} couldn’t be put back in the Trash. Look in “{}”.
 無法放回垃圾桶：{}。請查看「{}」。
 
@@ -23614,11 +23830,17 @@ other: {n} 個工作中
 {} didn’t answer
 {} 沒有回應
 
+{} didn’t answer. Check the port, or try again later.
+{} 沒有回應。請檢查連接埠，或稍後再試。
+
 {} didn’t download: {}
 {} 下載失敗：{}
 
 {} didn’t say how its limits stand.
 {} 未回報其上限狀態。
+
+{} didn’t take the user name and password ({}).
+{} 不接受該使用者名稱和密碼（{}）。
 
 {} different commands, of {} run
 共執行 {1} 次，涉及 {0} 條不同的指令
@@ -23628,6 +23850,9 @@ other: {n} 個工作中
 
 {} doesn’t hold a JSON object.
 {} 不包含 JSON 物件。
+
+{} doesn’t offer STARTTLS on this port. Use TLS on port 465 if it has it.
+{} 在此連接埠上不提供 STARTTLS。如果它支援，請在連接埠 465 上使用 TLS。
 
 {} dpi as it comes
 預設 {} dpi
@@ -24010,6 +24235,9 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 {} joined the pool; {} still isn’t signed in.
 {} 已加入池；{} 仍未登入。
 
+{} keeps its mail at {}. These are that provider’s servers.
+{} 的郵件託管在 {}。這些是該服務供應商的伺服器。
+
 {} kept in {}{}.
 {} 儲存在 {} 中{}。
 
@@ -24069,6 +24297,12 @@ The histories and pictures of {} will be deleted. Each screen’s Chrome profile
 
 {} need you
 {} 個需要你處理
+
+{} needs a {} sign-in, which Olo doesn’t have yet.
+{} 需要 {} 登入，而 Olo 尚未支援。
+
+{} needs an app password for Olo. Make an App Password opens the page where you create one.
+{} 要求使用 Olo 專用的應用程式密碼。「建立應用程式密碼」會開啟建立頁面。
 
 {} needs full access.
 {} 需要完全存取權限。
@@ -24303,6 +24537,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {} shared with this screen
 與此螢幕共享的有 {}
+
+{} shows a certificate that your system doesn’t trust. Trust it only if you know the certificate belongs to this server, for example because you run the server yourself.
+{} 出示了一個你的系統不信任的憑證。只有在你確定該憑證屬於這台伺服器時（例如伺服器由你自己執行）才信任它。
 
 {} signs in with the Token Pool, which has no {} account: add one ({}) or choose Its own sign-in.
 {} 透過 Token Pool 登入，但其中沒有 {} 帳號：請新增一個（「{}」），或選擇「其自己的登入」。
@@ -24846,6 +25083,9 @@ Olo 的 {1} 條文案中，已有 {0} 條譯為{2}，其餘仍以英語顯示。
 
 {}’s Token Pool is from an older Olo. Update it to see and manage it here: its accounts stay, and nothing it’s answering is cut.
 {} 的 Token Pool 來自較舊的 Olo。請更新它，以便在這裡查看和管理：它的帳號會保留，正在回應的要求不會中斷。
+
+{}’s certificate isn’t one your system trusts.
+你的系統不信任 {} 的憑證。
 
 {}’s command is taken off:
 {} 的命令將被移除：
@@ -29703,6 +29943,99 @@ Leave the name empty to use the app’s title.
 
 Couldn’t rename this window.
 無法重新命名此視窗。
+
+Add a Google, Fastmail or IMAP account to read its mail here.
+加入 Google、Fastmail 或 IMAP 帳號，即可在此閱讀其郵件。
+
+TLS
+TLS
+
+STARTTLS
+STARTTLS
+
+None, this computer only
+無，僅限本機
+
+{} didn’t take the user name and password.
+{} 未接受使用者名稱和密碼。
+
+The user name or password has a line break or another control character in it. Type it again.
+使用者名稱或密碼中有換行字元或其他控制字元。請重新輸入。
+
+{} isn’t on this computer. Olo uses no security only for a server on this computer.
+{} 不在本機上。Olo 只對本機上的伺服器不使用加密。
+
+Type the address, then click Continue.
+輸入地址，然後按一下「繼續」。
+
+Olo asks the address’s domain for its mail settings, never the whole address. Nothing is sent to the servers until you add the account.
+Olo 只向地址所在的網域查詢郵件設定，從不傳送完整地址。加入帳號之前，不會傳送任何內容給伺服器。
+
+These servers are at {}, not at your address’s domain.
+這些伺服器位於 {}，不在你地址所在的網域。
+
+Add the account only if this is your mail provider. Nothing has been sent to them yet.
+只有當這是你的郵件服務商時才加入帳號。目前尚未傳送任何內容給它們。
+
+{} isn’t on this computer.
+{} 不在本機上。
+
+Choose TLS for a server elsewhere. “None” is only for one on this computer.
+其他地方的伺服器請選擇 TLS。「無」僅用於本機上的伺服器。
+
+Choose TLS or STARTTLS for a server elsewhere. “None” is only for one on this computer.
+其他地方的伺服器請選擇 TLS 或 STARTTLS。「無」僅用於本機上的伺服器。
+
+Type the password again.
+請重新輸入密碼。
+
+The address, a server or a user name changed, so Olo doesn’t send the saved password there.
+地址、伺服器或使用者名稱已變更，因此 Olo 不會把已儲存的密碼傳送到那裡。
+
+{} is set up already.
+{} 已設定。
+
+Edit that account on the IMAP tab, or type another address.
+請在 IMAP 分頁中編輯該帳號，或輸入其他地址。
+
+Olo couldn’t remove the account. {}
+Olo 無法移除該帳號。{}
+
+The account was changed elsewhere while you edited it.
+你編輯時，該帳號已在別處被變更。
+
+Close this window and edit the account again.
+請關閉此視窗，然後重新編輯該帳號。
+
+The account was changed elsewhere, so Olo didn’t remove it.
+該帳號已在別處被變更，因此 Olo 沒有移除它。
+
+The account is removed, but Olo couldn’t take its password out of the keyring. {}
+帳號已移除，但 Olo 無法從鑰匙圈中刪除其密碼。{}
+
+the account was moved to another server since it was sent
+寄出後該帳號已移至另一台伺服器
+
+A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
+已寄出的郵件無法放入「寄件備份」：寄出後該帳號已移至另一台伺服器。
+
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+帳號已移除，但 Olo 無法確認已寫入磁碟。{}
+
+the account was moved to another server
+該帳號已移至另一台伺服器
+
+the account of the message forwarded was saved again since: its attachments can’t go with it
+所轉寄郵件的帳號之後已重新儲存：無法附帶其附件
+
+the account was saved again since this was suggested: nothing was sent
+提出此建議後帳號已重新儲存：未傳送任何內容
+
+Nothing was deleted: the account was saved again while you were asked.
+未刪除任何內容：詢問期間帳號已重新儲存。
+
+Its account was saved again since: nothing was done.
+其帳號之後已重新儲存：未執行任何操作。
 
 Swiping
 滑動

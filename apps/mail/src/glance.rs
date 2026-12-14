@@ -198,7 +198,7 @@ mod tests {
         // person's, what's kept.
         let (kept, _) = mail_of(true, Vec::new(), Vec::new, now);
         assert!(kept.is_empty(), "the empty demo tells of nothing");
-        let empty = olo_mail::demo::accounts().into_iter().map(|account| olo_mail::store::Kept { account, folders: Vec::new() }).collect::<Vec<_>>();
+        let empty = olo_mail::demo::accounts().into_iter().map(|account| olo_mail::store::Kept { account, folders: Vec::new(), reach: None }).collect::<Vec<_>>();
         let (kept, snoozes) = mail_of(true, empty.clone(), Vec::new, now);
         assert!(kept.iter().all(|k| !k.folders.is_empty()) && snoozes.len() == 1);
         assert_eq!(mail_of(false, empty.clone(), Vec::new, now).0, empty);

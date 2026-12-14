@@ -76,6 +76,9 @@ pub struct Replying {
     /// Its account as the card names it (its provider beside where two
     /// accounts share the address: Astra's review).
     pub from_named: String,
+    /// The saved version of the account the message was read from
+    /// ([`olo_mail::servers::reach`]): sent only through that one.
+    pub reach: Option<String>,
 }
 
 /// What a proposal would do.
@@ -157,6 +160,16 @@ pub struct Proposal {
     /// reply surely not sent): Try Again on its card. Never a reply that
     /// may have gone (sent twice).
     pub retry: bool,
+    /// The account the conversation was read in (its id) and the saved
+    /// version of it ([`olo_mail::servers::reach`]): done only while the
+    /// account is still that version.
+    pub origin: (String, Option<String>),
+}
+
+/// The account conversation `ti` was read in, and its saved version.
+pub fn origin(book: &Book, ti: usize) -> (String, Option<String>) {
+    let a = &book.accounts[book.threads[ti].account];
+    (a.account.id(), a.reach.clone())
 }
 
 /// One question and its answer.
@@ -396,7 +409,7 @@ pub fn read(answer: &Value, index: &[String], book: &Book, now: i64, h24: bool) 
             }
             _ => continue,
         };
-        proposals.push(Proposal { id: 0, thread: key, kind, said, about: card_about(book, ti, now, h24), state: State::Waiting, undo: None, retry: false });
+        proposals.push(Proposal { id: 0, thread: key, kind, said, about: card_about(book, ti, now, h24), state: State::Waiting, undo: None, retry: false, origin: origin(book, ti) });
     }
     (text, threads, proposals)
 }
@@ -431,6 +444,7 @@ pub fn reply_of(book: &Book, ti: usize, text: String, all: bool) -> Option<Reply
         cc,
         subject: compose::reply_subject(&letter.s.subject),
         from_named: crate::account_named(&book.accounts.iter().map(|m| m.account.clone()).collect::<Vec<_>>(), &a.account),
+        reach: a.reach.clone(),
     })
 }
 
@@ -498,6 +512,12 @@ pub fn send_reply(account: &Account, store: &Store, r: &Replying, now: i64, h24:
     }
     let auth = olo_mail::auth_of(account)?;
     let mut s = olo_mail::Session::open(account, &auth)?;
+    // (Only through the saved version of the account the message was read
+    // from: on another, its numbers may be another message's.)
+    if s.reach() != r.reach.as_deref() {
+        s.close();
+        return Err(olo_kit::words::tr("the account was saved again since this was suggested: nothing was sent").into());
+    }
     let raw = olo_mail::sync::whole_in(&mut s, account, store, &r.folder, r.validity, r.uid, &r.letter, false)?;
     let m = olo_mail::mime::read(&raw);
     let when = m.date.map(|d| words::written(d, h24)).unwrap_or_default();
@@ -554,8 +574,8 @@ pub fn demo_turns(book: &Book) -> Vec<Turn> {
         answer: "Two things are waiting on you. Charles would like the latest diagrams before Thursday's design review, and Augustus sent the twelfth set of exercises. Your Acme Books order has shipped; it needs nothing from you.".into(),
         threads,
         proposals: vec![
-            Proposal { id: 1, thread: book.threads[review].key.clone(), kind: Kind::Reply(Box::new(reply)), said, about: card_about(book, review, book.now, false), state: State::Waiting, undo: None, retry: false },
-            Proposal { id: 2, thread: book.threads[order].key.clone(), kind: Kind::Archive, said: "Archive “Your order has shipped”".into(), about: card_about(book, order, book.now, false), state: State::Waiting, undo: None, retry: false },
+            Proposal { id: 1, thread: book.threads[review].key.clone(), kind: Kind::Reply(Box::new(reply)), said, about: card_about(book, review, book.now, false), state: State::Waiting, undo: None, retry: false, origin: origin(book, review) },
+            Proposal { id: 2, thread: book.threads[order].key.clone(), kind: Kind::Archive, said: "Archive “Your order has shipped”".into(), about: card_about(book, order, book.now, false), state: State::Waiting, undo: None, retry: false, origin: origin(book, order) },
         ],
         failed: false,
     }]
@@ -590,6 +610,7 @@ pub fn settle_demo(turns: &mut Vec<Turn>, book: &Book, now: i64, h24: bool) {
                 state: State::Waiting,
                 undo: None,
                 retry: false,
+                origin: book.thread(&review).map(|t| origin(book, t)).unwrap_or_default(),
             },
             Proposal {
                 id: 4,
@@ -600,6 +621,7 @@ pub fn settle_demo(turns: &mut Vec<Turn>, book: &Book, now: i64, h24: bool) {
                 state: State::Failed(olo_kit::tr!("It couldn’t be done: {}", "the server didn’t answer in time")),
                 undo: None,
                 retry: true,
+                origin: book.thread(&order).map(|t| origin(book, t)).unwrap_or_default(),
             },
         ],
         failed: false,

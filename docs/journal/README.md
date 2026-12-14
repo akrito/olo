@@ -104,6 +104,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-13
 
+### The IMAP dialog frames the field a refusal is about
+
+*23:27* — A server that can’t be found frames its Server field; a refused password frames Password; a port that wants STARTTLS frames Port. Found by the kind of trouble, never by the words.
+
+![The IMAP dialog frames the field a refusal is about](2026-12-13/232718-the-imap-dialog-frames-the-field-a-refusal-is-ab.png)
+
+### IMAP accounts that can’t sign in say why, with Edit Account… on the row
+
+*23:27* — A row that can’t sign in reads “Name · Can’t sign in” in red over the reason, said in the person’s language from the kind of trouble the engine met, with Edit Account… on the row. Healthy rows have no button.
+
+![IMAP accounts that can’t sign in say why, with Edit Account… on the row](2026-12-13/232718-imap-accounts-that-can-t-sign-in-say-why-with-ed.png)
+
 ### The terminal lock beside Actions
 
 *23:07* — An open padlock warns that typing in the terminal goes to the program. Click it to return to the message bar without answering the approval request.
@@ -410,6 +422,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Unlock Passwords after an interrupted update](2026-12-13/043758-unlock-passwords-after-an-interrupted-update.png)
 
+### Integrations ▸ IMAP: each problem on its own row
+
+*01:31* — Why an account can’t sign in now stands under it, on its own row, instead of in a block under the list. Remove Account is asked about under the list as an alert is: the warning icon, what happens, and Cancel as the default for Return and Escape.
+
+![Integrations ▸ IMAP: each problem on its own row](2026-12-13/013154-integrations-imap-each-problem-on-its-own-row.png)
+
 ### Doctor explains when the fans will start earlier
 
 *00:58* — Before installing the fan service, you can see which power modes will use earlier fan curves and which leave control to the firmware.
@@ -549,6 +567,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *18:41* — Tracker and the desktop used to leave the p in Archive.desktop on a line by itself. Now the whole extension moves to the second line. Photographers keeps its last three letters together.
 
 ![Tracker keeps short endings together](2026-12-12/184145-tracker-keeps-short-endings-together.png)
+
+### Mail: Add an IMAP Account
+
+*18:12* — Preferences ▸ Integrations has an IMAP tab for accounts on other mail servers (mailbox.org, Posteo, iCloud, a domain of your own). Adding one happens in a dialog of its own whose fields are all there from the start, so it keeps one height: Continue fills in the servers (here from Olo’s list of providers), Add Account signs in to both before anything is kept.
+
+![Mail: Add an IMAP Account](2026-12-12/181246-mail-add-an-imap-account.png)
 
 ### Show a bundled tab in a separate window
 

@@ -246,9 +246,9 @@ struct Model {
     /// How many rows it had and how tall each was, as last shown.
     rows: usize,
     row_height: f32,
-    /// The cell something is over (`ColumnListView::over_cell`), in the
-    /// content: a press on it is that thing's.
-    over: Option<Bounds<Pixels>>,
+    /// The cells something is over (`ColumnListView::over_cell`), in the
+    /// content: a press on one is that thing's.
+    over: Vec<Bounds<Pixels>>,
     /// What draws the rows' cells, as the view last said (a
     /// `RowPainter<V>`): every row draws with it, so one kept from an
     /// earlier `body` (its key unchanged) never draws with what that
@@ -291,7 +291,7 @@ impl ListModel {
             drag: None,
             rows: 0,
             row_height: m::LIST_ROW,
-            over: None,
+            over: Vec::new(),
             painter: None,
             sorted: None,
         })))
@@ -736,8 +736,8 @@ pub struct ColumnListView<V> {
     header: bool,
     handlers: Handlers,
     row_key: Option<Rc<dyn Fn(&V, usize) -> u64>>,
-    /// Something over a cell: its row and column, and it.
-    over: Option<(usize, usize, Element)>,
+    /// What is over cells: each one's row and column, and it.
+    over: Vec<(usize, usize, Element)>,
     /// The list has the keyboard (as its view's `body` found it).
     focused: bool,
 }
@@ -758,7 +758,7 @@ impl<V: View> ColumnListView<V> {
             header: true,
             handlers: Handlers::default(),
             row_key: None,
-            over: None,
+            over: Vec::new(),
             focused: model.is_focused(cx),
         }
     }
@@ -859,11 +859,13 @@ impl<V: View> ColumnListView<V> {
 
     /// `element` over cell (`row`, `column`: the column's own index), in
     /// the rows (it scrolls with them): a name edited in place (Tracker's
-    /// Edit Name, a `TextField`). It's laid out in a box where the cell
-    /// is, as big ([`ListModel::cell_bounds`]: keep it inside), and a
-    /// press on the cell is its, not the list's.
+    /// Edit Name, a `TextField`), or a row's own button (the Edit
+    /// Account… of an IMAP account that can't sign in). It's laid out in
+    /// a box where the cell is, as big ([`ListModel::cell_bounds`]: keep
+    /// it inside), and a press on the cell is its, not the list's.
+    /// Called again, another cell gets one too.
     pub fn over_cell(mut self, row: usize, column: usize, element: impl IntoElement) -> Self {
-        self.over = Some((row, column, element.into_element()));
+        self.over.push((row, column, element.into_element()));
         self
     }
 }
@@ -1080,11 +1082,15 @@ impl<V: View> IntoElement for ColumnListView<V> {
         // cell is its: a press on it beside the thing (above a field
         // shorter than the row) reaches nothing behind (it would give the
         // list the keyboard), and the rows' own handler leaves it alone.
-        let over = self.over.map(|(row, column, element)| {
-            let b = model.cell_bounds(&columns, row, column);
-            (b, div().absolute().left(b.left()).top(b.top()).w(b.size.width).h(b.size.height).occlude().child(element))
-        });
-        model.0.borrow_mut().over = over.as_ref().map(|(b, _)| *b);
+        let over: Vec<_> = self
+            .over
+            .into_iter()
+            .map(|(row, column, element)| {
+                let b = model.cell_bounds(&columns, row, column);
+                (b, div().absolute().left(b.left()).top(b.top()).w(b.size.width).h(b.size.height).occlude().child(element))
+            })
+            .collect();
+        model.0.borrow_mut().over = over.iter().map(|(b, _)| *b).collect();
         // Sideways or not as the view's width changes: the view that
         // holds the list says what it shows again.
         let (near_scroll, near_columns, near_model) = (scroll.clone(), columns.clone(), model.clone());
@@ -1172,7 +1178,17 @@ impl<V: View> IntoElement for ColumnListView<V> {
         .tab_stop()
         // (A selected row shows whether the list has the keyboard.)
         .on_focus_changed(|_, cx| cx.invalidate_owner())
-        .child(div().absolute().left(px(edge)).top(px(parts.head)).right(px(parts.bar)).bottom(px(hbar)).child(ground).child(list.child(content).children(over.map(|(_, e)| e))).child(pointer));
+        .child(
+            div()
+                .absolute()
+                .left(px(edge))
+                .top(px(parts.head))
+                .right(px(parts.bar))
+                .bottom(px(hbar))
+                .child(ground)
+                .child(list.child(content).children(over.into_iter().map(|(_, e)| e)))
+                .child(pointer),
+        );
         if self.header {
             root = root.child(div().absolute().left(px(edge)).top(px(edge)).right(px(edge)).h(px(parts.head - edge)).child(header(&self.id, &model, &columns, &handlers, parts, sideways)));
         }
@@ -1325,7 +1341,7 @@ fn rows_pressed(model: &ListModel, h: &Handlers, e: &MouseDownEvent, cx: &mut Wi
     // A press on the cell something's over is that thing's (a name being
     // edited: the caret put where it was clicked).
     let at = model.content(e.position, body);
-    if model.0.borrow().over.is_some_and(|b| b.contains(&at)) {
+    if model.0.borrow().over.iter().any(|b| b.contains(&at)) {
         return;
     }
     model.focus(cx);

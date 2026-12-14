@@ -563,7 +563,14 @@ pub fn fill(imap: &standin::Server, now: i64) {
 
 /// The conversations snoozed (the invoice, until tomorrow at nine).
 pub fn snoozed(now: i64) -> Vec<Snooze> {
-    vec![Snooze { account: GMAIL_ID.into(), ids: vec!["invoice-4821@studio-rent.example".into()], until: now + 22 * HOUR + 30 * MIN, at: now - 2 * DAY, subject: "Invoice 4821 for December".into() }]
+    vec![Snooze {
+        account: GMAIL_ID.into(),
+        ids: vec!["invoice-4821@studio-rent.example".into()],
+        until: now + 22 * HOUR + 30 * MIN,
+        at: now - 2 * DAY,
+        subject: "Invoice 4821 for December".into(),
+        reach: None,
+    }]
 }
 
 /// What a sync of the demo keeps, made here without one (each message
@@ -609,7 +616,7 @@ pub fn kept(now: i64) -> Vec<Kept> {
             }
             // (Gmail's Starred: a view, never kept.)
             folders.retain(|(f, _)| f.role != Role::Virtual);
-            Kept { account: a, folders }
+            Kept { account: a, folders, reach: None }
         })
         .collect()
 }

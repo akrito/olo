@@ -56,7 +56,9 @@ pub fn running(store: &Store) -> bool {
 }
 
 enum Ev {
-    Told(String, Told),
+    /// An account's watch says how it's going: its id, and what the
+    /// account reached when the watch began.
+    Told(String, Option<String>, Told),
     Accounts,
     /// What's snoozed changed (the window snoozed one).
     Snoozes,
@@ -122,6 +124,9 @@ pub fn run() -> std::process::ExitCode {
     let _watch = watch_changes(&store, olo_mail::watched(), tx.clone());
     let mut lives: HashMap<String, Live> = HashMap::new();
     let mut workers: HashMap<String, Worker> = HashMap::new();
+    // (What each was started for: an account changed to another server
+    // gets new ones, the old let go of.)
+    let mut reaches: HashMap<String, Option<String>> = HashMap::new();
     let mut accounts: Vec<Account> = Vec::new();
     // Snoozes being woken (not again till they're answered), and those
     // whose waking went wrong (tried again after a while).
@@ -132,20 +137,25 @@ pub fn run() -> std::process::ExitCode {
         if fresh {
             fresh = false;
             accounts = olo_mail::accounts();
-            let ids: Vec<String> = accounts.iter().map(Account::id).collect();
-            lives.retain(|a, _| ids.contains(a));
-            workers.retain(|a, _| ids.contains(a));
+            let now: HashMap<String, Option<String>> = accounts.iter().map(|a| (a.id(), olo_mail::servers::reach(a))).collect();
+            let same = |a: &String| now.get(a).is_some_and(|r| reaches.get(a) == Some(r));
+            lives.retain(|a, _| same(a));
+            workers.retain(|a, _| same(a));
+            reaches = now;
             for a in &accounts {
                 let id = a.id();
                 if !lives.contains_key(&id) {
-                    let (send, told) = (tx.clone(), id.clone());
+                    let (send, told, reach) = (tx.clone(), id.clone(), reaches.get(&id).cloned().flatten());
                     lives.insert(
                         id.clone(),
-                        Live::start(a.clone(), store.clone(), move |t| {
-                            let _ = send.send(Ev::Told(told.clone(), t));
+                        Live::start(a.clone(), store.clone(), reach.clone(), {
+                            let reach = reach.clone();
+                            move |t| {
+                                let _ = send.send(Ev::Told(told.clone(), reach.clone(), t));
+                            }
                         }),
                     );
-                    workers.insert(id, Worker::start(a.clone(), store.clone()));
+                    workers.insert(id, Worker::start(a.clone(), store.clone(), reach));
                 }
             }
         }
@@ -178,7 +188,9 @@ pub fn run() -> std::process::ExitCode {
             },
         };
         match ev {
-            Some(Ev::Told(_, Told::Synced(synced))) => {
+            // (From where an account was before it was moved: let go of.)
+            Some(Ev::Told(id, reach, _)) if reaches.get(&id) != Some(&reach) => {}
+            Some(Ev::Told(_, _, Told::Synced(synced))) => {
                 for (key, m) in synced.new.iter().take(5) {
                     let note = Note::new(m.from.shown())
                         .body(if m.snippet.is_empty() { m.subject.clone() } else { format!("{}\n{}", m.subject, m.snippet) })
@@ -189,7 +201,7 @@ pub fn run() -> std::process::ExitCode {
                     notes.show(None, note);
                 }
             }
-            Some(Ev::Told(id, Told::Failed(e))) => tracing::info!("mail: {id}: {e}"),
+            Some(Ev::Told(id, _, Told::Failed(e))) => tracing::info!("mail: {id}: {e}"),
             Some(Ev::Told(..)) | Some(Ev::Snoozes) | None => {}
             Some(Ev::Accounts) => fresh = true,
             Some(Ev::Woke(s, result)) => {
@@ -271,6 +283,13 @@ fn wake(store: &Store, accounts: &[Account], workers: &HashMap<String, Worker>, 
             tell(s, r);
             continue;
         };
+        // (Snoozed in a version of the account saved over since: its
+        // messages there are another's; let go of, told of by its subject.)
+        if book.accounts[t.account].reach != s.reach {
+            let r = let_go(&s).map(|()| String::new());
+            tell(s, r);
+            continue;
+        }
         if t.latest > s.at {
             if let Err(e) = let_go(&s) {
                 tell(s, Err(e));
@@ -309,7 +328,7 @@ mod tests {
         let dir = crate::test_dir::new("mail-wake-");
         let store = Store::at(dir.path());
         let account = olo_mail::Account { provider: olo_mail::Provider::Fastmail, address: "ada@example.org".into() };
-        let s = Snooze { account: account.id(), ids: vec!["x@y".into()], until: 1, at: 0, subject: "Invoice".into() };
+        let s = Snooze { account: account.id(), ids: vec!["x@y".into()], until: 1, at: 0, subject: "Invoice".into(), reach: None };
         store.save_snoozed(std::slice::from_ref(&s)).unwrap();
         let (tx, rx) = mpsc::channel();
         let waking = wake(&store, std::slice::from_ref(&account), &HashMap::new(), vec![s.clone()], &tx);

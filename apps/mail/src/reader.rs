@@ -775,6 +775,7 @@ mod tests {
     fn reader_falls_back_to_whole_mail_when_summary_is_blank() {
         let kept = olo_mail::store::Kept {
             account: olo_mail::Account { provider: olo_mail::Provider::Gmail, address: "ada@example.org".into() },
+            reach: None,
             folders: vec![(
                 olo_mail::Folder { name: "INBOX".into(), role: olo_mail::Role::Inbox, ..olo_mail::Folder::default() },
                 vec![olo_mail::Summary { uid: 1, id: "news-1@bookstore.example".into(), date: 1_700_000_000, ..olo_mail::Summary::default() }],
@@ -808,6 +809,7 @@ mod tests {
 
         let populated = olo_mail::store::Kept {
             account: olo_mail::Account { provider: olo_mail::Provider::Gmail, address: "ada@example.org".into() },
+            reach: None,
             folders: vec![(
                 olo_mail::Folder { name: "INBOX".into(), role: olo_mail::Role::Inbox, ..olo_mail::Folder::default() },
                 vec![olo_mail::Summary {
@@ -838,7 +840,7 @@ mod tests {
             let account = olo_mail::Account { provider: olo_mail::Provider::Gmail, address: address.into() };
             let folder = olo_mail::Folder { name: name.into(), validity, role: olo_mail::Role::Inbox, ..Default::default() };
             let letter = olo_mail::Summary { uid, id: id.into(), ..Default::default() };
-            Book::new(vec![olo_mail::store::Kept { account, folders: vec![(folder, vec![letter])] }], &[], 0)
+            Book::new(vec![olo_mail::store::Kept { account, folders: vec![(folder, vec![letter])], reach: None }], &[], 0)
         };
         let old = book("jo@example.org", "INBOX", 1, 7, "");
         let old_key = old.threads[0].key.clone();

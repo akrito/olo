@@ -142,6 +142,9 @@ pub struct Thread {
 pub struct Mailboxes {
     pub account: Account,
     pub folders: Vec<Folder>,
+    /// The saved version of the account they were read from
+    /// ([`crate::store::Kept::reach`]).
+    pub reach: Option<String>,
 }
 
 impl Mailboxes {
@@ -301,7 +304,7 @@ impl Book {
                     }
                 }
             }
-            accounts.push(Mailboxes { account: k.account, folders });
+            accounts.push(Mailboxes { account: k.account, folders, reach: k.reach });
         }
         let mut book = Book { accounts, letters, threads: Vec::new(), now, by_key, thread_of: Vec::new() };
         book.tie(snoozed);
@@ -405,7 +408,10 @@ impl Book {
         for t in &mut threads {
             let account = self.accounts[t.account].account.id();
             let ids: Vec<&str> = t.letters.iter().map(|&i| self.letters[i].s.id.as_str()).collect();
-            if let Some(s) = snoozed.iter().find(|s| s.account.eq_ignore_ascii_case(&account) && s.ids.iter().any(|id| ids.contains(&id.as_str())))
+            // (Snoozed in this saved version of the account: one of
+            // another hides nothing of this one's.)
+            let reach = &self.accounts[t.account].reach;
+            if let Some(s) = snoozed.iter().find(|s| s.account.eq_ignore_ascii_case(&account) && s.reach == *reach && s.ids.iter().any(|id| ids.contains(&id.as_str())))
                 && s.until > self.now
                 && t.latest <= s.at
             {
@@ -466,7 +472,7 @@ impl Book {
             let ids: Vec<&str> = t.letters.iter().map(|&i| self.letters[i].s.id.as_str()).collect();
             let until = snoozed
                 .iter()
-                .find(|s| s.account.eq_ignore_ascii_case(&account) && s.ids.iter().any(|id| ids.contains(&id.as_str())))
+                .find(|s| s.account.eq_ignore_ascii_case(&account) && s.reach == self.accounts[t.account].reach && s.ids.iter().any(|id| ids.contains(&id.as_str())))
                 .filter(|s| s.until > self.now && t.latest <= s.at)
                 .map(|s| s.until);
             self.threads[ti].snoozed = until;
@@ -830,6 +836,7 @@ mod tests {
     fn gmail() -> Kept {
         Kept {
             account: Account { provider: Provider::Gmail, address: "ada@example.com".into() },
+            reach: None,
             folders: vec![
                 (
                     folder("INBOX", Role::Inbox),
@@ -944,7 +951,7 @@ mod tests {
     /// a reply comes after it was snoozed.
     #[test]
     fn snoozed_until_its_time() {
-        let snooze = Snooze { account: "gmail:ada@example.com".into(), ids: vec!["b1@x".into()], until: 2000, at: 900, subject: "Sale".into() };
+        let snooze = Snooze { account: "gmail:ada@example.com".into(), ids: vec!["b1@x".into()], until: 2000, at: 900, subject: "Sale".into(), reach: None };
         let b = Book::new(vec![gmail()], std::slice::from_ref(&snooze), 1000);
         let inbox = Place::All { of: Gathered::Inboxes };
         assert_eq!(b.list(&inbox).len(), 1, "the sale's gone from the inbox");
@@ -952,6 +959,10 @@ mod tests {
         assert_eq!(b.unread(&inbox), 1);
         let later = Book::new(vec![gmail()], std::slice::from_ref(&snooze), 2001);
         assert_eq!(later.list(&inbox).len(), 2, "back at its time");
+        // (Snoozed in another saved version of the account: hides nothing
+        // of this one's.)
+        let other = Snooze { reach: Some("imap.before.example:993:Tls:ada:r1".into()), ..snooze.clone() };
+        assert_eq!(Book::new(vec![gmail()], &[other], 1000).list(&inbox).len(), 2, "another version's snooze hid this one's");
         let early = Snooze { at: 200, ..snooze };
         assert_eq!(Book::new(vec![gmail()], &[early], 1000).list(&inbox).len(), 2, "something came since: awake");
     }
@@ -980,6 +991,7 @@ mod tests {
     fn replies_by_subject() {
         let k = Kept {
             account: Account { provider: Provider::Fastmail, address: "ada@example.org".into() },
+            reach: None,
             folders: vec![(
                 folder("INBOX", Role::Inbox),
                 vec![

@@ -13,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{PATIENCE, Session, Untagged, quoted, timed_out};
+use crate::{PATIENCE, Session, Untagged, mailbox_name, timed_out, utf7};
 
 /// A mailbox as LIST says it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -356,13 +356,15 @@ impl Session {
                 (None, rest.split_once(' ').map_or("", |(_, r)| r))
             };
             let after = after.trim();
-            let name = if let Some(raw) = l.literals.first() {
+            // (As a person reads it: modified UTF-7 undone, and done again
+            // in each command that names it.)
+            let name = utf7::decode(&if let Some(raw) = l.literals.first() {
                 String::from_utf8_lossy(raw).into_owned()
             } else if let Some(q) = after.strip_prefix('"') {
                 q.strip_suffix('"').unwrap_or(q).replace("\\\"", "\"").replace("\\\\", "\\")
             } else {
                 after.to_owned()
-            };
+            });
             if !name.is_empty() {
                 out.push(Listed { name, delimiter, flags });
             }
@@ -374,7 +376,7 @@ impl Session {
     /// `SELECT`, for changing what's in it).
     pub fn open_box(&mut self, mailbox: &str, read_only: bool) -> Result<Opened, String> {
         let verb = if read_only { "EXAMINE" } else { "SELECT" };
-        let answers = self.command(&format!("{verb} {}", quoted(mailbox)))?;
+        let answers = self.command(&format!("{verb} {}", mailbox_name(mailbox)))?;
         let exists = answers.iter().find_map(|a| a.text.strip_prefix("* ").and_then(|r| r.strip_suffix(" EXISTS")).and_then(|n| n.trim().parse().ok())).unwrap_or(0);
         let validity = answers.iter().find_map(|a| crate::bracket_number(&a.text, "UIDVALIDITY")).unwrap_or(0);
         let uid_next = answers.iter().find_map(|a| crate::bracket_number(&a.text, "UIDNEXT")).unwrap_or(0);
@@ -527,10 +529,10 @@ impl Session {
             Moved { map, validity: validity.unwrap_or(0) }
         };
         if moving && self.can("MOVE") {
-            let (answers, ok) = self.command_said(&format!("UID MOVE {set} {}", quoted(to)))?;
+            let (answers, ok) = self.command_said(&format!("UID MOVE {set} {}", mailbox_name(to)))?;
             return Ok(said(&answers, &ok));
         }
-        let (answers, ok) = self.command_said(&format!("UID COPY {set} {}", quoted(to)))?;
+        let (answers, ok) = self.command_said(&format!("UID COPY {set} {}", mailbox_name(to)))?;
         let moved = said(&answers, &ok);
         if moving {
             self.store_flags(uids, true, &["\\Deleted"])?;
@@ -599,7 +601,7 @@ impl Session {
     pub fn append(&mut self, mailbox: &str, flags: &[&str], raw: &[u8]) -> Result<Option<(u32, u32)>, String> {
         self.tag += 1;
         let tag = format!("o{}", self.tag);
-        self.send(&format!("{tag} APPEND {} ({}) {{{}}}", quoted(mailbox), flags.join(" "), raw.len()))?;
+        self.send(&format!("{tag} APPEND {} ({}) {{{}}}", mailbox_name(mailbox), flags.join(" "), raw.len()))?;
         let lost = |e: std::io::Error| format!("the server stopped answering ({e})");
         // (A message come to the mailbox open may be told before the
         // go-ahead: taken as the go-ahead, the message's bytes were never
@@ -812,14 +814,18 @@ mod tests {
 
     #[test]
     fn only_headers_from_the_start_can_supply_the_sender() {
-        let rows = summary_reply(concat!(
-            "* 1 FETCH (UID 1 BODY[HEADER.FIELDS (FROM)] NIL BODY[TEXT]<0> \"From: wrong\")\r\n",
-            "* 1 FETCH (UID 1 BODY[HEADER.FIELDS (FROM)]<0> {13}\r\nFrom: a@b\r\n\r\n)\r\n",
-            "* 2 FETCH (UID 2 BODY[HEADER.FIELDS (FROM)]<7> \"From: wrong\" BODY[TEXT] \"words\")\r\n",
-            "* 3 FETCH (UID 3 BODY[TEXT]<0> \"From: wrong\")\r\n",
-            "* 4 FETCH (UID 4 BODY[TEXT]<9> \"wrong offset\" BODY[HEADER.FIELDS (FROM)] {2}\r\n\r\n)\r\n",
-            "o1 OK done\r\n",
-        ).as_bytes()).unwrap();
+        let rows = summary_reply(
+            concat!(
+                "* 1 FETCH (UID 1 BODY[HEADER.FIELDS (FROM)] NIL BODY[TEXT]<0> \"From: wrong\")\r\n",
+                "* 1 FETCH (UID 1 BODY[HEADER.FIELDS (FROM)]<0> {13}\r\nFrom: a@b\r\n\r\n)\r\n",
+                "* 2 FETCH (UID 2 BODY[HEADER.FIELDS (FROM)]<7> \"From: wrong\" BODY[TEXT] \"words\")\r\n",
+                "* 3 FETCH (UID 3 BODY[TEXT]<0> \"From: wrong\")\r\n",
+                "* 4 FETCH (UID 4 BODY[TEXT]<9> \"wrong offset\" BODY[HEADER.FIELDS (FROM)] {2}\r\n\r\n)\r\n",
+                "o1 OK done\r\n",
+            )
+            .as_bytes(),
+        )
+        .unwrap();
         assert_eq!(rows.len(), 4);
         assert_eq!(crate::sync::summary_of(&rows[0]).from.address, "a@b");
         for row in &rows[1..3] {
