@@ -19,6 +19,9 @@ pulseaudio = "0.3"
 # workspace's tests stopped compiling there: `cargo test --workspace`.)
 [dev-dependencies]
 olo-preview.workspace = true
+# (A fixed microphone, `recording::Capture::start_fixed`, recorded from it
+# as Camera records one: tests/fixed_source.rs.)
+olo-system.workspace = true
 log = "0.4"
 libc = "0.2"
 tempfile = "3"

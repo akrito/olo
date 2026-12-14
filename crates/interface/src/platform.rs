@@ -296,6 +296,22 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn export_handle(&self, done: Box<dyn FnOnce(Option<String>)>) {
         done(None)
     }
+    /// Olo: watches whether a person sees the window (olo-surface-sight-v1)
+    /// as `watch`, its events to `f`. A window that can't be watched (no
+    /// compositor that can, not a toplevel) tells `f` so at once.
+    fn watch_sight(&self, _watch: u64, f: crate::sight::SightCallback) {
+        f(crate::SightEvent::Ended(crate::SightEnd::Unsupported))
+    }
+    /// Olo: the window's next commit with a buffer shows what `watch`
+    /// waits to see shown. Called right before `draw`.
+    fn mark_sight(&self, _watch: u64) {}
+    /// Olo: asks whether the window has been seen without a break since
+    /// `watch` was shown, answered with `serial`. `marked`: a mark for
+    /// it hasn't gone yet, so nothing was shown since, and the answer is
+    /// not seen, at once.
+    fn check_sight(&self, _watch: u64, _serial: u32, _marked: bool) {}
+    /// Olo: `watch` ends (its protocol object destroyed).
+    fn end_sight(&self, _watch: u64) {}
     /// Olo: whether a layer surface takes the keyboard (as its
     /// `LayerShellOptions::keyboard`), changed after it opened.
     fn set_layer_keyboard(&self, _keyboard: LayerKeyboard) {}
@@ -312,7 +328,7 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn set_drop_accept(&self, _accept: Option<DropAccept>) {}
     /// Olo: where each of the window's external pictures shows
     /// ([`crate::Window::place_external`]), in the frame about to be
-    /// presented: those not listed are hidden. Called just before `draw`.
+    /// presented: those not listed are hidden. Called right before `draw`.
     fn place_externals(&self, _places: &[(u64, Bounds<Pixels>)]) {}
     /// Olo: the picture `key` shows from now on
     /// ([`crate::Window::set_external_buffer`]); the one it replaces is

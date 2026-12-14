@@ -30,6 +30,7 @@ pub const OUR_APPS: &[(&str, &str, &str)] = &[
     ("olo-speedtest", "Speed Test", "speed-test"),
     ("olo-kache", "Kache", "kache"),
     ("olo-calendar", "Calendar", "calendar"),
+    ("olo-camera", "Camera", "camera"),
     ("olo-todo", "To-Do", "todo"),
     ("olo-mail", "Mail", "mail"),
 ];
@@ -142,6 +143,7 @@ pub const PREFERENCE_PANELS: &[(&str, &str, &str)] = &[
 pub const APP_PANES: &[(&str, &str, &str)] = &[
     ("screens", "Agent Screens", "agent-screens"),
     ("calendar", "Calendar", "calendar"),
+    ("camera", "Camera", "camera"),
     ("chrome", "Google Chrome", "google-chrome"),
     ("mail", "Mail", "mail"),
     ("doctor", "Olo Doctor", "doctor"),

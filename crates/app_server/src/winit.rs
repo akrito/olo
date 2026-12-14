@@ -317,7 +317,12 @@ pub fn run_winit(running: std::sync::Arc<std::sync::atomic::AtomicBool>) {
                             output.current_mode().map(|mode| Refresh::fixed(Duration::from_secs_f64(1_000f64 / mode.refresh as f64))).unwrap_or(Refresh::Unknown),
                             0,
                             wp_presentation_feedback::Kind::Vsync,
-                        )
+                        );
+                        // (Drawn and presented in one step: what the frame
+                        // showed of the windows programs watch, told now.)
+                        let mut drawn = state.sight_drawn(&output);
+                        drawn.confirm(&states);
+                        state.sight_presented(drawn, frame_target.into());
                     }
 
                     // Send frame events so that client start drawing their next frame

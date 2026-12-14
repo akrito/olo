@@ -1,0 +1,31 @@
+[package]
+name = "olo-camera-app"
+description = "Camera: photos and videos from the computer's cameras"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "olo-camera"
+path = "src/main.rs"
+
+[dependencies]
+olo-camera.workspace = true
+olo-crash.workspace = true
+olo-kit.workspace = true
+olo-protocol.workspace = true
+olo-sync.workspace = true
+olo-system.workspace = true
+olo-theme.workspace = true
+olo-video = { workspace = true, features = ["sound"] }
+olo-xdg.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+libc = "0.2"
+# Photos written as JPEG.
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
+[dev-dependencies]
+tempfile = "3"
+# The tests wait for the stand-ins' files and the captures by inotify.
+rustix = { version = "1", features = ["fs", "event"] }

@@ -123,6 +123,9 @@ pub struct Globals {
     /// (`Window::place_external`).
     pub subcompositor: Option<wl_subcompositor::WlSubcompositor>,
     pub linux_dmabuf: Option<zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1>,
+    /// Olo: whether a person sees a window (olo-surface-sight-v1,
+    /// `WindowCx::watch_sight`): app_server's direct socket alone has it.
+    pub sight: Option<super::sight::OloSurfaceSightManagerV1>,
     pub executor: ForegroundExecutor,
 }
 
@@ -154,6 +157,7 @@ impl Globals {
             // (Version 3: its formats come as events, each with its
             // modifiers.)
             linux_dmabuf: globals.bind(&qh, 3..=3, ()).ok(),
+            sight: globals.bind(&qh, 1..=1, ()).ok(),
             executor,
             qh,
         }

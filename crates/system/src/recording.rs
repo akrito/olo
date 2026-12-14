@@ -19,7 +19,7 @@ use std::{
 
 use olo_sync::Mutex;
 use pulseaudio::{
-    AsPlaybackSource, Client, PlaybackStream, RecordStream,
+    AsPlaybackSource, Client, PlaybackStream, RecordSink, RecordStream,
     protocol::{
         self, ChannelMap, PlaybackStreamParams, RecordStreamParams, SampleFormat, SampleSpec,
         stream::{BufferAttr, StreamFlags},
@@ -137,6 +137,103 @@ pub struct Capture {
     _client: Client,
 }
 
+/// The pieces of a record stream as floats.
+fn floats(data: &[u8]) -> Vec<f32> {
+    data.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect()
+}
+
+/// A record stream of `source` on a connection of its own: at `rate`, a
+/// fragment every `ms`, kept on that source when `no_move`.
+fn open(source: Option<&str>, channels: u8, rate: u32, ms: u32, name: &str, no_move: bool, sink: impl RecordSink) -> Result<(Client, RecordStream), String> {
+    let client = connect()?;
+    let params = RecordStreamParams {
+        sample_spec: SampleSpec { format: SampleFormat::Float32Le, channels, sample_rate: rate },
+        channel_map: if channels == 2 { ChannelMap::stereo() } else { ChannelMap::mono() },
+        source_name: Some(match source {
+            Some(s) => CString::new(s).map_err(|e| e.to_string())?,
+            None => protocol::DEFAULT_SOURCE.to_owned(),
+        }),
+        buffer_attr: BufferAttr { fragment_size: (rate / 1000 * ms * 4).max(4) * u32::from(channels), ..Default::default() },
+        flags: StreamFlags { adjust_latency: true, no_move, ..Default::default() },
+        props: props(name),
+        ..Default::default()
+    };
+    let stream = futures_lite::future::block_on(client.create_record_stream(params, sink)).map_err(|e| format!("can't record: {e}"))?;
+    Ok((client, stream))
+}
+
+/// Where a fixed capture is.
+enum Fixed {
+    /// Opened, and not yet checked: its sound is dropped, and a loss is
+    /// kept here for [`Capture::start_fixed`] to fail with.
+    Checking(Option<String>),
+    /// Started: its sound goes to its owner, and a loss to `lost`.
+    Recording,
+    /// Lost after it started, or refused: nothing more is said.
+    Done,
+}
+
+/// A fixed capture's sink: its samples go to `got` only while it records
+/// the source asked for, and `lost` hears once if that ends after it
+/// started.
+struct FixedSink<G, L> {
+    got: G,
+    lost: Option<L>,
+    state: Arc<Mutex<Fixed>>,
+}
+
+impl<G, L> FixedSink<G, L>
+where
+    L: FnOnce(String),
+{
+    fn lose(&mut self, why: &str) {
+        let mut state = self.state.lock().unwrap();
+        match &mut *state {
+            // (Lost before it started: `start_fixed` fails with the first
+            // reason.)
+            Fixed::Checking(early) => {
+                early.get_or_insert_with(|| why.to_owned());
+            }
+            Fixed::Recording => {
+                *state = Fixed::Done;
+                drop(state);
+                if let Some(lost) = self.lost.take() {
+                    lost(why.to_owned());
+                }
+            }
+            Fixed::Done => {}
+        }
+    }
+}
+
+impl<G, L> RecordSink for FixedSink<G, L>
+where
+    G: FnMut(&[f32]) + Send + 'static,
+    L: FnOnce(String) + Send + 'static,
+{
+    fn write(&mut self, data: &[u8]) {
+        // (Before the source is checked, and after it is lost, nothing:
+        // never another source's sound. Only this thread ends
+        // `Recording`, so it can't end between the look and the call.)
+        let recording = matches!(*self.state.lock().unwrap(), Fixed::Recording);
+        if recording {
+            (self.got)(&floats(data));
+        }
+    }
+
+    fn moved(&mut self, _to: &protocol::RecordStreamMovedParams) {
+        self.lose("the sound server moved the recording to another microphone");
+    }
+
+    fn killed(&mut self) {
+        self.lose("the microphone was disconnected");
+    }
+
+    fn disconnected(&mut self) {
+        self.lose("the sound server stopped");
+    }
+}
+
 impl Capture {
     /// Record `source` (a source's name, [`COMPUTER`], or None for the
     /// default microphone).
@@ -149,24 +246,59 @@ impl Capture {
     /// fragment every `ms` (fewer wakeups the longer; a live stream's
     /// lag the shorter).
     pub fn start_as(source: Option<&str>, channels: u8, rate: u32, ms: u32, name: &str, mut got: impl FnMut(&[f32]) + Send + 'static) -> Result<Capture, String> {
-        let client = connect()?;
-        let sink = move |data: &[u8]| {
-            let samples: Vec<f32> = data.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
-            got(&samples);
+        let (client, stream) = open(source, channels, rate, ms, name, false, move |data: &[u8]| got(&floats(data)))?;
+        Ok(Capture { stream: Some(stream), _client: client })
+    }
+
+    /// Record the source the sound server names `source` and no other,
+    /// as [`Capture::start`] does: a microphone a person agreed to. The
+    /// server is asked not to move the stream, and it fails if the server
+    /// opens another source, or if the stream is moved or ended before it
+    /// returns (with why, in words a person can read; `lost` doesn't hear
+    /// of that). Once it has returned, if the server moves the stream all
+    /// the same, ends it (the microphone unplugged) or stops, nothing more
+    /// reaches `got`, and `lost` hears why once, on the client's thread.
+    /// `lost` must not wait for the stream or drop the capture: the
+    /// client's thread runs it.
+    pub fn start_fixed(source: &str, channels: u8, name: &str, got: impl FnMut(&[f32]) + Send + 'static, lost: impl FnOnce(String) + Send + 'static) -> Result<Capture, String> {
+        let state = Arc::new(Mutex::new(Fixed::Checking(None)));
+        let sink = FixedSink { got, lost: Some(lost), state: state.clone() };
+        let (client, stream) = open(Some(source), channels, RATE, 40, name, true, sink)?;
+        let refuse = |stream: RecordStream, why: String| -> Result<Capture, String> {
+            *state.lock().unwrap() = Fixed::Done;
+            let _ = futures_lite::future::block_on(stream.delete());
+            Err(why)
         };
-        let params = RecordStreamParams {
-            sample_spec: SampleSpec { format: SampleFormat::Float32Le, channels, sample_rate: rate },
-            channel_map: if channels == 2 { ChannelMap::stereo() } else { ChannelMap::mono() },
-            source_name: Some(match source {
-                Some(s) => CString::new(s).map_err(|e| e.to_string())?,
-                None => protocol::DEFAULT_SOURCE.to_owned(),
-            }),
-            buffer_attr: BufferAttr { fragment_size: (rate / 1000 * ms * 4).max(4) * u32::from(channels), ..Default::default() },
-            flags: StreamFlags { adjust_latency: true, ..Default::default() },
-            props: props(name),
-            ..Default::default()
+        let opened = stream.source_name().map(|n| n.to_string_lossy().into_owned());
+        if opened.as_deref() != Some(source) {
+            return refuse(
+                stream,
+                match opened {
+                    Some(other) => format!("the sound server opened the microphone “{other}”, not “{source}”"),
+                    None => format!("the sound server didn't say which microphone it opened for “{source}”"),
+                },
+            );
+        }
+        // A round trip on the stream's own connection, which carries the
+        // server's word of a move or an end in order: once its answer has
+        // come, whatever the server said straight after opening the stream
+        // has reached the sink. (Its answer, or an error, is only the
+        // sign.)
+        let _ = futures_lite::future::block_on(stream.timing_info());
+        // (Lost meanwhile: done at once, so no sound of where it went
+        // reaches `got`.)
+        let early = {
+            let mut state = state.lock().unwrap();
+            let early = match &mut *state {
+                Fixed::Checking(early) => early.take(),
+                _ => None,
+            };
+            *state = if early.is_some() { Fixed::Done } else { Fixed::Recording };
+            early
         };
-        let stream = futures_lite::future::block_on(client.create_record_stream(params, sink)).map_err(|e| format!("can't record: {e}"))?;
+        if let Some(why) = early {
+            return refuse(stream, why);
+        }
         Ok(Capture { stream: Some(stream), _client: client })
     }
 }

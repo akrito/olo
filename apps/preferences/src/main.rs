@@ -27,6 +27,7 @@ mod test_language;
 
 mod bluetooth;
 mod caldav;
+mod camera;
 mod chrome;
 mod complete;
 mod datetime;

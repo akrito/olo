@@ -7642,6 +7642,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "olo-camera-app"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "libc",
+ "olo-camera",
+ "olo-crash",
+ "olo-kit",
+ "olo-protocol",
+ "olo-sync",
+ "olo-system",
+ "olo-theme",
+ "olo-video",
+ "olo-xdg",
+ "rustix 1.1.5",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "olo-capture"
 version = "0.1.0"
 dependencies = [
@@ -8016,6 +8037,7 @@ dependencies = [
  "olo-crash",
  "olo-preview",
  "olo-sync",
+ "olo-system",
  "pulseaudio",
  "tempfile",
 ]
@@ -8311,6 +8333,7 @@ dependencies = [
  "wayland-protocols 0.32.13",
  "wayland-protocols-plasma 0.2.0",
  "wayland-protocols-wlr",
+ "wayland-scanner",
  "winit",
  "xkbcommon 0.8.0",
 ]
@@ -9826,6 +9849,7 @@ dependencies = [
  "nvdec-sys",
  "nvenc-sys",
  "olo-images",
+ "olo-system",
  "olo-vaapi",
  "openh264",
  "opus-decoder",

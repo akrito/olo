@@ -14,6 +14,15 @@ pub fn current() -> Option<Settings> {
     }
 }
 
+/// app_server's power status now, asked once (a local round trip).
+pub fn power_now() -> Option<PowerStatus> {
+    olo_protocol::socket_path()?;
+    match Client::connect().ok()?.request(&Request::PowerStatus).ok()? {
+        Reply::Power { status } => Some(status),
+        _ => None,
+    }
+}
+
 /// Call `f` with the settings on a thread: now, after every change, and
 /// again after app_server restarts.
 pub fn watch(f: impl Fn(Settings) + Send + 'static) {

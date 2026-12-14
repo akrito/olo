@@ -54,7 +54,7 @@ impl Inset {
     pub fn start(id: &str, w: u32, h: u32) -> Result<Inset, String> {
         let id = (id != "auto").then_some(id);
         let mut camera = olo_camera::open(id, (640, 480))?;
-        Self::from_frames(camera.info.name.clone(), w, h, move || camera.frame())
+        Self::from_frames(camera.info.name.clone(), w, h, move || camera.frame().map_err(String::from))
     }
 
     fn from_frames(name: String, w: u32, h: u32, mut next: impl FnMut() -> Result<olo_camera::Frame, String> + Send + 'static) -> Result<Inset, String> {

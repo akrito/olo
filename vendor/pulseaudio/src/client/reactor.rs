@@ -322,6 +322,10 @@ impl Reactor {
             Ok(_) => Ok(()),
             Err(err) => {
                 log::error!("Reactor error: {err}");
+                // Olo: the record streams still open are told the
+                // connection ended under them. (Every handle dropped is an
+                // `Ok` end: their owner let them go.)
+                reactor.disconnected();
                 Err(err)
             }
         });
@@ -420,6 +424,15 @@ impl Reactor {
         }
     }
 
+    // Olo: each open record stream's sink told that the connection ended.
+    fn disconnected(&mut self) {
+        if let Ok(mut state) = self.state.lock() {
+            for stream in state.record_streams.values_mut() {
+                stream.sink.disconnected();
+            }
+        }
+    }
+
     fn handle_command(&mut self, len: usize) {
         let mut cursor = io::Cursor::new(&self.read_buf[protocol::DESCRIPTOR_SIZE..len]);
         let (seq, cmd) =
@@ -459,6 +472,25 @@ impl Reactor {
             protocol::Command::Request(protocol::Request { channel, length }) => {
                 if let Some(stream) = state.playback_streams.get_mut(&channel) {
                     stream.requested_bytes += length as usize;
+                } else {
+                    log::error!("unknown stream: {channel}");
+                }
+            }
+            // Olo: a record stream moved to another source, or ended by the
+            // server, is told to its sink, here in order with its data. Both
+            // commands name the stream by its channel (PulseAudio and
+            // PipeWire send the channel in the moved command's
+            // `stream_index`).
+            protocol::Command::RecordStreamMoved(moved) => {
+                if let Some(stream) = state.record_streams.get_mut(&moved.stream_index) {
+                    stream.sink.moved(&moved);
+                } else {
+                    log::error!("unknown stream: {}", moved.stream_index);
+                }
+            }
+            protocol::Command::RecordStreamKilled(channel) => {
+                if let Some(stream) = state.record_streams.get_mut(&channel) {
+                    stream.sink.killed();
                 } else {
                     log::error!("unknown stream: {channel}");
                 }

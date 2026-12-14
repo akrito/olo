@@ -7,6 +7,9 @@ use std::{
 
 use futures::AsyncRead;
 
+// Olo: for `RecordSink::moved`.
+use crate::protocol;
+
 /// An audio sink for a record stream. At its core, this is just a callback
 /// that is called whenever the server sends samples for the stream.
 ///
@@ -56,6 +59,21 @@ use futures::AsyncRead;
 pub trait RecordSink: Send + 'static {
     #[allow(missing_docs)]
     fn write(&mut self, data: &[u8]);
+
+    /// Olo: the server moved the stream to another source, `to`. It comes
+    /// on the same socket as the data, in order, so every write after this
+    /// one holds that source's samples. A closure used as a sink ignores
+    /// it.
+    fn moved(&mut self, _to: &protocol::RecordStreamMovedParams) {}
+
+    /// Olo: the server ended the stream (its source went away, say). No
+    /// data comes after it. A closure used as a sink ignores it.
+    fn killed(&mut self) {}
+
+    /// Olo: the connection to the server ended while the stream was open
+    /// (the server stopped, or the socket failed). No data comes after
+    /// it. A closure used as a sink ignores it.
+    fn disconnected(&mut self) {}
 }
 
 impl<T> RecordSink for T

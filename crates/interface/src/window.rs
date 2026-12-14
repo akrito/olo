@@ -295,6 +295,9 @@ pub(crate) struct WindowCore {
     /// Views invalidated for the next frame (`Cx::invalidate_at_frame`),
     /// kept while the stage waits to draw one, and since when.
     pub(crate) at_frame: Vec<ViewId>,
+    /// Sight watches marked since the last commit
+    /// (`WindowCx::mark_sight`): they go with the next one.
+    pub(crate) sight_marks: Vec<u64>,
     pub(crate) held_since: Option<Instant>,
     pub(crate) pace: Arc<crate::stage::FramePace>,
     /// When what moves with time is drawn again.
@@ -764,6 +767,7 @@ impl WindowCore {
             next_frame: Vec::new(),
             after_flush: Vec::new(),
             at_frame: Vec::new(),
+            sight_marks: Vec::new(),
             held_since: None,
             pace: opened.pace,
             clock: Clock::new(),
@@ -1753,8 +1757,11 @@ impl<'a> WindowCx<'a> {
     }
 
     fn flush_once(&mut self) {
-        // What's kept for the next frame, if one can be drawn now.
-        self.core.release_at_frame(false);
+        // What's kept for the next frame, if one can be drawn now (or a
+        // sight watch was marked: the frame it marks shows the views as
+        // they are now, those kept for a frame too).
+        let marked = !self.core.sight_marks.is_empty();
+        self.core.release_at_frame(marked);
         let flushing = Instant::now();
         let phases = crate::stats::frame_phases();
         let mut turns = 0;
@@ -2095,6 +2102,7 @@ impl<'a> WindowCx<'a> {
             externals,
             noted,
             answered: core.answered,
+            marks: std::mem::take(&mut core.sight_marks),
         };
         let id = core.id;
         // (On its way to be drawn: what's invalidated for a frame from

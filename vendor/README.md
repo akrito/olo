@@ -241,11 +241,22 @@ in the workspace `Cargo.toml`. Drop each one once upstream has the fix.
   Our `pulseaudio::olo_idle` trace tells the test in
   `crates/fakesound/tests/closing.rs` when it can drop the client
   without a pending request waking the thread. The test checks both
-  ends of a socket pair. All changes in `src/client/reactor.rs` are
-  marked “Olo:”. We left out the examples, their audio sample, the
-  dev-dependencies, the crate's lockfile and original manifest,
-  `.cargo_vcs_info.json`, `.gitignore`, the workflow and editor settings.
-  Drop this copy once a release includes the fix.
+  ends of a socket pair. A record stream's sink also hears when the
+  server moves the stream to another source (`RecordSink::moved`) or
+  ends it (`RecordSink::killed`), in order with its data; upstream
+  logged both and dropped them. It hears when the connection ends under
+  an open stream too (`RecordSink::disconnected`, from the reactor's
+  thread as it stops with an error); upstream said nothing to the
+  stream. `RecordStream::source_name` gives the
+  source the server's reply says it opened. Camera keeps a video's
+  microphone fixed with them (`olo_system::recording::Capture::
+  start_fixed`), tested in `crates/fakesound/tests/fixed_source.rs`.
+  All changes in `src/client/reactor.rs`, `record_sink.rs` and
+  `record_stream.rs` are marked “Olo:”. We left out the examples, their
+  audio sample, the dev-dependencies, the crate's lockfile and original
+  manifest, `.cargo_vcs_info.json`, `.gitignore`, the workflow and
+  editor settings. Drop this copy once a release includes these
+  changes.
 - **nvenc-sys/** (MIT): NVIDIA's NVENC API (nvEncodeAPI.h, Video Codec
   SDK 12) as declarations only: nvidia-video-codec-sdk 0.4.0's bindgen
   output (types, the function table, GUIDs, structure versions) with

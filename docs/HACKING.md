@@ -1444,7 +1444,8 @@ after a burst it says a change).
 | `apps/dconf` | `olo-dconf`: Olo's dconf service (`ca.desrt.dconf`), GSettings programs' settings written into dconf's own database in place of GNOME's dconf-service (see "Other toolkits' programs"). |
 | `apps/secrets` | `olo-secrets`: Olo's own Secret Service and Secret portal, programs' secrets kept in place of GNOME Keyring unless Preferences ▸ Security says otherwise, its store opened by the login password (see "Programs' secrets"). |
 | `crates/pam-keyring`, `crates/login-key` | `pam_olo_keyring.so`: the login password opens Olo's keyring, the key it gives handed to olo-secrets in the login's kernel keyring; `olo-login-key`: that key's derivation, shared (see "Programs' secrets"). |
-| `crates/camera` | `olo-camera` lists each device's first video node in numeric order. It checks the device number and asks about formats without starting a stream. A node must open and offer single-planar capture in MJPEG, YUYV or NV12. Automatic recording tries known external cameras first, then the rest, in numeric node order within each group. An explicit choice matches by key, then node, then name, and never falls back to another camera. A shared name needs a numbered label. USB keys use the serial number if available, otherwise the port, so moving a camera can change its key. The recording bubble and inset use BGRA frames. The converter uses BT.709 for Rec709 and BT.601 otherwise, with the reported range. It rejects incomplete YUYV and NV12 frames. With `OLO_CAMERA_FAKE=1`, listing and opening use only the moving test pattern and never access sysfs or video devices. |
+| `crates/camera` | `olo-camera` lists each device's first video node in numeric order. It checks the device number and asks about formats without starting a stream. A node must open and offer single-planar capture in MJPEG, YUYV or NV12. Automatic recording tries known external cameras first, then the rest, in numeric node order within each group. An explicit choice matches by key, then node, then name, and never falls back to another camera. A shared name needs a numbered label. USB keys use the serial number if available, otherwise the port, so moving a camera can change its key. The recording bubble and inset use BGRA frames. The converter uses BT.709 for Rec709 and BT.601 otherwise, with the reported range. It rejects incomplete YUYV and NV12 frames. With `OLO_CAMERA_FAKE=1`, listing and opening use only the moving test pattern and never access sysfs or video devices; with `OLO_CAMERA_FAKE` set to a folder, each file there is a stand-in camera (`Source::Folder`, see "Camera"). `open` says why a camera didn't open with `Error` (none, not found, busy, not allowed, a format it can't read, USB bandwidth, disconnected), and `Source::watch` follows cameras connected and removed (udev's `video4linux` events over netlink, a stand-in folder by inotify). |
+| `apps/camera` | Camera (`olo-camera`, package `olo-camera-app`): a camera's picture, photos and videos (see "Camera"). |
 | `crates/face` | `olo-face`: face unlock natively: the infrared camera over V4L2, its emitter through its UVC extension unit, YuNet and SFace run in process (tract), and `olo-faced`, the root service on the system bus. See "Face unlock". |
 | `crates/pam-face` | `pam_olo_face.so`: face unlock in sudo's and polkit's PAM stacks (asks `olo-faced`). See "Face unlock". |
 | `crates/fido` | `olo-fido`: FIDO2 security keys (a YubiKey) natively: CTAPHID over hidraw, the CTAP2 Olo uses, and the account password sealed by a key's `hmac-secret`, so a touch can stand for typing it. See "Security keys". |
@@ -1834,7 +1835,38 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   new folder windows open in, column view by default) this way.
   `update(edit)` changes them from an app (read, `edit`, `SetSettings`, on
   a thread), and `watch_power(f)` follows `PowerStatus` the same way
-  (the screen locking, the displays sleeping).
+  (the screen locking, the displays sleeping); `power_now()` reads it
+  once.
+* **Whether a person sees a window** (`WindowCx::watch_sight`, Olo's
+  own Wayland protocol `olo-surface-sight-v1`, in
+  `crates/interface/protocols`): `cx.watch_sight(f)` starts a watch of
+  the window and returns a `SightWatch`; dropping it, or closing the
+  window, ends it. `cx.mark_sight(&watch)` marks the next frame the
+  window draws from the view's state as the one the person must see,
+  and `cx.check_sight(&watch, serial)` asks, at the moment that matters,
+  whether the window has been seen without a break since then and is
+  seen now. `f` hears each `SightEvent` on the display thread (send a
+  message from it): `Shown` once a frame with the mark, or a later one,
+  is presented with the window seen (with the presentation time, and
+  whether the display is one of the computer's own screens on the
+  session's seat), `Hidden(why)` while it isn't yet, `Lost(why)` when a
+  presented frame after that has it hidden, or its display goes off or
+  is unplugged, or the screen locks or shows the screen saver,
+  `Checked`, and `Ended` (the surface gone, not a window, too many
+  watches, or `Unsupported`: no Wayland, or an app_server without the
+  protocol). A window is seen when all its content is on a lit display
+  with nothing over it: no window above it, no panel, no Focus mode,
+  overview, Twitcher, keyboard hints or upgrade veil. It must not be
+  minimized, rolled up, behind another tab, on a workspace no display
+  shows or still undrawn, and the screen must be unlocked, awake and
+  free of the screen saver. app_server (surface_sight.rs) works it out
+  when it draws a frame for the display showing a watched window, and
+  tells it when that frame is presented; with no watch it does nothing
+  for it. A client holds at most 4 watches, and app_server 32 in all.
+  The watch is an object on the client's own surface, so a program can
+  only ask about its own windows. Headless, nested (winit) and test
+  seat (vkms) displays are never one of the computer's own screens.
+  Camera uses it for other programs' captures.
 * **Menus for the command palette** (`olo_kit::commands`, automatic):
   every kit app answers on `$XDG_RUNTIME_DIR/olo-menus-<pid>.sock`
   with the menu bar of its last active window, flattened
@@ -3812,6 +3844,9 @@ it.
   menu opens with the current
   choice over the field, its words on the field's (the menu as far left
   of the field as its check column, and as much wider): `menu::popup_over`;
+  that column covers the end of a label 10 points away, so
+  `label_shown_open()` starts a lone field (Camera's Timer, on its bar)
+  far enough after its label that the open menu stops short of it;
   an open menu in a dark look is a step lighter than what it opens over,
   as what is above shows in the dark (`MenuPopup`'s paint); `MenuField::many(id,
   options, chosen, none)` for any number of choices (a `BMenu` out of
@@ -6626,7 +6661,11 @@ for a 3-second `sleep`.
 * Olo's apps notice the lost connection (olo-kit's
   `upgrade::lost_compositor`), save their state (`olo_kit::on_upgrade`),
   re-execute themselves (same pid and arguments) and read it back with
-  `olo_kit::restored_state()` at start-up; the Wayland client's connect waits up to
+  `olo_kit::restored_state()` at start-up. Every re-execution sets
+  `OLO_RESTARTED`, whether or not there was state to carry, so
+  `olo_kit::restore::restarted()` tells a program started again with
+  the same arguments from a fresh start (Camera refuses a command
+  line's capture that comes back with nothing it can read); the Wayland client's connect waits up to
   15 s for app_server to be back. An upgrade of an app's own binary
   does the same when olo-session signals it (SIGURG), unless
   `upgrade_waits_while` says it is doing something re-executing would
@@ -8026,6 +8065,30 @@ comes out of the speaker ("out": the samples' loudness times both
 volumes; "clipped" where a stream louder than its samples' room goes
 to a card with its own volume). That is how a sound of a set loudness
 (the start-up chime) is tested.
+
+`FAKESOUND_MICS=2` adds a second microphone (`fake-mic-2`, 880 Hz), and
+`FAKESOUND_VOICE=1` adds the voice service's processed source
+(`olo_voice`) as the default microphone. A client can make another
+microphone the default; a subscribed client is told, and each record
+stream's line names the microphone it records (the default's name when
+it asked for the default). Camera's microphone test uses all three.
+A record stream must ask for a source the server has (a microphone, or
+an output's `.monitor`); any other is refused with `NoEntity`, and the
+reply names the source opened. A test changes the microphones with
+lines on the server's stdin (a terminal's are not read): `move SOURCE`
+moves every microphone's record stream to SOURCE, except those made
+with `no_move`; `force-move SOURCE` moves those too, as a server that
+disregards the flag would; and `unplug SOURCE` ends a `no_move` stream
+on that microphone (`RecordStreamKilled`), moves any other to the
+default, and makes `fake-mic` the default if SOURCE was. `kill-next
+SOURCE` ends the next record stream of that microphone straight after
+its reply, and `move-next SOURCE TO` moves it to TO there, before the
+server reads the client's next request: what a client meets as a stream
+opens. Each change is said on stderr. A record stream's latency is
+answered (all zero), and refused for one the server ended.
+`crates/fakesound/tests/fixed_source.rs` uses all of it on
+`recording::Capture::start_fixed`, and stops the server under a
+recording.
 
 The stand-in accepts any cookie length. PipeWire rejects an empty
 cookie, which used to silence previews and the start-up sound on a
@@ -9593,7 +9656,7 @@ Preferences menu does this); with no argument a launcher lists them.
 `olo_xdg::apps` (a unit test keeps them in step with `panel::Panel`):
 the desktop's panels (`PREFERENCE_PANELS`, `Panel::ALL`: Sound, Display,
 Network…) and the apps' panes (`APP_PANES`, `Panel::APPS`: Agent
-Screens, Calendar, Google Chrome, Mail, Olo Doctor, Olo Rex Client,
+Screens, Calendar, Camera, Google Chrome, Mail, Olo Doctor, Olo Rex Client,
 Passwords, StyledEdit, Telegram, Terminal, Token Pool, Tracker, Viewer,
 Weather).
 The launcher shows the panels, then the panes under an "Applications"
@@ -16399,7 +16462,8 @@ Screens' Export Video uses too).
   copied whole; HEVC and AV1 decoded by `olo_images`, one thread so
   each sample's picture comes out at once), and so do the Viewer and
   `olo-screen video-frame`.
-- **Sound** (`sound.rs`, `--sound computer|microphone|both|none`, else
+- **Sound** (`olo_video::sound`, feature `sound`, which Camera's videos
+  use too; `--sound computer|microphone|both|none`, else
   `Settings::screen_recording.sound`, the computer's by default; Record…'s
   ticks in Screenshot, "Record the Computer's Sound" and "Record the
   Microphone", set it): what the computer plays (the default output's
@@ -16955,6 +17019,259 @@ Screens' Export Video uses too).
   agent checks what it recorded without playing it. A screen started at
   4K (`--size 1920x1080 --scale 2`) records at 3840 × 2160: checked, its
   video played back in the Viewer on that screen.
+
+## Camera (apps/camera, `olo-camera`)
+
+Camera shows a camera's picture, takes photos and records videos. Its
+package is `olo-camera-app`, its program `olo-camera` and its app id
+`olo.camera`, the pairing Calendar has (`olo-calendar-app`,
+`olo-calendar`). It reads cameras through `olo-camera`, as the screen
+recording's bubble does.
+
+- **The window.** The preview fills the window over a bar. On the bar's
+  left are the last capture's thumbnail, shown once there is one (a
+  click opens it in Viewer), and a `MenuField` for the camera when more
+  than one is connected. The shutter (Take Photo, Start Recording or
+  Stop Recording, as wide as the widest of them) sits in the middle with
+  Photo and Video beside it, and the timer (Off, 3 Seconds, 10 Seconds)
+  is on the right. The bar is as tall as the thumbnail before there is
+  one, so the first capture doesn't make it taller. The picture keeps
+  its shape, centred on a grey that stays the same in every theme, so
+  its colours look the same in each. The preview is mirrored, as a
+  mirror shows a face, and photos and videos are saved as the camera
+  sees, so text in them reads the right way round. Preferences ▸ Camera
+  ▸ Save photos and videos as the preview shows them saves them
+  mirrored whenever the preview is. Camera ▸ Mirror Preview turns the
+  preview's mirroring off for the camera shown. Space or Return is the
+  shutter. The window opens at 720 × 480 points and keeps its size;
+  under 660 points wide the camera field leaves the bar for the Camera
+  menu, and under 480 the timer does too.
+- **Keys** (`olo_protocol::app_keys`): ⌘T takes a photo, as in Photo
+  Booth; ⇧⌘R starts and stops a recording; ⇧⌘] moves to the next
+  camera. While a video records, the camera, the mode and the mirroring
+  stay as they are: their menu items and fields are disabled, and the
+  view refuses a command that would change them.
+- **A countdown and a flash.** With a timer, the count is drawn over the
+  preview on a dark disc, a number a second (a smaller disc in a short
+  window). While it counts, the shutter reads Cancel and Escape cancels
+  too, the timer, the mode and the camera are disabled, and the top of
+  the preview says what is coming and how to stop it ("Taking a photo.
+  Press Escape to cancel."). A photo flashes the preview white for
+  120 ms. A recording shows its time at the top of the preview, after a
+  red dot, and "No sound" after the time for as long as a video records
+  without sound.
+- **Files.** Photos are JPEGs in Pictures, videos MP4s in Videos, named
+  as Screenshot names its recordings (`Photo 2026-12-12 at
+  14.03.22.jpg`, `Video 2026-12-12 at 14.03.22.mp4`, with " (2)" after a
+  name already taken). Each is written to a file without a name, made
+  in its folder (`O_TMPFILE`), and named from its open descriptor only
+  once it is whole (`apps/camera/src/file.rs`): a capture that fails or
+  is given up leaves nothing, and a finished one never takes the place
+  of a file another program put at its name, nor removes it. Where the
+  file system can't make a file without a name, the file is made in a
+  private folder of Camera's beside it (mode 0700) and named from its
+  descriptor the same way, so a file put at its name there is never
+  named in its place; where neither works (FAT, with no hard links) the
+  capture fails. A video the camera gave no picture for is not saved,
+  and says so; a failure of the encoder or the file before the first
+  picture is said as it is. A video is H.264 from OpenH264 at 30 frames a
+  second, each frame lasting until the next comes, with the microphone in
+  AAC through `olo_video::sound`. The encoder runs in OpenH264's camera
+  mode, held to the bitrate `olo_video::bitrate` gives (6.2 Mbit/s at
+  1920 × 1080: `H264::for_camera`). The screen mode Screenshot uses keeps
+  each frame's quality whatever it costs, and a camera's noise changes
+  every pixel of every frame, so it came to 25 Mbit/s. A mirrored video
+  is flipped in the copy the encoder makes of each frame
+  (`H264::mirror`). With no sound server it is recorded
+  without sound, and the window says why as the recording starts. When
+  the sound stops part way (an AAC encoder error, through
+  `Sound::start`'s `trouble` callback), the window says so when it
+  happens, and so it does of a loss that comes as the recording starts
+  or as it is finished after Stop. Stop finishes the file on a worker, so the window keeps
+  answering, and "Saving the video…" shows meanwhile. Closing the
+  window or quitting right after Stop waits for the file to be finished,
+  then the window goes. A photo is under way from its shutter: the
+  camera's thread hands its next frame straight to a worker that saves
+  it (`stream::Shared::want`), and until the file is saved the shutter,
+  the Camera menu, closing, quitting and the window going out of sight
+  wait for it. A camera that stops first ends the wait, with no photo.
+  A video still starting when the window closes or the program quits is
+  given up: its microphone isn't opened, and nothing is left of it. The
+  start asks again right before the microphone opens and as the window
+  takes the started recording, so one given up meanwhile records
+  nothing. The reasons in these notes are in the person's language:
+  those made on a worker or by the sound server's client are looked up
+  whole, or each part of a chain of them ("… couldn't be opened: the
+  microphone was disconnected"), in the word catalogs (`reason` in
+  `apps/camera/src/view.rs`); a system's own error stays as it is.
+  Edit ▸ Copy copies the last photo.
+- **When the camera is on.** Only while the window is shown. Closing the
+  window, minimizing it or leaving its workspace ends the stream
+  (`View::window_shown`, from xdg_toplevel's `suspended` state), so the
+  camera's light goes off, and the preview starts again when the window
+  is back. A recording keeps the stream on until it ends; while the
+  window is out of sight its frames go to the encoder only, and none is
+  converted for the preview (`Shared::hidden`).
+- **Which camera.** Camera follows cameras connected and removed
+  through `Source::watch`, with no polling. It opens the camera chosen
+  last, found by its key, node or name as `olo-camera` finds one, while
+  that camera is connected; else the one streaming; else the one
+  `olo-camera` opens with none named, a plugged-in camera before the
+  computer's own. A camera connected later joins the menu and
+  doesn't take over the preview, unless it is the chosen one coming
+  back. When the camera in use is disconnected, the preview says so and
+  offers the next one ("Use FaceTime HD Camera"); Camera opens another
+  camera only when that is pressed or one is chosen, and goes back to the
+  chosen camera when it is connected again. A camera removed while it
+  records ends the recording, the video saved up to then, and the window
+  says so. The camera, the mode, the timer and the cameras not mirrored
+  are kept in its store (`camera.json` in the state folder). A capture
+  asked for on the command line keeps nothing. It uses the camera chosen
+  in Camera unless `--camera` names one, and the preview is mirrored or
+  not as the person set it for that camera.
+- **Problems.** Each `olo_camera::Error` has its own words in the
+  window's middle (the kit's `EmptyState`): no camera, a camera that
+  isn't connected, another program using it, not allowed to open it, a
+  picture Camera can't read (naming the formats the camera sends), not
+  enough USB bandwidth, and disconnected. Try Again is offered where
+  trying again can help.
+- **Requests from other programs.** A photo or video asked for on the
+  command line (below) or by File ▸ Take Photo or Start Recording
+  through the commands socket (`olo_kit::agent::invoking()`: an agent's,
+  the palette's) brings the window forward and counts down from the
+  person's timer, at least 3 seconds, with the shutter as Cancel and
+  "Another program asked for a photo. Press Escape to cancel." at the
+  top of the preview from the moment it comes. With Preferences ▸ Camera
+  ▸ Confirm on Screen (`CameraSettings::confirm_on_screen`, off by
+  default; an `Option`, as `save_as_previewed` is, so an older client
+  saving another setting leaves it as it was: app_server's
+  `keep_omitted_rex_settings`), an alert first names the camera, the
+  microphone (a video's: the default input as Sound Preferences shows
+  it) and where the file goes. Once the window is in sight and the
+  camera is open, Camera reads the settings and the power status again
+  on a worker (`settings::current`, `settings::power_now`), and refuses
+  the request if either read fails or the screen is locked, asleep or
+  showing the screen saver. After the person's OK (or at once, without
+  Confirm on Screen) it shows the countdown's first number and Cancel,
+  held there, and marks that frame for app_server (`cx.watch_sight`,
+  `cx.mark_sight`). The count starts only once app_server says that
+  frame was presented with the window seen (`SightEvent::Shown`). For
+  the computer's own cameras the display must also be one of the
+  computer's screens (`local`); a stand-in counts on a headless
+  app_server's virtual screen too, for tests and pictures. From then to
+  the shutter, a presented frame with the window hidden, or its display
+  off or unplugged, ends the request with the reason app_server gave:
+  covered, minimized, on another workspace, off its screen, the display
+  off, locked or unplugged. At the shutter Camera asks app_server
+  whether the window was seen all along and is now
+  (`cx.check_sight`), and takes nothing unless it says so within a
+  second. The window then says another program's photo or video was
+  cancelled because Camera's window was out of sight. Once a video
+  records, the window may be covered; Stop stays where it is. A video
+  records from the microphone the alert named, directly, for the whole
+  video, whatever the default does (`record::Microphone::Named`). The
+  sound server is asked not to move that recording, and the recording
+  fails unless the server's reply names that microphone
+  (`olo_video::sound::Sound::start_from`,
+  `olo_system::recording::Capture::start_fixed`). The recording also
+  fails if the server moves or ends that stream before it has started:
+  a round trip on the stream's connection, after the server's reply,
+  makes sure the server's word of that has come. If the server moves
+  the recording later, the microphone is unplugged or the server stops,
+  the sound stops there, never another microphone's, and Camera hears
+  why (`record::Recording::start`'s `trouble`). With
+  voice processing on, the alert says the microphone is recorded
+  without it: the processed source follows the default, which can
+  move. The recording fails, with why, if that microphone is gone. With
+  no microphone to name, the alert says the video will be without
+  sound, and it has none. A stand-in camera's video takes its sound
+  from a stand-in sound server (`olo-fakesound`, which
+  `olo_system::audio::stand_in` tells by its name) or has none, never
+  the computer's microphone. The recorder starts on a worker (the
+  encoder, the file and the sound server take a moment), and a start
+  that fails removes its file. A request is refused, and the command line says why,
+  when nobody would see it: no display for the computer's own cameras
+  (the command line refuses at once; the stand-ins run headless for
+  tests), app_server not saying within 15 seconds that the person sees
+  the window, or the window out of sight once the alert is up. It is
+  also refused when the person cancels or declines, closes the window
+  first, Camera can't show its alert, or the camera hasn't opened
+  within 15 seconds. What comes back from a worker or an alert (the
+  microphone looked up, the person's answer, a recording started)
+  carries the number of the request or stream it is for, so a late one
+  never acts on the request or camera after it. A socket request
+  while another is pending, a video records or a capture is being saved
+  is not taken (its `ok` is false): the shutter and File ▸ Take Photo
+  and Start Recording are disabled until the save is done. Stop
+  Recording is anyone's. Each request runs once. Camera marks itself
+  busy while a request, a recording or a save is under way, from the
+  request until the file is saved (a photo the camera hasn't given yet,
+  and a video starting, included), and an upgrade waits for it
+  (`olo_kit::upgrade_waits_while`). If the program
+  re-executes anyway (app_server restarting), `save_state` finishes the
+  recording, gives up one still starting, waits for what is being saved
+  (at most 1.8 s) and keeps the
+  command line's request in the state handed over: one that ended is
+  answered by the program that comes back, which prints the same JSON
+  and captures nothing, and one not yet captured starts again from its
+  countdown. A program that comes back (`restore::restarted()`) with no
+  state, or state it can't read, refuses the command line's request
+  rather than start it over. The tests that capture are live: each runs
+  Camera on a headless app_server of its own (apps/camera/tests/desktop),
+  which says whether the window is seen, and moves the window off its
+  display where a test needs it hidden. The microphone's test runs the
+  stand-in sound server with two microphones and voice processing
+  (`FAKESOUND_MICS=2`, `FAKESOUND_VOICE=1`) and moves the default as
+  the video records. What is refused before the window is watched runs
+  headless, against a stand-in for app_server's socket in the test's
+  process (apps/camera/tests/desk).
+- **The preview's cost.** The camera's worker converts each frame
+  straight to the preview's size in device pixels (`stream::fit`:
+  halved while it is twice that size or more, then bilinear), and the
+  window takes only the latest frame. A photo is the one frame kept at
+  full size, and the thumbnail is made from a square of at most 256
+  pixels, again for each scale. Camera streams at 1920 × 1080. On an
+  M1 Pro's built-in camera (NV12, 30 fps) the camera's thread takes 31%
+  of a core in a release build, about 10.5 ms of each 33 ms frame.
+  `olo_camera`'s NV12 conversion goes two pixels at a time, as the pair
+  shares its colour; a pixel at a time it took three times as long, and
+  the thread 55%. At 1280 × 720 the conversion and the fit to a 1×
+  preview would take about 2 ms a frame less (1.9 ms against 4.1).
+- **For agents.** The preview is an `Image` node named with the camera,
+  the size it streams at and whether it is mirrored ("Camera: FaceTime
+  HD Camera, 1920 × 1080, mirrored"), and the recording's time is a
+  `Status` ("Recording 0:07"). `olo-camera --list` prints the cameras as
+  JSON: each one's key, name, node, whether it is the chosen one, and
+  its sizes. `olo-camera --photo [--camera ID] [--timer N] [--to PATH]`
+  takes a photo and `olo-camera --video --seconds N [--camera ID] [--to
+  PATH]` records a video, where `ID` is a key, a node or a name. Each
+  opens the window and counts down from at least 3, so the person sees
+  the camera on and what it sees first (Requests from other programs,
+  above), then prints one line of JSON:
+  the file's `path`, its `bytes`, a video's `seconds`, whether it is
+  `mirrored` and the `camera`'s key and name, or an `error`, with exit
+  status 1. A camera that stops while the capture is under way or being
+  saved doesn't answer for it: the capture does, so the answer says
+  what was saved. A camera asked for
+  that isn't connected is an error, never a capture with another.
+- **Stand-ins.** `OLO_CAMERA_FAKE=1` gives Camera one stand-in, "Test
+  Camera"; `tools/dev/ui-lint` runs Camera with it. Set to a folder,
+  `OLO_CAMERA_FAKE` makes each file there a stand-in: the file's name is
+  its key, its first line its name, and a line `refuse: busy`,
+  `denied`, `unreadable` or `bandwidth` makes opening it fail that way.
+  With `refuse: frames` it opens but sends no frame until it is
+  unplugged, for a photo or video that waits on the camera, or until a
+  file `.KEY.one` is put beside it: then it sends one frame, removes
+  that file and is gone, as a camera that fails right after the
+  shutter's picture.
+  A stand-in streams a moving pattern at the size asked for while it
+  holds a lock on its file (another program holding it is "busy") and
+  keeps a file `.KEY.streaming` beside it, removed after the lock is let
+  go, so a test sees the camera's light. Removing the stand-in's file
+  unplugs the camera. The tests (`apps/camera/src/tests.rs`,
+  `apps/camera/tests/capture.rs`) wait on those folders with inotify
+  (`apps/camera/tests/watch`), and on `olo-camera`'s own output, with a
+  75-second hang guard and no sleeps.
 
 ## Screen sharing (apps/portal, app_server capture.rs)
 

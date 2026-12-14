@@ -147,6 +147,8 @@ impl<B: Backend + 'static> AnvilState<B> {
             self.sight_changed = true;
         }
         self.hints.close_for_lock();
+        // (Windows programs watch are lost as it locks, `sight_tick`.)
+        self.sight_tick();
         self.end_auto_approve("the screen locked");
         self.passwords_changed();
     }
