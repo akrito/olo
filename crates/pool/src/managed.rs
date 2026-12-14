@@ -1,6 +1,6 @@
 //! One writer per program. A run owns the program directory until its
 //! last save. Only the pool handles the contents of a managed folder.
-use super::native::{Account, Failure, Record, valid_id};
+use super::native::{Account, Failure, Record, Save, Switch, valid_id};
 use crate::{gateway::Shared, model::Provider, store::write_private};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -287,6 +287,10 @@ impl Writer {
 }
 
 fn program(provider: Provider) -> Result<File> {
+    open_program(provider, true)
+}
+
+fn open_program(provider: Provider, create: bool) -> Result<File> {
     let config = OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
         .open(olo_xdg::config_dir()).map_err(|_| Invalid)?;
     let m = config.metadata().map_err(|_| Store)?;
@@ -294,8 +298,8 @@ fn program(provider: Provider) -> Result<File> {
     if m.uid() != unsafe { libc::geteuid() } || m.mode() & 0o022 != 0 {
         return Err(Invalid);
     }
-    let base = directory(&at(&config).join("managed"), true)?;
-    directory(&at(&base).join(provider.key()), true)
+    let base = directory(&at(&config).join("managed"), create)?;
+    directory(&at(&base).join(provider.key()), create)
 }
 
 impl Writer {
@@ -329,6 +333,14 @@ impl Writer {
         let saved = run.saved(pool, check)?;
         let name = run.folder(check);
         let path = at(&program).join(&name);
+        if !check {
+            let selected = super::LOCAL.get().ok_or(Stale)?.entries.lock().unwrap()[&run.provider].program.as_ref().map_err(|_| Stale)?.selection.clone();
+            if let Some(active) = selected
+                && (!active.ready() || active.change.to.id != run.id || node(&directory(&path, false)?)? != active.root)
+            {
+                return Err(Stale);
+            }
+        }
         if check && !resume {
             // A crash before the lease or after its release can leave
             // a scratch home. No process may use it without the marker.
@@ -408,7 +420,7 @@ impl Writer {
             if unchanged {
                 return Ok(());
             }
-            account.commit(pool, &operation, Some(&saved), next)?
+            account.commit(pool, &operation, Save::Renew(&saved), next)?
         } else if saved.saved_by(&operation) && receipt.revision.checked_add(1) == Some(saved.revision) && unchanged {
             File::open(olo_xdg::config_dir()).and_then(|dir| dir.sync_all()).map_err(|_| Store)?;
             saved.revision
@@ -432,6 +444,328 @@ pub(super) fn finish(mut sync: impl FnMut() -> Result<()>) -> Result<()> {
     result
 }
 
+// Each generation has its own directory. Only the sealed program row
+// publishes one. No symlink or second pointer needs a coordinated rename.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Phase {
+    Building,
+    Staged,
+    Reverted,
+    Published,
+    Retiring,
+    Ready,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Publication {
+    pub(super) change: Switch,
+    phase: Phase,
+    source: (u64, u64),
+    root: (u64, u64),
+    settings: [Option<[u8; 32]>; 2],
+}
+
+impl Publication {
+    pub(super) fn published(&self) -> bool {
+        matches!(self.phase, Phase::Published | Phase::Retiring | Phase::Ready)
+    }
+
+    pub(super) fn ready(&self) -> bool {
+        self.phase == Phase::Ready
+    }
+
+    pub(super) fn valid(&self, provider: Provider, generation: u64, accounts: &super::native::Accounts) -> bool {
+        let change = &self.change;
+        let Ok(next) = change.next() else { return false };
+        let (expected, id) = if self.published() { (next, &change.to.id) } else { (change.generation, &change.from.id) };
+        change.provider == provider && generation == expected && accounts.active == *id
+    }
+}
+
+fn node(dir: &File) -> Result<(u64, u64)> {
+    let m = dir.metadata().map_err(|_| Store)?;
+    Ok((m.dev(), m.ino()))
+}
+
+fn check_copy(root: &File, provider: Provider, saved: &Record, operation: Option<&str>) -> Result<()> {
+    let receipt: Receipt = serde_json::from_slice(&read(root, ".revision")?).map_err(|_| Invalid)?;
+    if receipt.revision != saved.revision || !valid_id(&receipt.operation) || operation.is_some_and(|op| op != receipt.operation) {
+        return Err(Stale);
+    }
+    // Claude can keep unrelated entries beside its sign-in. Never
+    // retire those or let a staged profile import unrelated settings.
+    if provider == Provider::Claude {
+        let exact = |name, value: &serde_json::Value| {
+            let mut actual: serde_json::Value = serde_json::from_slice(&read(root, name)?).map_err(|_| Invalid)?;
+            let matches = actual == *value;
+            super::native::wipe(&mut actual);
+            matches.then_some(()).ok_or(Stale)
+        };
+        exact(".credentials.json", &saved.auth)?;
+        if operation.is_some() {
+            exact(".claude.json", saved.metadata.as_ref().ok_or(Invalid)?)?;
+        }
+    }
+    let observed = snapshot(root, provider)?;
+    if observed.auth != saved.auth || observed.metadata != saved.metadata {
+        return Err(Stale);
+    }
+    Ok(())
+}
+
+fn settings_file(provider: Provider) -> &'static str {
+    if provider == Provider::Codex { "config.toml" } else { "settings.json" }
+}
+
+// The daemon checks launch flags and settings before sending P. Pin
+// those settings across the pointer write. Never import another home.
+fn staged_settings(root: &File, provider: Provider) -> Result<[Option<[u8; 32]>; 2]> {
+    let dir = files(root, provider, false)?;
+    let config = settings_file(provider);
+    let (auth, profile) = names(provider);
+    let only = |dir: &File, allowed: &[&str]| {
+        for entry in fs::read_dir(at(dir)).map_err(|_| Store)? {
+            let name = entry.map_err(|_| Store)?.file_name();
+            if !allowed.iter().any(|&key| key == name) {
+                return Err(Invalid);
+            }
+        }
+        Ok(())
+    };
+    let mut allowed = vec![config, ".armada-status", auth];
+    if let Some(name) = profile {
+        allowed.push(name);
+    }
+    if provider == Provider::Antigravity {
+        only(root, &[".gemini", ".revision"])?;
+        let gemini = directory(&at(root).join(".gemini"), false)?;
+        only(&gemini, &["antigravity-cli"])?;
+        gemini.sync_all().map_err(|_| Store)?;
+    } else {
+        allowed.push(".revision");
+    }
+    only(&dir, &allowed)?;
+    let digest = |name| if present(&at(&dir).join(name))? { fingerprint(&dir, name).map(Some) } else { Ok(None) };
+    let hashes = [digest(config)?, digest(".armada-status")?];
+    dir.sync_all().and_then(|()| root.sync_all()).map_err(|_| Store)?;
+    Ok(hashes)
+}
+
+pub(crate) struct Installation {
+    program: File,
+    change: Switch,
+}
+
+impl Installation {
+    pub(crate) fn open(change: Switch) -> Result<Self> {
+        change.next()?;
+        let program = open_program(change.provider, false)?;
+        program.try_lock().map_err(|_| Busy)?;
+        if present(&at(&program).join(".writer"))? || present(&at(&program).join(login::PENDING))? {
+            return Err(Busy);
+        }
+        Ok(Self { program, change })
+    }
+
+    fn path(&self, incoming: bool) -> Result<PathBuf> {
+        let c = &self.change;
+        let (generation, id) = if incoming { (c.next()?, &c.to.id) } else { (c.generation, &c.from.id) };
+        Ok(at(&self.program).join(format!("{generation}-{id}")))
+    }
+
+    // The final writer must have verified the outgoing directory, even
+    // on a host where the person changes accounts before the first run.
+    fn original(&self, saved: &Record) -> Result<(u64, u64)> {
+        let dir = directory(&self.path(false)?, false)?;
+        check_copy(&dir, self.change.provider, saved, None)?;
+        node(&dir)
+    }
+
+    fn root(&self, selection: &Publication) -> Result<File> {
+        let dir = directory(&self.path(true)?, false)?;
+        if node(&dir)? != selection.root || node(&open_program(self.change.provider, false)?)? != node(&self.program)? {
+            return Err(Stale);
+        }
+        Ok(dir)
+    }
+
+    // Pin an empty directory before writing any files. Only this exact
+    // intent may finish building it after an interruption.
+    pub(crate) fn prepare(&self, pool: &Shared) -> Result<bool> {
+        let c = &self.change;
+        let phase = c.step(pool, |slot, old, _| {
+            if let Some(previous) = slot.as_ref().filter(|s| s.change == *c) {
+                return Ok(previous.phase);
+            }
+            let source = self.original(old)?;
+            if slot.as_ref().is_some_and(|prior| prior.root != source) {
+                return Err(Stale);
+            }
+            let dir = directory(&self.path(true)?, true)?;
+            if fs::read_dir(at(&dir)).map_err(|_| Store)?.next().is_some() {
+                return Err(Stale);
+            }
+            self.program.sync_all().map_err(|_| Store)?;
+            directory(&olo_xdg::config_dir().join("managed"), false)?.sync_all().map_err(|_| Store)?;
+            *slot = Some(Publication { change: c.clone(), phase: Phase::Building, source, root: node(&dir)?, settings: [None; 2] });
+            Ok(Phase::Building)
+        })?;
+        if matches!(phase, Phase::Published | Phase::Retiring | Phase::Ready) {
+            self.complete(pool)?;
+            return Ok(false);
+        }
+        c.step(pool, |slot, old, incoming| {
+            let state = slot.as_mut().filter(|s| s.change == *c && !s.published()).ok_or(Stale)?;
+            let root = self.root(state)?;
+            if self.original(old)? != state.source {
+                return Err(Stale);
+            }
+            let dir = files(&root, c.provider, state.phase == Phase::Building)?;
+            let settings = staged_settings(&root, c.provider)?;
+            if state.phase != Phase::Building {
+                check_copy(&root, c.provider, incoming, Some(&c.operation))?;
+                if state.phase == Phase::Reverted {
+                    if state.settings != settings {
+                        return Err(Stale);
+                    }
+                    // The caller must check the repaired files again.
+                    state.phase = Phase::Staged;
+                    return Ok(true);
+                }
+            }
+            // Rebuild only the unpublished files in this pinned directory.
+            // A different sign-in, link or unknown file needs repair.
+            let (auth, metadata) = names(c.provider);
+            let stage = |dir: &File, name, value: &serde_json::Value| {
+                if present(&at(dir).join(name))? && read(dir, name)? != Zeroizing::new(serde_json::to_vec(value).map_err(|_| Invalid)?) {
+                    return Err(Stale);
+                }
+                write(dir, name, value)
+            };
+            stage(&dir, auth, &incoming.auth)?;
+            if let Some(name) = metadata {
+                stage(&dir, name, incoming.metadata.as_ref().ok_or(Invalid)?)?;
+            }
+            stage(&root, ".revision", &serde_json::json!({"operation":c.operation,"revision":incoming.revision}))?;
+            for (name, hash) in [settings_file(c.provider), ".armada-status"].into_iter().zip(settings) {
+                if hash.is_some() {
+                    fs::remove_file(at(&dir).join(name)).map_err(|_| Store)?;
+                }
+            }
+            state.phase = Phase::Staged;
+            state.settings = [None; 2];
+            check_copy(&root, c.provider, incoming, Some(&c.operation))?;
+            staged_settings(&root, c.provider)?;
+            Ok(true)
+        })
+    }
+
+    pub(crate) fn publish(&self, pool: &Shared) -> Result<()> {
+        let c = &self.change;
+        c.step(pool, |slot, old, incoming| {
+            let state = slot.as_mut().filter(|s| s.change == *c && s.phase == Phase::Staged).ok_or(Stale)?;
+            if self.original(old)? != state.source {
+                return Err(Stale);
+            }
+            let root = self.root(state)?;
+            check_copy(&root, c.provider, incoming, Some(&c.operation))?;
+            state.settings = staged_settings(&root, c.provider)?;
+            state.phase = Phase::Published;
+            Ok(())
+        })
+    }
+
+    fn complete(&self, pool: &Shared) -> Result<()> {
+        self.verify(pool)?;
+        self.retire(pool)
+    }
+
+    pub(crate) fn verify(&self, pool: &Shared) -> Result<()> {
+        let c = &self.change;
+        // First reopen both the sealed pointer and its directory. Roll
+        // back only the pointer while the old files are still intact.
+        c.step(pool, |slot, old, incoming| {
+            let state = slot.as_mut().filter(|s| s.change == *c && s.published()).ok_or(Stale)?;
+            let verify = || {
+                let root = self.root(state)?;
+                check_copy(&root, c.provider, incoming, Some(&c.operation))?;
+                if !state.ready() && staged_settings(&root, c.provider)? != state.settings {
+                    return Err(Stale);
+                }
+                if state.phase == Phase::Published && self.original(old)? != state.source {
+                    return Err(Stale);
+                }
+                Ok(())
+            };
+            let verified = verify();
+            if state.phase == Phase::Published {
+                state.phase = if verified.is_ok() { Phase::Retiring } else { Phase::Reverted };
+            }
+            Ok(verified)
+        })?
+    }
+
+    pub(crate) fn retire(&self, pool: &Shared) -> Result<()> {
+        let c = &self.change;
+        c.step(pool, |slot, old, incoming| {
+            let state = slot.as_mut().filter(|s| s.change == *c && s.published()).ok_or(Stale)?;
+            if state.ready() {
+                return Ok(());
+            }
+            if state.phase != Phase::Retiring {
+                return Err(Stale);
+            }
+            let root = self.root(state)?;
+            check_copy(&root, c.provider, incoming, Some(&c.operation))?;
+            if staged_settings(&root, c.provider)? != state.settings {
+                return Err(Stale);
+            }
+            // Leave settings, the Claude profile and all transcripts in place.
+            let prior = directory(&self.path(false)?, false)?;
+            if node(&prior)? != state.source {
+                return Err(Stale);
+            }
+            let dir = files(&prior, c.provider, false)?;
+            let auth = at(&dir).join(names(c.provider).0);
+            if present(&auth)? {
+                check_copy(&prior, c.provider, old, None)?;
+                if node(&files(&prior, c.provider, false)?)? != node(&dir)? {
+                    return Err(Stale);
+                }
+                fs::remove_file(auth).map_err(|_| Store)?;
+            }
+            dir.sync_all().map_err(|_| Store)?;
+            state.phase = Phase::Ready;
+            Ok(())
+        })
+    }
+}
+
+fn switch(pool: &Shared, mut stream: UnixStream, change: Switch) -> io::Result<()> {
+    let install = match Installation::open(change) {
+        Ok(install) => install,
+        Err(error) => return reply(&mut stream, Err(error)),
+    };
+    let result = match install.prepare(pool) {
+        Ok(true) => {
+            writeln!(stream, r#"{{"managed":"staged"}}"#)?;
+            stream.set_read_timeout(None)?;
+            let mut command = [0];
+            stream.read_exact(&mut command)?;
+            if command != *b"P" {
+                return reply(&mut stream, Err(Invalid));
+            }
+            install.publish(pool).and_then(|()| install.complete(pool))
+        }
+        Ok(false) => Ok(()),
+        Err(error) => Err(error),
+    };
+    drop(install);
+    reply(&mut stream, result)
+}
+
 // This request never goes through answer(), which also serves forwarded
 // requests. The kernel must name the process listening for this account.
 #[derive(Deserialize)]
@@ -440,6 +774,8 @@ pub(crate) enum Request {
     Manage { run: Run },
     Check { run: Run },
     Login { provider: Provider, operation: String },
+    NativeRoster { provider: Provider },
+    NativeSwitch { change: Switch },
 }
 
 fn peer(stream: &UnixStream) -> Option<i32> {
@@ -475,16 +811,24 @@ fn reply(socket: &mut UnixStream, result: Result<()>) -> io::Result<()> {
 
 pub(crate) fn serve(pool: &Shared, mut stream: UnixStream, request: Request) -> io::Result<()> {
     let provider = match &request {
+        Request::NativeSwitch { change } => change.provider,
         Request::Manage { run } | Request::Check { run } => run.provider,
-        Request::Login { provider, .. } => *provider,
+        Request::Login { provider, .. } | Request::NativeRoster { provider } => *provider,
     };
     if !super::holds().contains(&(provider, super::Hold::Managed)) || !verified(&stream) {
         return reply(&mut stream, Err(Invalid));
     }
     let (run, check) = match request {
+        Request::NativeSwitch { change } => return switch(pool, stream, change),
         Request::Manage { run } => (run, false),
         Request::Check { run } => (run, true),
         Request::Login { provider, operation } => return login::serve(pool, stream, provider, operation),
+        Request::NativeRoster { provider } => {
+            return match Account::roster(pool, provider) {
+                Ok(roster) => writeln!(stream, "{roster}"),
+                Err(error) => reply(&mut stream, Err(error)),
+            };
+        }
     };
     let requested = run.id.clone();
     let writer = match Writer::start(pool, run, check, true) {

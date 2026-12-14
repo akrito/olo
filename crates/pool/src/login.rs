@@ -131,11 +131,11 @@ impl Login {
                     self.offered = Some(offered);
                     return Ok(b'?');
                 }
-                Account { id: &id, ..account }.commit(pool, &self.operation, Some(&previous), next)?;
+                Account { id: &id, ..account }.commit(pool, &self.operation, Save::Replace(&previous), next)?;
             }
             Match::New => {
                 if self.offered.is_some() { return Err(Stale) }
-                account.commit(pool, &self.operation, None, next)?;
+                account.commit(pool, &self.operation, Save::First, next)?;
             }
         }
         Ok(b'A')

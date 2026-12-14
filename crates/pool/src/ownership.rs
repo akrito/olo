@@ -43,12 +43,18 @@ struct Program {
     generation: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pending: Option<Pending>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    selection: Option<managed::Publication>,
     parked: Vec<String>,
 }
 
 impl Program {
+    fn switching(&self) -> bool {
+        self.selection.as_ref().is_some_and(|state| !state.ready())
+    }
+
     fn initial(p: Provider) -> Self {
-        Self { mode: if p.is_served() { Mode::TokenPool } else { Mode::Direct }, generation: 0, pending: None, parked: Vec::new() }
+        Self { mode: if p.is_served() { Mode::TokenPool } else { Mode::Direct }, generation: 0, pending: None, selection: None, parked: Vec::new() }
     }
 }
 
@@ -115,19 +121,27 @@ impl Drop for Document {
 
 impl Document {
     fn program(&self, p: Provider) -> Result<Program, Hold> {
-        let Some(value) = self.programs.get(&p) else { return Ok(Program::initial(p)) };
+        self.program_accounts(p).map(|(row, _)| row)
+    }
+
+    fn program_accounts(&self, p: Provider) -> Result<(Program, Option<native::Accounts>), Hold> {
+        let Some(value) = self.programs.get(&p) else { return Ok((Program::initial(p), None)) };
         // Never keep native sign-ins in LOCAL. Older builds reject the
         // extra field and hold only this program.
         let mut fields = value.clone();
-        if let Some(records) = fields.as_object_mut().and_then(|m| m.remove("native")) {
-            native::Accounts::decode(p, records).map_err(|_| Hold::Unknown)?;
-        }
+        let native = fields.as_object_mut().and_then(|m| m.remove("native"));
+        let accounts = native.map(|records| native::Accounts::decode(p, records)).transpose().map_err(|_| Hold::Unknown)?;
         let row: Program = serde_json::from_value(fields).map_err(|_| Hold::Unknown)?;
         let supported = |mode| mode == Mode::AccountPool || mode == Program::initial(p).mode;
         if row.generation == 0 || !supported(row.mode) || row.pending.as_ref().is_some_and(|c| c.id.is_empty() || c.target == row.mode || !supported(c.target)) {
             return Err(Hold::Unknown);
         }
-        Ok(row)
+        if let Some(selection) = &row.selection
+            && (row.pending.is_some() || row.mode != Mode::AccountPool || !selection.valid(p, row.generation, accounts.as_ref().ok_or(Hold::Unknown)?))
+        {
+            return Err(Hold::Unknown);
+        }
+        Ok((row, accounts))
     }
 }
 
@@ -285,7 +299,7 @@ impl Change {
             Some(c) => self.generation.checked_add(1) == Some(row.generation) && c.id == self.id && c.target == self.target,
             None => self.generation == row.generation && self.target != row.mode,
         };
-        if !matches || self.id.is_empty() || !(self.target == Mode::AccountPool || self.target == Program::initial(p).mode) {
+        if row.switching() || !matches || self.id.is_empty() || !(self.target == Mode::AccountPool || self.target == Program::initial(p).mode) {
             return Err(stale.into());
         }
         Ok((doc, row))
@@ -316,6 +330,7 @@ impl Change {
             |store, (mut doc, mut row)| {
                 if row.pending.is_none() {
                     row.generation = row.generation.checked_add(1).ok_or("The pool’s ownership generation is exhausted.")?;
+                    row.selection = None;
                     row.pending = Some(Pending { id: self.id.clone(), target: self.target, phase: Phase::Draining });
                     self.save(store, &mut doc, &row)?;
                 }

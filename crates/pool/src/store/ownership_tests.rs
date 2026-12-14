@@ -463,7 +463,7 @@ fn another_program_can_change_without_losing_a_native_record() {
     let native = json!({
         "active": "0000000000000001",
         "records": {"0000000000000001": {
-            "revision": 1, "operation": "save-sam",
+            "revision": 7, "operation": "save-sam",
             "auth": {
                 "auth_method": "consumer", "id_token_email": "sam@example.invalid",
                 "token": {"access_token": "fictional access", "refresh_token": "fictional refresh",
@@ -479,6 +479,9 @@ fn another_program_can_change_without_losing_a_native_record() {
     assert!(ownership::admit(Provider::Antigravity).is_err());
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let pool = Shared::new(Saved::default(), Some(store), Upstreams::fake(&format!("http://{}", listener.local_addr().unwrap())), || {});
+    let list = ownership::native::Account::roster(&pool, Provider::Antigravity).unwrap();
+    assert!(list == json!({"managed":"ok","generation":1,"active":"0000000000000001",
+        "accounts":[{"id":"0000000000000001","sign_in":7,"revision":7}]}));
     let change = Change { provider: Provider::Codex, generation: 0, id: "first".into(), target: Mode::AccountPool };
     change.begin(&pool).unwrap();
     change.finish(&pool).unwrap();

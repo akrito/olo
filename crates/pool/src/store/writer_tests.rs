@@ -147,6 +147,8 @@ fn a_forwarded_request_cannot_install_a_sign_in() {
     };
     if case == "forward" {
         assert!(!send(&request).0, "a forwarding client acquired a writer");
+        assert!(!send(&json!({"do":"native_roster","provider":"codex"})).0, "a forwarding client read the account list");
+        assert!(!send(&switch_request()).0, "a forwarding client started an account change");
         assert!(!send(&json!({"do":"check","run":run(SAM)})).0, "a forwarding client acquired a check");
         return;
     }
@@ -377,6 +379,13 @@ fn adding_or_replacing_does_not_move_a_running_conversation() {
         s.shutdown(std::net::Shutdown::Write).unwrap();
         assert_eq!(s.read(&mut [0]).unwrap(), 0);
     };
+    let roster = || {
+        let socket = send(json!({"do":"native_roster","provider":"agy"}));
+        let line = crate::host::read_said(&socket, HANG_GUARD).unwrap();
+        assert!(!line.contains("fictional") && !line.contains("example.invalid"));
+        serde_json::from_str::<Value>(&line).unwrap()
+    };
+    assert!(roster() == json!({"managed":"ok","generation":3,"active":null,"accounts":[]}));
     let folder = olo_xdg::config_dir().join("managed/agy");
     let token = ".gemini/antigravity-cli/antigravity-oauth-token";
     let stage = |id: &str| folder.join(format!(".login-{id}"));
@@ -444,7 +453,8 @@ fn adding_or_replacing_does_not_move_a_running_conversation() {
     assert!(KIM.active(&pool).unwrap().auth == rotated);
     step(&mut live, b"C", b'B');
     end(live);
-    let standby = Target { id: "0000000000000006", ..KIM };
+    // The newer account sorts first by ID. Equal quota must still favour the first one saved.
+    let standby = Target { id: "0000000000000002", ..KIM };
     let mut ana = agy();
     ana["id_token_email"] = "ana@example.invalid".into();
     ana["token"]["refresh_token"] = "fictional spare".into();
@@ -489,6 +499,11 @@ fn adding_or_replacing_does_not_move_a_running_conversation() {
     end(confirm);
     assert!(standby.read(&pool).unwrap().auth == ana);
     assert_eq!(standby.read(&pool).unwrap().revision, 3);
+    // Kim renewed the same sign-in. Ana confirmed a different one after a renewal.
+    assert!(roster() == json!({"managed":"ok","generation":3,"active":KIM.id,"accounts":[
+        {"id":KIM.id,"sign_in":1,"revision":2},
+        {"id":standby.id,"sign_in":3,"revision":3}
+    ]}));
     assert!(KIM.active(&pool).unwrap().auth == rotated);
     assert_eq!(fs::read_to_string(transcript).unwrap(), "Kim is still working");
     run_socket.write_all(b"F").unwrap();
@@ -520,4 +535,210 @@ fn adding_or_replacing_does_not_move_a_running_conversation() {
     assert!(Target { id: operation, ..SAM }.active(&pool).unwrap().auth == codex());
     listener.set_nonblocking(true).unwrap();
     assert!(matches!(listener.accept(), Err(e) if e.kind() == ErrorKind::WouldBlock));
+}
+
+const OTHER: Target = Target { id: "0000000000000009", ..KIM };
+
+fn switch_request() -> Value {
+    json!({"do":"native_switch","change":{
+        "provider":"agy","operation":"000000000000000a","generation":3,
+        "from":{"id":KIM.id,"sign_in":1,"revision":1},
+        "to":{"id":OTHER.id,"sign_in":1,"revision":1}
+    }})
+}
+
+fn two_accounts(pool: &Shared) -> Value {
+    let mut ana = agy();
+    ana["id_token_email"] = "ana@example.invalid".into();
+    ana["token"]["refresh_token"] = "fictional spare".into();
+    KIM.save(pool, "kim", None, agy(), None).unwrap();
+    OTHER.save(pool, "ana", None, ana.clone(), None).unwrap();
+    ana
+}
+
+#[test]
+#[ignore = "live: private account change under the real writer lease"]
+fn only_the_staged_generation_can_replace_the_active_account() {
+    if std::env::var_os("POOL_TEST_CASE").is_none() {
+        return isolated("native_tests::writer_tests::only_the_staged_generation_can_replace_the_active_account", "socket");
+    }
+    let pool = pool();
+    let ana = two_accounts(&pool);
+    let writer = Writer::open(&pool, run(KIM)).unwrap();
+    let old = writer.path();
+    fs::write(old.join("history"), "Kim's earlier conversation").unwrap();
+    let new = old.with_file_name(format!("4-{}", OTHER.id));
+    let token = ".gemini/antigravity-cli/antigravity-oauth-token";
+    let _daemon = UnixListener::bind(std::env::var_os("OLO_ARMADA_SOCK").unwrap()).unwrap();
+    let addr = std::env::temp_dir().join("pool.sock");
+    crate::host::serve_at(pool.clone(), addr.clone()).unwrap();
+    let ask = |change: &Value, state: &str| {
+        let mut stream = UnixStream::connect(&addr).unwrap();
+        writeln!(stream, "{change}").unwrap();
+        let reply = crate::host::read_said(&stream, HANG_GUARD).unwrap();
+        assert!(!reply.contains("fictional") && !reply.contains("example.invalid"));
+        assert!(serde_json::from_str::<Value>(&reply).unwrap()["managed"] == state, "expected {state}");
+        stream
+    };
+    let change = switch_request();
+    drop(ask(&change, "busy"));
+    writer.finish(&pool).unwrap();
+    drop(writer);
+    for field in ["sign_in", "revision"] {
+        for side in ["from", "to"] {
+            let mut stale = change.clone();
+            stale["change"][side][field] = 2.into();
+            drop(ask(&stale, "conflict"));
+        }
+    }
+    assert!(!new.exists());
+    let mut installing = ask(&change, "staged");
+    assert!(matches!(Writer::open(&pool, run(KIM)), Err(Failure::Busy)));
+    assert!(ownership_bytes()["programs"]["agy"]["native"]["active"] == KIM.id);
+    assert!(!new.join("history").exists());
+    assert_eq!(fs::metadata(&new).unwrap().mode() & 0o777, 0o700);
+    assert_eq!(fs::metadata(new.join(token)).unwrap().mode() & 0o777, 0o600);
+    assert!(fs::read(new.join(token)).unwrap() == serde_json::to_vec(&ana).unwrap());
+    drop(ask(&change, "busy"));
+    installing.write_all(b"P").unwrap();
+    assert!(crate::host::read_said(&installing, HANG_GUARD).unwrap().contains("\"ok\""));
+    drop(ask(&change, "ok"));
+    assert!(!old.join(token).exists());
+    assert_eq!(fs::read_to_string(old.join("history")).unwrap(), "Kim's earlier conversation");
+    assert!(KIM.active(&pool).is_err());
+    let next = Target { generation: 4, ..OTHER };
+    assert!(next.active(&pool).unwrap().auth == ana);
+    let next_writer = Writer::open(&pool, run(next)).unwrap();
+    assert_eq!(next_writer.path(), new);
+    next_writer.finish(&pool).unwrap();
+}
+
+#[test]
+#[ignore = "live: reopen a private pool across each side of the active pointer write"]
+fn a_restart_checks_the_pointer_before_retiring_the_old_files() {
+    use crate::ownership::managed::Installation;
+    let name = "native_tests::writer_tests::a_restart_checks_the_pointer_before_retiring_the_old_files";
+    let Ok(case) = std::env::var("POOL_TEST_CASE") else { return isolated(name, "default") };
+    let next = Target { generation: 4, ..OTHER };
+    let install = || Installation::open(serde_json::from_value(switch_request()["change"].clone()).unwrap()).unwrap();
+    let fail_write = || crate::store::tests::WRITE_ERRORS.with(|errors| errors.borrow_mut().push(ErrorKind::PermissionDenied));
+    let restart = |case: &str| {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child.args(["--ignored", "--exact", &format!("store::ownership_tests::{name}")]).env("POOL_TEST_CASE", case);
+        run_child(&mut child, name);
+    };
+    let token = ".gemini/antigravity-cli/antigravity-oauth-token";
+    let program = olo_xdg::config_dir().join("managed/agy");
+    let old = program.join(format!("3-{}", KIM.id)).join(token);
+    let new = program.join(format!("4-{}", OTHER.id)).join(token);
+    if case == "default" {
+        let pool = pool();
+        two_accounts(&pool);
+        let writer = Writer::open(&pool, run(KIM)).unwrap();
+        writer.finish(&pool).unwrap();
+        drop(writer);
+        assert!(install().prepare(&pool).unwrap());
+        assert!(old.exists() && new.exists());
+        write_private(&new.with_file_name("settings.json"), b"{}").unwrap();
+        drop(pool);
+        return restart("unpublished");
+    }
+    let (store, saved) = Store::open().unwrap();
+    let pool = open(store, saved);
+    assert!(Writer::open(&pool, run(KIM)).is_err());
+    assert!(Writer::open(&pool, run(next)).is_err());
+    let step = install();
+    match case.as_str() {
+        "unpublished" => {
+            assert!(step.prepare(&pool).unwrap());
+            assert!(!new.with_file_name("settings.json").exists());
+            let before = ownership_bytes();
+            fail_write();
+            assert!(matches!(step.publish(&pool), Err(Failure::Store)));
+            assert!(ownership_bytes() == before && old.exists());
+            step.publish(&pool).unwrap();
+            assert!(ownership_bytes()["programs"]["agy"]["native"]["active"] == OTHER.id);
+            assert!(old.exists());
+            drop(step);
+            drop(pool);
+            restart("published");
+        }
+        "published" => {
+            let original = fs::read(&new).unwrap();
+            replace(&new, &agy());
+            assert!(matches!(step.prepare(&pool), Err(Failure::Stale)));
+            let row = &ownership_bytes()["programs"]["agy"];
+            assert!(row["generation"] == 3 && row["native"]["active"] == KIM.id);
+            assert!(old.exists() && fs::read(&new).unwrap() != original);
+            assert!(step.prepare(&pool).is_err());
+            write_private(&new, &original).unwrap();
+            assert!(step.prepare(&pool).unwrap());
+            step.publish(&pool).unwrap();
+            step.verify(&pool).unwrap();
+            fail_write();
+            assert!(matches!(step.retire(&pool), Err(Failure::Store)));
+            assert!(!old.exists() && new.exists());
+            drop(step);
+            drop(pool);
+            restart("retired");
+        }
+        "retired" => {
+            assert!(!step.prepare(&pool).unwrap());
+            let done = ownership_bytes();
+            assert!(!step.prepare(&pool).unwrap());
+            assert!(done == ownership_bytes() && !old.exists());
+            drop(step);
+            let writer = Writer::open(&pool, run(next)).unwrap();
+            writer.finish(&pool).unwrap();
+        }
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+#[ignore = "live: an independent edit in a private managed folder"]
+fn a_staged_change_cannot_publish_over_an_independent_edit() {
+    use crate::ownership::managed::Installation;
+    if std::env::var_os("POOL_TEST_CASE").is_none() {
+        return isolated("native_tests::writer_tests::a_staged_change_cannot_publish_over_an_independent_edit", "default");
+    }
+    let pool = pool();
+    two_accounts(&pool);
+    let writer = Writer::open(&pool, run(KIM)).unwrap();
+    let old = writer.path();
+    writer.finish(&pool).unwrap();
+    drop(writer);
+    let next = old.with_file_name(format!("4-{}", OTHER.id));
+    let change = switch_request()["change"].clone();
+    let install = Installation::open(serde_json::from_value(change.clone()).unwrap()).unwrap();
+    let missing = old.with_extension("moved");
+    fs::rename(&old, &missing).unwrap();
+    assert!(install.prepare(&pool).is_err());
+    assert!(!next.exists());
+    fs::rename(&missing, &old).unwrap();
+    assert!(install.prepare(&pool).unwrap());
+    let staged = ownership_bytes();
+    let settings = next.join(".gemini/antigravity-cli/settings.json");
+    symlink(old.join(".revision"), &settings).unwrap();
+    assert!(install.publish(&pool).is_err());
+    fs::remove_file(&settings).unwrap();
+    let moved = next.with_extension("elsewhere");
+    fs::rename(&next, &moved).unwrap();
+    fs::create_dir(&next).unwrap();
+    fs::set_permissions(&next, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(matches!(install.publish(&pool), Err(Failure::Stale)));
+    fs::remove_dir(&next).unwrap();
+    fs::rename(&moved, &next).unwrap();
+    let token = old.join(".gemini/antigravity-cli/antigravity-oauth-token");
+    let mut rotated = agy();
+    rotated["token"]["refresh_token"] = "fictional renewal".into();
+    replace(&token, &rotated);
+    assert!(matches!(install.publish(&pool), Err(Failure::Stale)));
+    drop(install);
+    let mut other = change;
+    other["operation"] = "000000000000000e".into();
+    let another = Installation::open(serde_json::from_value(other).unwrap()).unwrap();
+    assert!(matches!(another.prepare(&pool), Err(Failure::Stale)));
+    assert!(ownership_bytes() == staged);
+    assert!(fs::read(token).unwrap() == serde_json::to_vec(&rotated).unwrap());
 }
