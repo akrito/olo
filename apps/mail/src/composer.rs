@@ -662,7 +662,13 @@ fn upload(d: &Draft, account: Option<&Account>, store: &Store) -> Result<Uploade
     let mut s = olo_mail::Session::open(account, &auth)?;
     // (In its own mailbox, the Drafts it was put in: another may be
     // Drafts now: Astra's review.)
-    let replacing = d.server.as_ref().filter(|old| account.is(&old.account)).map(|old| Replacing { folder: old.folder.clone(), uid: old.uid, validity: old.validity, key: old.key.clone() });
+    let replacing = d.server.as_ref().filter(|old| account.is(&old.account)).map(|old| Replacing {
+        folder: old.folder.clone(),
+        uid: old.uid,
+        validity: old.validity,
+        key: old.key.clone(),
+        reach: old.reach.clone(),
+    });
     let put = olo_mail::sync::append_in(&mut s, account, store, Role::Drafts, &raw, &["\\Draft", "\\Seen"], replacing.as_ref());
     s.close();
     let put = put?;
@@ -692,6 +698,12 @@ fn let_go(old: &OnServer, store: &Store) -> Result<(), String> {
     let account = account_of(&old.account).ok_or_else(|| olo_kit::words::tr("the account it was saved in isn’t set up any more").to_owned())?;
     let auth = olo_mail::auth_of(&account)?;
     let mut s = olo_mail::Session::open(&account, &auth)?;
+    // (Put on a server the account was moved from: left there, its
+    // numbers maybe another's draft here; nothing more to do.)
+    if old.reach.as_deref() != s.reach() {
+        s.close();
+        return Ok(());
+    }
     let r = olo_mail::sync::act_in(&mut s, &account, store, &olo_mail::sync::Act::Delete { folder: old.folder.clone(), validity: old.validity, uids: vec![old.uid] });
     s.close();
     store.forget_body(&old.account, &old.key);
@@ -1118,7 +1130,7 @@ mod tests {
         assert!(o.text.contains("wrote:\n> Could you send the diagrams?"), "{}", o.text);
         let all = Opening::reply(&accounts, 0, &m, How::ReplyAll, "k".into(), None, 1_795_516_200, false);
         assert_eq!(all.cc, "Mary <mary@somerville.example>");
-        let src = OnServer { account: accounts[0].id(), folder: "INBOX".into(), uid: 1, validity: 7, key: "k".into() };
+        let src = OnServer { account: accounts[0].id(), folder: "INBOX".into(), uid: 1, validity: 7, key: "k".into(), reach: None };
         let f = Opening::reply(&accounts, 1, &m, How::Forward, "k".into(), Some(src.clone()), 1_795_516_200, false);
         assert!(f.subject == "Fwd: Design review" && f.to.is_empty() && f.text.contains("Forwarded message") && f.answers.is_none());
         assert_eq!((f.from, f.forwards), (Some(1), Some(src)), "from the other account, its attachments still the message's own account's");

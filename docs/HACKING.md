@@ -31651,10 +31651,16 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   password typed only where the hosts, ports, security, trusted
   certificates and user names are the saved ones
   (`Servers::same_sign_in`, else `Saving::Again`). It keeps a typed
-  password under a new name, writes the list and syncs its folder, and
-  lets go of the last version's password only then (the list not
-  written, the new one is taken out again, and either failure is
-  said). `remove_imap_account` writes the list without the account
+  password under a new name (the save's revision drawn first, so a
+  failed draw leaves nothing in the keyring), writes the list and syncs
+  its folder, and lets go of the last version's password only then
+  (the list not written, the new one is taken out again, and either
+  failure is said). `save_imap_accounts` tells a failure before the
+  rename (`Unwritten::Not`, the list as it was) from one syncing the
+  folder after it (`Unwritten::Unsure`, the new list in place): then
+  every password either list names is kept and `Saving::Unsure` says
+  so. Preferences' Remove confirmation keeps the revision shown when it
+  was asked. `remove_imap_account` writes the list without the account
   first, then takes its password out; `Saving::Leftover` says the
   account is gone but its password is still in the keyring. Each endpoint has its `Security`: IMAP is TLS on 993,
   never STARTTLS (it has been attacked too often to be worth keeping);
@@ -31670,16 +31676,26 @@ out to), each part tested by itself (`jato test -p olo-mail`):
   beside the account's files (`Store::keep_reach`) and forgets what it
   kept when it changes, and the app and the service start the account's
   worker and watches again then. A session carries the reach it opened
-  (`Session::reach`): a sync checks it against the account's reach now
-  before it touches what's kept, and every write of a sync, an action,
+  (`Session::reach`): `Store::keep_reach` checks it against the
+  account's reach now inside the account's lock, before it touches
+  what's kept, forgets a cache with another mark or none, and writes the
+  mark in one step; every write of a sync, an action,
   a search, an append or a body goes through `Store::lock_at`, which
   holds the account and refuses once the store's mark has moved on.
-  `Store::keep_reach` changes the mark under the same lock, and
-  `Store::load` shows an IMAP account's mail only where the mark is
-  its reach now. Each watch's messages carry the reach they began
+  `Store::load` shows an IMAP account's mail only where its reach is
+  read, the lock held and the mark the same. Each watch's messages carry the reach they began
   with, and the app and the service drop those of a reach no longer
-  current; a worker is bound to the reach it began with, and answers
-  every job with an error once the account has moved. A message sent
+  current. A worker and a watch are started with the reach their
+  starter read (`Worker::start`, `Live::start`): a session that opens
+  anywhere else is let go of, and a worker answers every job with an
+  error once the account has moved. The window takes a worker's
+  answers to a read or a job only while the account still reaches what
+  it did when it asked (`Msg::Bound`; else they come as gone wrong),
+  and lets go of every message read whole when an account moves. A
+  draft's copy on a server (`OnServer::reach`, `Replacing::reach`) is
+  let go of only on that server, and a retried filing in Sent only
+  through the saved version that sent it (`Job::Append::through`,
+  `Session::secret`). A message sent
   is put in Sent only through the saved version it was sent through
   (`Filing::secret`, `Filing::reach`), and never sent again. `try_servers` signs in to both and
   lists the mailboxes, nothing sent, and hears a stop flag between its

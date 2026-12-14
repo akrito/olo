@@ -29973,3 +29973,9 @@ le compte a été déplacé vers un autre serveur depuis l’envoi
 
 A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
 Un message envoyé n’a pas pu être placé dans Envoyés : le compte a été déplacé vers un autre serveur depuis l’envoi.
+
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+Le compte est supprimé, mais Olo n’a pas pu s’en assurer sur le disque. {}
+
+the account was moved to another server
+le compte a été déplacé vers un autre serveur

@@ -876,6 +876,13 @@ impl View for ImapDialog {
                 self.problem(Some(Field::Password), words::tr("Type the account’s password."), words::tr("Its password isn’t in the keyring. Edit the account and type it again."));
             }
             DialogMsg::Tried(_, Some(Err(refused))) if refused.failed().trouble == Trouble::Stopped => {}
+            // (Saved and read from now on, its sync to disk unsure: said in
+            // the log, the account as saved.)
+            DialogMsg::Kept(Err(servers::Saving::Unsure(e))) => {
+                tracing::warn!("mail accounts: {e}");
+                self.password.update(cx, |f, cx| f.clear_secret(cx));
+                cx.close_window();
+            }
             DialogMsg::Kept(Ok(())) => {
                 self.password.update(cx, |f, cx| f.clear_secret(cx));
                 cx.close_window();

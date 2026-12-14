@@ -602,6 +602,9 @@ pub struct Session {
     socket: TcpStream,
     /// What it reaches, as opened ([`Session::reach`]).
     reach: Option<String>,
+    /// The saved version of the account it signed in as
+    /// ([`Session::secret`]).
+    secret: Option<String>,
     /// The last command's tagged answer where it wasn't OK, the server's
     /// own words: kept apart from this side's errors, so a sign-in
     /// refused is said by its codes alone ([`Session::refusal`]).
@@ -890,8 +893,10 @@ impl Session {
         // last one's server.)
         let servers = servers::servers_for(account, &auth)?;
         let user = if account.provider == Provider::Imap { servers.username.clone() } else { account.address.clone() };
+        let secret = if let Auth::Saved(key, _) = &auth { Some(key.clone()) } else { None };
         let mut s = Session::signed_in(&Server::Remote(servers.imap.clone()), &user, auth.for_provider(account.provider), &whose(account))?;
         s.reach = servers::reach_of(account, &servers);
+        s.secret = secret;
         s.select_inbox()?;
         Ok(s)
     }
@@ -900,6 +905,12 @@ impl Session {
     /// was opened: what it reads is kept as that server's.
     pub fn reach(&self) -> Option<&str> {
         self.reach.as_deref()
+    }
+
+    /// The saved version of the account it signed in as: its password's
+    /// name in the keyring ([`Auth::Saved`]); None for any other sign-in.
+    pub fn secret(&self) -> Option<&str> {
+        self.secret.as_deref()
     }
 
     /// [`Session::open`] at `server`.
@@ -1156,6 +1167,7 @@ impl Session {
             stream: BufReader::new(raw),
             socket,
             reach: None,
+            secret: None,
             refused: None,
             tag: 0,
             uid_next: 0,

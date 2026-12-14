@@ -148,11 +148,14 @@ pub fn run() -> std::process::ExitCode {
                     let (send, told, reach) = (tx.clone(), id.clone(), reaches.get(&id).cloned().flatten());
                     lives.insert(
                         id.clone(),
-                        Live::start(a.clone(), store.clone(), move |t| {
-                            let _ = send.send(Ev::Told(told.clone(), reach.clone(), t));
+                        Live::start(a.clone(), store.clone(), reach.clone(), {
+                            let reach = reach.clone();
+                            move |t| {
+                                let _ = send.send(Ev::Told(told.clone(), reach.clone(), t));
+                            }
                         }),
                     );
-                    workers.insert(id, Worker::start(a.clone(), store.clone()));
+                    workers.insert(id, Worker::start(a.clone(), store.clone(), reach));
                 }
             }
         }

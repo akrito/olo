@@ -29691,3 +29691,9 @@ the account was moved to another server since it was sent
 
 A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
 已寄出的郵件無法放入「寄件備份」：寄出後該帳號已移至另一台伺服器。
+
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+帳號已移除，但 Olo 無法確認已寫入磁碟。{}
+
+the account was moved to another server
+該帳號已移至另一台伺服器

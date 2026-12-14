@@ -175,22 +175,55 @@ pub fn imap_accounts() -> Vec<ImapAccount> {
     })
 }
 
+/// Why the list wasn't saved, or isn't known to be on disk.
+#[derive(Debug)]
+pub enum Unwritten {
+    /// Nothing changed: the list is as it was.
+    Not(io::Error),
+    /// The new list is in place, and read from now on, but its folder
+    /// couldn't be synced: after a crash the old one may come back.
+    Unsure(io::Error),
+}
+
+impl std::fmt::Display for Unwritten {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Unwritten::Not(e) => write!(f, "{e}"),
+            Unwritten::Unsure(e) => write!(f, "it was saved, but couldn’t be made sure on disk ({e})"),
+        }
+    }
+}
+
+impl From<Unwritten> for io::Error {
+    fn from(u: Unwritten) -> io::Error {
+        match u {
+            Unwritten::Not(e) | Unwritten::Unsure(e) => e,
+        }
+    }
+}
+
 /// The IMAP accounts are these: written whole to a new file of its own
 /// beside the list (made by this call alone, never one already there),
-/// flushed to disk, then put in its place in one step.
-pub fn save_imap_accounts(accounts: &[ImapAccount]) -> io::Result<()> {
+/// flushed to disk, then put in its place in one step, and that step
+/// synced. A failure before the rename leaves the list as it was
+/// ([`Unwritten::Not`]); one after it, the new list in place
+/// ([`Unwritten::Unsure`]).
+pub fn save_imap_accounts(accounts: &[ImapAccount]) -> Result<(), Unwritten> {
     let path = path();
     let dir = path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
-    std::fs::create_dir_all(&dir)?;
-    let bytes = serde_json::to_vec_pretty(accounts).map_err(io::Error::other)?;
-    let mut tmp = tempfile::Builder::new().prefix(".mail-imap.").suffix(".json").tempfile_in(&dir)?;
-    io::Write::write_all(&mut tmp, &bytes)?;
-    tmp.as_file().sync_all()?;
-    tmp.persist(&path).map_err(|e| e.error)?;
+    let before = || -> io::Result<tempfile::NamedTempFile> {
+        std::fs::create_dir_all(&dir)?;
+        let bytes = serde_json::to_vec_pretty(accounts).map_err(io::Error::other)?;
+        let mut tmp = tempfile::Builder::new().prefix(".mail-imap.").suffix(".json").tempfile_in(&dir)?;
+        io::Write::write_all(&mut tmp, &bytes)?;
+        tmp.as_file().sync_all()?;
+        Ok(tmp)
+    };
+    let tmp = before().map_err(Unwritten::Not)?;
+    tmp.persist(&path).map_err(|e| Unwritten::Not(e.error))?;
     // (The rename itself on disk too, before anything that relies on the
     // new list, a password let go of, is done.)
-    std::fs::File::open(&dir)?.sync_all()?;
-    Ok(())
+    std::fs::File::open(&dir).and_then(|d| d.sync_all()).map_err(Unwritten::Unsure)
 }
 
 /// Why an account wasn't saved or removed.
@@ -210,6 +243,9 @@ pub enum Saving {
     /// The account is off the list, but its password couldn't be taken
     /// out of the keyring.
     Leftover(String),
+    /// The change is made (the new list in place and read), but couldn't
+    /// be made sure on disk: every password either list names is kept.
+    Unsure(String),
 }
 
 impl std::fmt::Display for Saving {
@@ -218,7 +254,7 @@ impl std::fmt::Display for Saving {
             Saving::Taken(address) => write!(f, "{address} is set up already"),
             Saving::Stale => f.write_str("the account was changed or removed elsewhere"),
             Saving::Again => f.write_str("the servers changed, and no password was typed"),
-            Saving::Failed(why) | Saving::Leftover(why) => f.write_str(why),
+            Saving::Failed(why) | Saving::Leftover(why) | Saving::Unsure(why) => f.write_str(why),
         }
     }
 }
@@ -301,6 +337,9 @@ pub fn save_imap_account(was: Option<Edited>, mut account: ImapAccount, password
         if password.is_none() && old.as_ref().is_some_and(|o| o.secret.is_some() && !o.servers.same_sign_in(&account.servers)) {
             return Err(Saving::Again);
         }
+        // (Drawn before anything is put in the keyring: a draw that fails
+        // leaves nothing behind.)
+        let revision = token()?;
         let staged = match password {
             Some(p) => {
                 let key = new_secret(&id)?;
@@ -310,12 +349,18 @@ pub fn save_imap_account(was: Option<Edited>, mut account: ImapAccount, password
             None => None,
         };
         account.secret = staged.clone().or_else(|| old.as_ref().and_then(|o| o.secret.clone()));
-        account.revision = Some(token()?);
+        account.revision = Some(revision);
         match at.flatten() {
             Some(i) => all[i] = account,
             None => all.push(account),
         }
         if let Err(e) = save_imap_accounts(&all) {
+            // (In place, read from now on, but maybe not on disk: the new
+            // password is named by it, the old one by the list a crash
+            // may bring back. Both kept.)
+            if let Unwritten::Unsure(e) = e {
+                return Err(Saving::Unsure(format!("the account was saved, but couldn’t be made sure on disk ({e})")));
+            }
             let mut why = format!("the list of accounts couldn’t be saved ({e})");
             if let Some(key) = &staged
                 && let Err(f) = crate::forget_secret(key)
@@ -358,7 +403,13 @@ pub fn remove_imap_account(was: Edited) -> Result<(), Saving> {
         let mut all = read_imap_accounts().map_err(|e| Saving::Failed(e.to_string()))?;
         let Some(i) = all.iter().position(|a| a.account().is(was.id) && a.revision.as_deref() == was.revision) else { return Err(Saving::Stale) };
         let gone = all.remove(i);
-        save_imap_accounts(&all).map_err(|e| Saving::Failed(format!("the list of accounts couldn’t be saved ({e})")))?;
+        match save_imap_accounts(&all) {
+            Ok(()) => {}
+            // (Off the list, but the list naming it may come back after a
+            // crash: its password kept.)
+            Err(Unwritten::Unsure(e)) => return Err(Saving::Unsure(format!("the account was removed, but couldn’t be made sure on disk ({e})"))),
+            Err(Unwritten::Not(e)) => return Err(Saving::Failed(format!("the list of accounts couldn’t be saved ({e})"))),
+        }
         if let Some(key) = gone.secret {
             crate::forget_secret(&key).map_err(|e| Saving::Leftover(format!("its password couldn’t be taken out of the keyring ({e})")))?;
         }

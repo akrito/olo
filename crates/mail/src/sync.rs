@@ -182,10 +182,7 @@ pub fn sync_in(s: &mut Session, account: &Account, store: &Store, only: Option<&
     // mail, or marks it as the old one's.
     let reach = s.reach().map(str::to_owned);
     if let Some(reach) = &reach {
-        if crate::servers::reach(account).as_deref() != Some(reach.as_str()) {
-            return Err(format!("{} was moved to another server: it’s read there", account.address));
-        }
-        store.keep_reach(&id, reach)?;
+        store.keep_reach(&id, reach, || crate::servers::reach(account))?;
     }
     // (The account moved to another server while this ran: nothing more
     // of this one's kept as the new one's.)
@@ -815,6 +812,9 @@ pub struct Replacing {
     pub uid: u32,
     pub validity: u32,
     pub key: String,
+    /// The server it was put on ([`crate::store::OnServer::reach`]): let
+    /// go of only there.
+    pub reach: Option<String>,
 }
 
 /// `raw` put in the account's mailbox of `role` (a draft, a message
@@ -858,15 +858,20 @@ pub fn append_in(s: &mut Session, account: &Account, store: &Store, role: Role, 
         put = Some((opened.validity, uid));
     }
     let mut gone = None;
-    if let Some(old) = replacing {
+    // (Only on the server it was put on: on one the account was moved to,
+    // its numbers may be another's draft.)
+    if let Some(old) = replacing.filter(|old| old.reach.as_deref() == s.reach()) {
         // (In its own mailbox, numbered as it was: else left.)
         let can = s.can("UIDPLUS");
         if can && open_as_read(s, store, &id, &old.folder, old.validity, false).is_ok() && s.store_flags(&[old.uid], true, &["\\Deleted"]).and_then(|()| s.expunge(&[old.uid])).is_ok() {
             gone = Some(old);
         }
-        store.forget_body(&id, &old.key);
     }
     let _held = store.lock_at(&id, s.reach())?;
+    // (Its body here let go of only while what's kept is this server's.)
+    if let Some(old) = replacing.filter(|old| old.reach.as_deref() == s.reach()) {
+        store.forget_body(&id, &old.key);
+    }
     let entries = store.folders(&id);
     if let Some(old) = gone {
         let mut there = store.summaries(&id, &old.folder);
@@ -891,6 +896,7 @@ pub fn append_in(s: &mut Session, account: &Account, store: &Store, role: Role, 
         uid,
         validity,
         key: key_of(&id, &mid, &folder, validity, uid),
+        reach: s.reach().map(str::to_owned),
     }))
 }
 
@@ -1020,11 +1026,14 @@ pub struct Live {
 }
 
 impl Live {
-    /// Watch `account`, keeping `store` in step, telling `told`.
-    pub fn start(account: Account, store: Store, told: impl Fn(Told) + Send + 'static) -> Live {
+    /// Watch `account` where it reaches `reach` (as its starter read it,
+    /// [`crate::servers::reach`]; None: no server of its own to check),
+    /// keeping `store` in step, telling `told`. A session that opens
+    /// anywhere else is let go of unused.
+    pub fn start(account: Account, store: Store, reach: Option<String>, told: impl Fn(Told) + Send + 'static) -> Live {
         let stop = Stop::new();
         let st = stop.clone();
-        let _ = std::thread::Builder::new().name("mail-live".into()).spawn(move || live(&account, &store, &st, &told));
+        let _ = std::thread::Builder::new().name("mail-live".into()).spawn(move || live(&account, &store, reach.as_deref(), &st, &told));
         Live { stop }
     }
 
@@ -1048,7 +1057,7 @@ impl Drop for Live {
     }
 }
 
-fn live(account: &Account, store: &Store, stop: &Stop, told: &dyn Fn(Told)) {
+fn live(account: &Account, store: &Store, reach: Option<&str>, stop: &Stop, told: &dyn Fn(Told)) {
     let mut wait = Duration::from_secs(20);
     let never = AtomicBool::new(false);
     while !stop.stopped() {
@@ -1056,6 +1065,10 @@ fn live(account: &Account, store: &Store, stop: &Stop, told: &dyn Fn(Told)) {
         let r = (|| -> Result<(), String> {
             let auth = auth_of(account)?;
             let mut s = Session::open(account, &auth)?;
+            if reach.is_some() && s.reach() != reach {
+                s.close();
+                return Err(format!("{} was moved to another server: it’s watched there", account.address));
+            }
             stop.hold(&s);
             if stop.stopped() {
                 return Ok(());
@@ -1133,6 +1146,10 @@ pub enum Job {
         raw: Vec<u8>,
         flags: Vec<String>,
         replacing: Option<Replacing>,
+        /// Only through this saved version of the account (its
+        /// password's name in the keyring, [`Session::secret`]): a
+        /// message sent through one isn't filed through another.
+        through: Option<String>,
         reply: Reply<Option<crate::store::OnServer>>,
     },
     Sync {
@@ -1148,11 +1165,15 @@ pub struct Worker {
 }
 
 impl Worker {
-    pub fn start(account: Account, store: Store) -> Worker {
+    /// A worker for `account` where it reaches `reach` (as its starter
+    /// read it, [`crate::servers::reach`]; None: no server of its own to
+    /// check): its sessions, its answers and what it keeps are that
+    /// server's, or none.
+    pub fn start(account: Account, store: Store, reach: Option<String>) -> Worker {
         let (tx, rx) = mpsc::channel::<Job>();
         let stop = Stop::new();
         let st = stop.clone();
-        let _ = std::thread::Builder::new().name("mail-work".into()).spawn(move || work(&account, &store, &st, rx));
+        let _ = std::thread::Builder::new().name("mail-work".into()).spawn(move || work(&account, &store, reach, &st, rx));
         Worker { tx, stop }
     }
 
@@ -1203,11 +1224,8 @@ fn still<T>(account: &Account, bound: &Option<String>, r: Result<T, String>) -> 
     r
 }
 
-fn work(account: &Account, store: &Store, stop: &Stop, rx: mpsc::Receiver<Job>) {
+fn work(account: &Account, store: &Store, bound: Option<String>, stop: &Stop, rx: mpsc::Receiver<Job>) {
     let mut session: Option<Session> = None;
-    // (What the account reaches as this worker begins: its sessions, its
-    // answers and what it keeps are that server's, or none.)
-    let bound = crate::servers::reach(account);
     let never = AtomicBool::new(false);
     while let Ok(job) = rx.recv() {
         if stop.stopped() {
@@ -1288,10 +1306,15 @@ fn work(account: &Account, store: &Store, stop: &Stop, rx: mpsc::Receiver<Job>) 
                 let r = run(&mut session, false, &mut |s| search_in(s, account, store, &criteria, most, &within).map(|f| got = Some(f)));
                 reply(still(account, &bound, r.map(|()| got.unwrap_or_default())));
             }
-            Job::Append { role, raw, flags, replacing, reply } => {
+            Job::Append { role, raw, flags, replacing, through, reply } => {
                 let mut got = None;
                 let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
-                let r = run(&mut session, true, &mut |s| append_in(s, account, store, role, &raw, &flags, replacing.as_ref()).map(|u| got = Some(u)));
+                let r = run(&mut session, true, &mut |s| {
+                    if through.is_some() && s.secret() != through.as_deref() {
+                        return Err(format!("{} was saved again with another password since: it isn’t put there", account.address));
+                    }
+                    append_in(s, account, store, role, &raw, &flags, replacing.as_ref()).map(|u| got = Some(u))
+                });
                 reply(still(account, &bound, r.map(|()| got.flatten())));
             }
             Job::Sync { reply } => {

@@ -29691,3 +29691,9 @@ the account was moved to another server since it was sent
 
 A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
 送信したメッセージを送信済みに入れられませんでした：送信後にアカウントが別のサーバーに移されました。
+
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+アカウントは削除されましたが、Oloはディスクへの保存を確認できませんでした。{}
+
+the account was moved to another server
+アカウントが別のサーバーに移されました

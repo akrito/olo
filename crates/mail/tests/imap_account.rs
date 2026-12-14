@@ -62,6 +62,7 @@ fn an_imap_account() {
     let r1 = edited(&saved());
     // (An edit begun from the save before: refused, nothing written.)
     assert!(matches!(servers::save_imap_account(Some(servers::Edited { id: &id, revision: r0.as_deref() }), moved.clone(), Some("x")), Err(servers::Saving::Stale)));
+    assert!(matches!(servers::remove_imap_account(servers::Edited { id: &id, revision: r0.as_deref() }), Err(servers::Saving::Stale)), "a removal asked of the save before");
     servers::save_imap_account(Some(servers::Edited { id: &id, revision: r1.as_deref() }), moved, Some("second password")).unwrap();
     let second = saved().secret.unwrap();
     assert_ne!(first, second);

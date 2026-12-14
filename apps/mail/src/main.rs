@@ -377,6 +377,11 @@ pub enum Msg {
     Whole(String, u64, Result<Arc<reader::Read>, String>),
     /// A change sent to the server (its job), and how it went.
     Done(u64, Result<Done, String>),
+    /// A worker's answer for an account (by its id), with what the account
+    /// reached when it was asked: taken only while it still does; else
+    /// said as gone wrong ([`Msg::moved`]), never applied to the server
+    /// the account was moved to.
+    Bound(String, Option<String>, Box<Msg>),
     /// The servers searched for what's looked for (its words): the
     /// letters found (their keys), and what went wrong in any account.
     Searched(String, Vec<String>, Vec<String>),
@@ -418,6 +423,20 @@ pub enum Msg {
     Asked(Option<usize>),
     /// Something to say for a moment in the status line.
     Say(String),
+}
+
+impl Msg {
+    /// What a worker's answer becomes when its account was moved to
+    /// another server since it was asked: a read or a job gone wrong, so
+    /// what waits on it hears; anything else let go of.
+    fn moved(self) -> Option<Msg> {
+        let gone = || olo_kit::words::tr("the account was moved to another server").to_owned();
+        match self {
+            Msg::Whole(key, rev, _) => Some(Msg::Whole(key, rev, Err(gone()))),
+            Msg::Done(job, _) => Some(Msg::Done(job, Err(gone()))),
+            _ => None,
+        }
+    }
 }
 
 /// A question the assistant is answering.
@@ -845,8 +864,16 @@ impl Mail {
     /// `now`: what each account reaches, as last read.
     fn connect(&mut self, now: HashMap<String, Option<String>>, cx: &mut Cx<Self>) {
         // (An account changed to another server: its worker and watch let
-        // go of, and new ones started for where it is now.)
+        // go of, and new ones started for where it is now; the messages
+        // read whole here let go of, as a key names a message on any
+        // server: the new one's are read from it.)
         let same = |a: &String| now.get(a).is_some_and(|r| self.reaches.get(a) == Some(r));
+        if self.reaches.iter().any(|(a, r)| now.get(a).is_some_and(|n| n != r)) {
+            let read: Vec<String> = self.reading.bodies.keys().chain(self.reading.failed.keys()).cloned().collect();
+            for k in read {
+                self.reading.forget(&k);
+            }
+        }
         self.workers.retain(|a, _| same(a));
         self.lives.retain(|(a, _)| same(a));
         self.reaches = now;
@@ -859,7 +886,8 @@ impl Mail {
         for a in self.accounts.clone() {
             let id = a.id();
             if !self.workers.contains_key(&id) {
-                self.workers.insert(id.clone(), Worker::start(a.clone(), self.store.clone()));
+                let reach = self.reaches.get(&id).cloned().flatten();
+                self.workers.insert(id.clone(), Worker::start(a.clone(), self.store.clone(), reach));
             }
             if !self.served && !self.lives.iter().any(|(x, _)| *x == id) {
                 let send = cx.messenger();
@@ -867,7 +895,7 @@ impl Mail {
                 let reach = self.reaches.get(&id).cloned().flatten();
                 self.lives.push((
                     id,
-                    Live::start(a.clone(), self.store.clone(), move |t| {
+                    Live::start(a.clone(), self.store.clone(), reach.clone(), move |t| {
                         send.send(Msg::Told(told.clone(), reach.clone(), t));
                     }),
                 ));
@@ -1096,6 +1124,7 @@ impl Mail {
         let fresh = self.reading.fresh.remove(key);
         let send = cx.messenger();
         let k = key.to_owned();
+        let (id, reach) = (a.account.id(), self.reaches.get(&a.account.id()).cloned().flatten());
         worker.ask(Job::Whole {
             folder,
             validity,
@@ -1104,7 +1133,7 @@ impl Mail {
             fresh,
             reply: Box::new(move |r| {
                 let read = r.map(|raw| Arc::new(reader::Read::of(raw)));
-                send.send(Msg::Whole(k, u64::from(copy_uid), read));
+                send.send(Msg::Bound(id, reach, Box::new(Msg::Whole(k, u64::from(copy_uid), read))));
             }),
         });
     }
@@ -1542,10 +1571,12 @@ impl Mail {
             _ => None,
         };
         let send = cx.messenger();
+        let (id, reach) = (account.to_owned(), self.reaches.get(account).cloned().flatten());
         worker.ask(Job::Act {
             act,
             reply: Box::new(move |r| {
-                send.send(Msg::Done(
+                let bound = |m: Msg| Msg::Bound(id, reach, Box::new(m));
+                send.send(bound(Msg::Done(
                     job,
                     r.map(|mut d| {
                         if let Some((to, letters)) = &moving {
@@ -1554,7 +1585,7 @@ impl Mail {
                         }
                         d
                     }),
-                ));
+                )));
             }),
         });
         Some(job)
@@ -2053,7 +2084,14 @@ impl Mail {
                 // its mailbox, numbering and UID, and its key.)
                 let forwards = l.copies.iter().find(|c| c.uid > 0).and_then(|c| {
                     let f = a.folders.get(c.folder)?;
-                    Some(olo_mail::store::OnServer { account: a.account.id(), folder: f.name.clone(), uid: c.uid, validity: f.validity, key: l.key.clone() })
+                    Some(olo_mail::store::OnServer {
+                        account: a.account.id(),
+                        folder: f.name.clone(),
+                        uid: c.uid,
+                        validity: f.validity,
+                        key: l.key.clone(),
+                        reach: self.reaches.get(&a.account.id()).cloned().flatten(),
+                    })
                 });
                 let opening = composer::Opening::reply(&self.accounts, from, &read.mail, how, letter.to_owned(), forwards, now(), self.h24);
                 self.open_composer(opening, cx);
@@ -2742,6 +2780,14 @@ impl View for Mail {
                     }
                 }
             }
+            Msg::Bound(id, reach, inner) => {
+                if self.reaches.get(&id) == Some(&reach) {
+                    self.message(*inner, cx);
+                } else if let Some(gone) = inner.moved() {
+                    self.message(gone, cx);
+                }
+                return;
+            }
             Msg::Whole(key, rev, read) => {
                 // (Only as read at the revision it's at now: one let go of
                 // while it was read (saved again since) is read again, its
@@ -2921,6 +2967,7 @@ impl View for Mail {
                                 raw,
                                 flags: vec!["\\Seen".into()],
                                 replacing: None,
+                                through: filing.secret.clone(),
                                 reply: Box::new(move |r| {
                                     drop(held);
                                     if let Err(e) = r {
@@ -2932,7 +2979,11 @@ impl View for Mail {
                         }
                         // (Its draft's copy and its copies in other accounts'
                         // Drafts, each let go of in its own account.)
-                        for old in filing.draft.into_iter().chain(filing.left) {
+                        // (Only where the account still reaches the server
+                        // each was put on: on another, its numbers may be
+                        // another draft's.)
+                        let here: Vec<_> = filing.draft.into_iter().chain(filing.left).filter(|old| self.reaches.get(&old.account).is_some_and(|r| *r == old.reach)).collect();
+                        for old in here {
                             let act = Act::Delete { folder: old.folder.clone(), validity: old.validity, uids: vec![old.uid] };
                             if let Some(job) = self.send_act(&old.account, act, cx) {
                                 self.holding.insert(job, composer::Held::new(&composer::SENDING));

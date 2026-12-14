@@ -29974,3 +29974,9 @@ la cuenta se pasó a otro servidor después de enviarlo
 
 A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
 Un mensaje enviado no se pudo guardar en Enviados: la cuenta se pasó a otro servidor después de enviarlo.
+
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+La cuenta se eliminó, pero Olo no pudo asegurarlo en el disco. {}
+
+the account was moved to another server
+la cuenta se pasó a otro servidor

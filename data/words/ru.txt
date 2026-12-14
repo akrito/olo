@@ -30528,3 +30528,9 @@ the account was moved to another server since it was sent
 
 A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
 Отправленное сообщение не удалось положить в «Отправленные»: после отправки учётная запись перенесена на другой сервер.
+
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+Учётная запись удалена, но Olo не удалось надёжно записать это на диск. {}
+
+the account was moved to another server
+учётная запись перенесена на другой сервер

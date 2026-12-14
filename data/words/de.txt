@@ -29969,3 +29969,9 @@ das Konto wurde seit dem Senden auf einen anderen Server umgestellt
 
 A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
 Eine gesendete Nachricht konnte nicht in „Gesendet“ abgelegt werden: Das Konto wurde seit dem Senden auf einen anderen Server umgestellt.
+
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+Das Konto ist entfernt, aber Olo konnte das nicht sicher auf die Festplatte schreiben. {}
+
+the account was moved to another server
+das Konto wurde auf einen anderen Server umgestellt

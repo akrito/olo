@@ -29972,3 +29972,9 @@ the account was moved to another server since it was sent
 
 A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
 भेजा गया संदेश Sent में नहीं रखा जा सका: भेजने के बाद खाता किसी दूसरे सर्वर पर ले जाया गया।
+
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+खाता हटा दिया गया है, लेकिन Olo डिस्क पर इसकी पुष्टि नहीं कर सका। {}
+
+the account was moved to another server
+खाता किसी दूसरे सर्वर पर ले जाया गया

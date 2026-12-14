@@ -29691,3 +29691,9 @@ the account was moved to another server since it was sent
 
 A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
 已发送的邮件无法放入“已发送”：发送后该账户已移至另一台服务器。
+
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+账户已移除，但 Olo 无法确认已写入磁盘。{}
+
+the account was moved to another server
+该账户已移至另一台服务器

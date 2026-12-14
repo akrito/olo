@@ -29969,3 +29969,9 @@ het account is na het versturen naar een andere server verplaatst
 
 A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
 Een verstuurd bericht kon niet in Verzonden worden gezet: het account is na het versturen naar een andere server verplaatst.
+
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+Het account is verwijderd, maar Olo kon dat niet zeker op schijf zetten. {}
+
+the account was moved to another server
+het account is naar een andere server verplaatst

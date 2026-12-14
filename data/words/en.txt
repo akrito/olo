@@ -9895,3 +9895,5 @@ The account was changed elsewhere, so Olo didn’t remove it.
 The account is removed, but Olo couldn’t take its password out of the keyring. {}
 the account was moved to another server since it was sent
 A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+the account was moved to another server

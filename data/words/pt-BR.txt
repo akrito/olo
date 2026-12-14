@@ -29974,3 +29974,9 @@ a conta foi movida para outro servidor depois do envio
 
 A message sent couldn’t be put in Sent: the account was moved to another server since it was sent.
 Uma mensagem enviada não pôde ser colocada em Enviados: a conta foi movida para outro servidor depois do envio.
+
+The account is removed, but Olo couldn’t make sure of it on disk. {}
+A conta foi removida, mas o Olo não conseguiu garantir isso no disco. {}
+
+the account was moved to another server
+a conta foi movida para outro servidor

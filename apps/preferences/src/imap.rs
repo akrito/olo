@@ -62,8 +62,10 @@ pub struct State {
     picked: Option<String>,
     /// Whether the tab has been shown, and its checks begun.
     started: bool,
-    /// The account whose Remove is being confirmed.
-    removing: Option<String>,
+    /// The account whose Remove is being confirmed: its id, and the save
+    /// shown when it was asked ([`ImapAccount::revision`]), which alone is
+    /// removed.
+    removing: Option<(String, Option<String>)>,
     /// Why the last Remove failed, said under the list until the next.
     unremoved: Arc<Mutex<Option<String>>>,
     proxy: olo_kit::Proxy,
@@ -206,18 +208,24 @@ impl State {
     /// go of what it kept of its mail). Its row goes when the list saved
     /// says so (the list is followed); where it couldn't be saved, the row
     /// stays and why is said under the list.
-    fn remove(&mut self, id: String) {
+    /// The save of account `id` shown now.
+    fn revision_of(&self, id: &str) -> Option<String> {
+        self.accounts.lock().unwrap().as_ref().and_then(|l| l.iter().find(|(a, _)| a.account().is(id)).and_then(|(a, _)| a.revision.clone()))
+    }
+
+    fn remove(&mut self, id: String, revision: Option<String>) {
         self.list.state_mut().selected.clear();
         self.picked = None;
         self.removing = None;
         *self.unremoved.lock().unwrap() = None;
-        // (The save shown: one changed since isn't removed unseen.)
-        let revision = self.accounts.lock().unwrap().as_ref().and_then(|l| l.iter().find(|(a, _)| a.account().is(&id)).and_then(|(a, _)| a.revision.clone()));
+        // (The save shown when Remove was asked: one changed since, even
+        // while the question was open, isn't removed unseen.)
         let (unremoved, proxy) = (self.unremoved.clone(), self.proxy.clone());
         std::thread::spawn(move || {
             let said = match servers::remove_imap_account(servers::Edited { id: &id, revision: revision.as_deref() }) {
                 Ok(()) => return,
                 Err(servers::Saving::Stale) => olo_kit::words::tr("The account was changed elsewhere, so Olo didn’t remove it.").into(),
+                Err(servers::Saving::Unsure(e)) => olo_kit::tr!("The account is removed, but Olo couldn’t make sure of it on disk. {}", crate::integrations::sentence(&e)),
                 Err(servers::Saving::Leftover(e)) => olo_kit::tr!("The account is removed, but Olo couldn’t take its password out of the keyring. {}", crate::integrations::sentence(&e)),
                 Err(e) => olo_kit::tr!("Olo couldn’t remove the account. {}", crate::integrations::sentence(&e.to_string())),
             };
@@ -352,9 +360,9 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     items.push(div().h(px(olo_kit::widgets::list_height(ROWS, style::TWO_LINE_ROW, true))).child(table).into_element());
     // Remove Account, asked in place as an alert is: Cancel the default,
     // Return's and Escape's, so a stray key never removes an account.
-    if let Some(id) = st.removing.clone() {
+    if let Some((id, revision)) = st.removing.clone() {
         let name = list.iter().find(|(a, _)| a.account().is(&id)).map(|(a, _)| a.name.clone()).unwrap_or_default();
-        let gone = id.clone();
+        let gone = (id.clone(), revision);
         let escape = ui.on_view(|v, e: &olo_kit::KeyDownEvent, cx| {
             if e.keystroke.key == "escape" && !e.keystroke.modifiers.modified() {
                 if let Some(st) = state_of(v) {
@@ -366,7 +374,7 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         });
         let actions = olo_kit::widgets::button_row()
             .on_window_key_down(escape)
-            .child(Button::new("Remove Account").id("imap-remove-yes").on_click(act(ui, move |st, _| st.remove(gone.clone()))))
+            .child(Button::new("Remove Account").id("imap-remove-yes").on_click(act(ui, move |st, _| st.remove(gone.0.clone(), gone.1.clone()))))
             .child(Button::new("Cancel").id("imap-remove-cancel").default(true).on_click(act(ui, |st, _| st.removing = None)))
             .into_element();
         items.push(alert_card(Tone::Warning, olo_kit::tr!("Remove “{}”?", name), olo_kit::words::tr("Mail stops reading this account. Its mail stays on the server."), actions));
@@ -381,7 +389,12 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
         .pt(px(m::TIGHT))
         .child(Button::new("Add an IMAP Account…").id("imap-add").on_click(|_: &olo_kit::ClickEvent, _| crate::imap_dialog::open(None)))
         .child(Button::new("Edit Account…").id("imap-edit").enabled(selected.is_some()).on_click(move |_: &olo_kit::ClickEvent, _| crate::imap_dialog::open(edit.clone())))
-        .child(Button::new("Remove Account").id("imap-remove").enabled(selected.is_some() && st.removing.is_none()).on_click(act(ui, move |st, _| st.removing = remove.clone())))
+        .child(
+            Button::new("Remove Account")
+                .id("imap-remove")
+                .enabled(selected.is_some() && st.removing.is_none())
+                .on_click(act(ui, move |st, _| st.removing = remove.clone().map(|id| (id.clone(), st.revision_of(&id))))),
+        )
         .child(div().flex_1())
         .child(StringView::new(checked.map(|t| olo_kit::tr!("Checked {}", t)).unwrap_or_default()).dim(true))
         .child(Button::new("Check Again").id("imap-check").enabled(!checking && !list.is_empty()).on_click(act(ui, |st, _| st.check())));

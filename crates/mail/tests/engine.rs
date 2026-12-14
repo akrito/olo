@@ -174,7 +174,7 @@ fn mail_end_to_end() {
     // A body kept is read with no connection at all (a worker asked for
     // it signs in to nothing: offline, it still opens).
     let logins = d.imap.logins().len();
-    let worker = Worker::start(fastmail.clone(), store.clone());
+    let worker = Worker::start(fastmail.clone(), store.clone(), None);
     let (tx, rx) = mpsc::channel();
     worker.ask(Job::Whole { folder: "INBOX".into(), validity: validity(&fid, "INBOX"), uid: exercises.uid, key: k.clone(), fresh: false, reply: Box::new(move |r| drop(tx.send(r))) });
     assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap().unwrap(), raw);
@@ -232,7 +232,7 @@ fn mail_end_to_end() {
     let first = sync::append_in(&mut fs, &fastmail, &store, Role::Drafts, &draft("Dear"), &["\\Draft", "\\Seen"], None).unwrap().unwrap();
     assert_eq!((first.account.as_str(), first.folder.as_str(), first.key.as_str()), (fid.as_str(), "Drafts", key_of(&fid, "draft-1@example.org", "", 0, 0).as_str()));
     store.save_body(&fid, &first.key, &draft("Dear")).unwrap();
-    let replacing = sync::Replacing { folder: first.folder.clone(), uid: first.uid, validity: first.validity, key: first.key.clone() };
+    let replacing = sync::Replacing { folder: first.folder.clone(), uid: first.uid, validity: first.validity, key: first.key.clone(), reach: None };
     let second = sync::append_in(&mut fs, &fastmail, &store, Role::Drafts, &draft("Dear Augustus,"), &["\\Draft", "\\Seen"], Some(&replacing)).unwrap().unwrap();
     let drafts = d.imap.messages_of(demo::FASTMAIL, "Drafts");
     assert_eq!(drafts.iter().map(|m| m.uid).collect::<Vec<_>>(), [second.uid], "the old copy gone");
@@ -240,9 +240,14 @@ fn mail_end_to_end() {
     assert_eq!(store.body(&fid, &first.key), None, "the old words aren't shown for the new");
     // (Replacing by a UID of another numbering: the new copy put, the
     // old left, never another draft taken in its place.)
-    let stale = sync::Replacing { folder: second.folder.clone(), uid: second.uid, validity: second.validity + 1, key: second.key.clone() };
+    let stale = sync::Replacing { folder: second.folder.clone(), uid: second.uid, validity: second.validity + 1, key: second.key.clone(), reach: None };
     sync::append_in(&mut fs, &fastmail, &store, Role::Drafts, &draft("Dear Augustus, thank you."), &["\\Draft", "\\Seen"], Some(&stale)).unwrap();
     assert!(d.imap.messages_of(demo::FASTMAIL, "Drafts").iter().any(|m| m.uid == second.uid), "not taken: its numbering wasn't sure");
+    // (Put on a server the account has since been moved from: the same
+    // mailbox, numbering and UID here are another draft's, left.)
+    let elsewhere = sync::Replacing { folder: second.folder.clone(), uid: second.uid, validity: second.validity, key: second.key.clone(), reach: Some("imap.before.example:993:Tls:ada".into()) };
+    sync::append_in(&mut fs, &fastmail, &store, Role::Drafts, &draft("Dear Augustus, thank you!"), &["\\Draft", "\\Seen"], Some(&elsewhere)).unwrap();
+    assert!(d.imap.messages_of(demo::FASTMAIL, "Drafts").iter().any(|m| m.uid == second.uid), "another server's draft taken by its numbers");
     // (The old copy taken from its own mailbox: Drafts is another one now
     // (Receipts, here), and a message of that UID there isn't touched.)
     let saved_folders = store.folders(&fid);
@@ -263,7 +268,7 @@ fn mail_end_to_end() {
         assert!(d.imap.messages_of(demo::FASTMAIL, "Receipts").iter().all(|m| m.uid < old), "Receipts is numbered past the draft");
         fs.append("Receipts", &[], b"Subject: filler\r\n\r\nx\r\n").unwrap();
     }
-    let own = sync::Replacing { folder: "Drafts".into(), uid: old, validity: validity(&fid, "Drafts"), key: String::new() };
+    let own = sync::Replacing { folder: "Drafts".into(), uid: old, validity: validity(&fid, "Drafts"), key: String::new(), reach: None };
     sync::append_in(&mut fs, &fastmail, &store, Role::Drafts, &draft("Moved on."), &["\\Draft", "\\Seen"], Some(&own)).unwrap();
     assert!(d.imap.messages_of(demo::FASTMAIL, "Receipts").iter().any(|m| m.uid == old), "Receipts' message of that UID left");
     assert!(!d.imap.messages_of(demo::FASTMAIL, "Drafts").iter().any(|m| m.uid == old), "the old copy taken from its own mailbox");
@@ -290,7 +295,7 @@ fn mail_end_to_end() {
     let told: Arc<Mutex<Vec<Told>>> = Arc::default();
     let t = told.clone();
     let idles = d.imap.said().iter().filter(|c| c.ends_with("IDLE")).count();
-    let live = Live::start(fastmail.clone(), store.clone(), move |e| t.lock().unwrap().push(e));
+    let live = Live::start(fastmail.clone(), store.clone(), None, move |e| t.lock().unwrap().push(e));
     let deadline = Instant::now() + Duration::from_secs(20);
     while d.imap.said().iter().filter(|c| c.ends_with("IDLE")).count() == idles {
         assert!(Instant::now() < deadline, "the watch never idled: {:?}", told.lock().unwrap());
