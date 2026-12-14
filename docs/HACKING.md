@@ -11819,8 +11819,35 @@ chosen. `shortcuts::bindings_with` puts their keys before every other
 shortcut's, each as `Shortcut::Command(n)`, and `run_shortcut` starts
 `commands[n]` with `spawn_command`: the command split as a shell splits
 it (`shlex`: quotes and backslashes, no variables or pipes; for those,
-name a script), started without a shell, in the session's environment,
-and not waited for.
+name a script) and started without a shell. The program starts on a
+thread of its own, never the input thread, in a process group of its
+own, with no input and its output going nowhere (not to app_server's
+log), and with a clean environment (`session_env`: the session's
+variables such as `HOME`, `PATH`, `XDG_*`, `DBUS_SESSION_BUS_ADDRESS`
+and `WAYLAND_DISPLAY`, none of app_server's own). That thread reaps it
+when it exits.
+
+Some keys are kept from commands (`shortcuts::refuse_command_keys`):
+the keys Lock, the Palette and Activity Monitor have in the profile,
+Olo Rescue, the emergency quit (Ctrl+Alt+Backspace), switching to a
+text console (Ctrl+Alt+F1 to F12), Escape, a modifier alone, and keys
+that type (a first part needs Ctrl, Alt or Cmd, unless it is a function
+key, Print or a media key). `bindings_with` binds those three
+shortcuts before any command, so a change of profile that gives a
+command's keys to Lock gives them to Lock.
+
+Commands start only when the keyboard is free for them
+(`commands_live`): not at the lock screen, not in Rescue, not while a
+layer such as the Palette has the keyboard, and not while the focused
+window inhibits shortcuts. Their keys then reach whoever has the
+keyboard (`keymap::Options::commands`). The login screen runs in the
+greeter's own session, which has no commands. A group waiting for its
+second key is let go of when the screen locks or the keyboard moves to
+a layer, so the second key starts nothing after the Palette closes.
+
+A command whose program is missing or whose quoting is broken binds
+nothing (`command_problem`), so its keys stay free and the other rows
+bind as before.
 
 The commands are kept apart from the settings, in
 `~/.config/olo/commands.json` beside `app_server.json`, which only
@@ -11828,7 +11855,9 @@ app_server reads and writes. `GetSettings` never carries them, so no app
 is told a program's arguments, and `SetSettings` never changes them, so
 an app that saves all its settings can't add, change or remove one.
 `Request::Commands` reads them and `Request::SetCommands` replaces them
-(an empty list clears them), saved and bound at once. In Rescue they
+(an empty list clears them), saved and bound at once. `SetCommands` is
+refused, with nothing changed, when a row's program can't start or its
+keys are kept; the reason names the row and never its arguments. In Rescue they
 are not bound. A settings file from an earlier build that held
 `keyboard.commands` is read once, when `commands.json` doesn't exist
 yet, and its commands are moved there. Preferences doesn't list them

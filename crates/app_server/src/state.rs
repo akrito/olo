@@ -615,6 +615,12 @@ impl<BackendData: Backend> SeatHandler for AnvilState<BackendData> {
     fn focus_changed(&mut self, seat: &Seat<Self>, target: Option<&KeyboardFocusTarget>) {
         // A tab's tip goes when something else comes forward (`tabtip`).
         self.tab_tip_hide();
+        // The keyboard taken by the Palette, a layer or the lock screen: a
+        // group of shortcuts waiting for its second key is let go of, so
+        // that key, pressed once it's back, starts nothing.
+        if matches!(target, Some(KeyboardFocusTarget::LayerSurface(_) | KeyboardFocusTarget::Surface(_))) {
+            self.chord_let_go();
+        }
         let dh = &self.display_handle;
 
         let wl_surface = target.and_then(WaylandFocus::wl_surface);

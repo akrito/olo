@@ -205,6 +205,11 @@ pub struct Options {
     /// How quickly a double press must come: the second press within this
     /// of the first, each press shorter than it.
     pub double_press: Duration,
+    /// The person's command shortcuts may start now: false at the lock
+    /// screen, while the Palette or another layer has the keyboard, and
+    /// while the focused window inhibits shortcuts. Their keys then reach
+    /// whoever has the keyboard, as if they weren't bound.
+    pub commands: bool,
 }
 
 impl From<&olo_protocol::KeyboardSettings> for Options {
@@ -216,6 +221,7 @@ impl From<&olo_protocol::KeyboardSettings> for Options {
             palette_on_tap: k.profile.palette_on_tap,
             hints: k.hints,
             double_press: Duration::from_millis(k.double_press_ms.clamp(100, 1000) as u64),
+            commands: true,
         }
     }
 }
@@ -710,6 +716,9 @@ impl Keymap {
             return;
         }
         let chord = self.chord(key);
+        // (A command shortcut's keys, while commands may not start, are
+        // keys like any other.)
+        let live = |(_, s): &&(Keys, Shortcut)| opts.commands || !matches!(s, Shortcut::Command(_));
         // A group begun, waiting for its second chord: this key picks
         // from it (pressed alone, or with the first's modifiers still
         // held), or lets go of it (Escape, a key that's none of the
@@ -722,7 +731,7 @@ impl Keymap {
             // (Waited too long, and nothing let go of it: this key is
             // its own.)
             if now.duration_since(since) <= CHORD_WAIT {
-                if let Some(&(_, s)) = self.bindings.iter().find(|(k, _)| k.first == first && k.picked_by(chord)) {
+                if let Some(&(_, s)) = self.bindings.iter().filter(|b| live(b)).find(|(k, _)| k.first == first && k.picked_by(chord)) {
                     if switcher(s) {
                         out.extend([Out::Action(self.switch_step(s, false)), Out::Action(Action::SwitchDone)]);
                     } else {
@@ -769,13 +778,13 @@ impl Keymap {
         }
         // The first chord of a group (one of app_server's, or of the
         // focused app's commands): it waits for its second.
-        if self.bindings.iter().any(|(k, _)| k.then.is_some() && k.first == chord) || self.app_chords.iter().any(|(k, _)| k.first == chord) {
+        if self.bindings.iter().filter(|b| live(b)).any(|(k, _)| k.then.is_some() && k.first == chord) || self.app_chords.iter().any(|(k, _)| k.first == chord) {
             self.pending = Some((chord, now));
             out.push(Out::Action(Action::ChordBegun(chord)));
             self.held.insert(key, h);
             return;
         }
-        let mut shortcut = self.bindings.iter().find(|(c, _)| *c == chord).map(|&(_, s)| s);
+        let mut shortcut = self.bindings.iter().filter(|b| live(b)).find(|(c, _)| *c == chord).map(|&(_, s)| s);
         let mut back = false;
         if shortcut.is_none() && chord.shift {
             // A switcher's keys with Shift: the one before.
@@ -977,7 +986,7 @@ mod tests {
 
     use olo_protocol::shortcuts::{KeyboardProfile, Platform};
 
-    const OPTS: Options = Options { command: CommandKey::Command, caps_lock_control: true, frame_tabs: false, palette_on_tap: true, hints: true, double_press: Duration::from_millis(400) };
+    const OPTS: Options = Options { command: CommandKey::Command, caps_lock_control: true, frame_tabs: false, palette_on_tap: true, hints: true, double_press: Duration::from_millis(400), commands: true };
     const C: u32 = 46;
     const MINUS: u32 = 12;
     const F9: u32 = 67;
@@ -1800,7 +1809,7 @@ mod tests {
     #[test]
     fn disabled_passes_through() {
         let mut k = Keymap::default();
-        let off = Options { command: CommandKey::Control, caps_lock_control: false, frame_tabs: false, palette_on_tap: false, hints: false, double_press: Duration::from_millis(400) };
+        let off = Options { command: CommandKey::Control, caps_lock_control: false, frame_tabs: false, palette_on_tap: false, commands: true, hints: false, double_press: Duration::from_millis(400) };
         let t = Instant::now();
         assert_eq!(k.feed(LEFTMETA, true, t, off, Focus::Olo), [Key(LEFTMETA, true)]);
         assert_eq!(k.feed(TAB, true, t, off, Focus::Olo), [Key(TAB, true)]);
@@ -1827,6 +1836,28 @@ mod tests {
         r.up(Z);
         // The Windows key was used for a shortcut, so letting go of it isn't a tap that opens the palette.
         assert_eq!(r.up(LEFTMETA), [Key(LEFTMETA, false)]);
+
+        // Two parts, the second pressed with the first's modifiers still held.
+        const Y: u32 = 21;
+        const U: u32 = 22;
+        r.k.set_bindings(olo_protocol::shortcuts::bindings_with(&p, &[command("Ctrl+Alt+Y U")]));
+        r.down(LEFTCTRL);
+        r.down(LEFTALT);
+        r.down(Y);
+        r.up(Y);
+        assert!(r.down(U).contains(&Out::Action(Action::Shortcut(Shortcut::Command(0)))));
+        r.up(U);
+        r.up(LEFTALT);
+        r.up(LEFTCTRL);
+
+        // While commands may not start (locked, the Palette open): Win+Q is
+        // a key like any other, for whoever has the keyboard.
+        r.k.set_bindings(olo_protocol::shortcuts::bindings_with(&p, &commands));
+        r.opts.commands = false;
+        r.down(LEFTMETA);
+        assert!(r.down(Q).iter().all(|o| !matches!(o, Out::Action(_))));
+        r.up(Q);
+        r.up(LEFTMETA);
     }
 
     #[test]

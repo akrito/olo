@@ -274,6 +274,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return KeyAction::None;
         }
         let mut opts = crate::keymap::Options::from(&self.settings.keyboard);
+        opts.commands = self.commands_live();
         let focused = self.focused_window();
         opts.frame_tabs = self.bundles.active() && (focused.as_ref().is_some_and(|w| w.has_bundle()) || self.focused_bundle().is_some());
         // A key for the window with the keyboard (typed, or a shortcut):
@@ -315,6 +316,29 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
         }
         action
+    }
+
+    /// Whether the person's command shortcuts may start now. Not at the
+    /// lock screen (nor the login screen, whose session is the greeter's
+    /// and has none), nor in Rescue, nor while the keyboard is with a
+    /// layer (the Palette, a menu of Deskbar's) or a window that inhibits
+    /// shortcuts: their keys reach whoever has it.
+    pub(crate) fn commands_live(&self) -> bool {
+        use crate::focus::KeyboardFocusTarget as K;
+        if self.rescue.is_some() || self.lock.locked() {
+            return false;
+        }
+        let exclusive = self.layer_shell_state.layer_surfaces().any(|layer| {
+            layer.with_cached_state(|data| data.keyboard_interactivity == KeyboardInteractivity::Exclusive && matches!(data.layer, WlrLayer::Top | WlrLayer::Overlay))
+        });
+        if exclusive {
+            return false;
+        }
+        match self.seat.get_keyboard().and_then(|k| k.current_focus()) {
+            None | Some(K::Bundle(_) | K::Popup(_)) => true,
+            Some(K::LayerSurface(_) | K::Surface(_)) => false,
+            Some(K::Window(w)) => !w.wl_surface().and_then(|s| self.seat.keyboard_shortcuts_inhibitor_for_surface(&s)).is_some_and(|i| i.is_active()),
+        }
     }
 
     /// Escape, with something dragged: a drag-and-drop ends with nothing
@@ -3001,6 +3025,10 @@ pub(crate) mod touch_input_tests;
 #[cfg(all(test, feature = "udev"))]
 #[path = "bundle_input_tests.rs"]
 mod bundle_input_tests;
+
+#[cfg(all(test, feature = "udev"))]
+#[path = "command_input_tests.rs"]
+mod command_input_tests;
 
 #[cfg(all(test, feature = "udev"))]
 #[path = "swipe_input_tests.rs"]

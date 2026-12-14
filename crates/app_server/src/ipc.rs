@@ -1420,10 +1420,10 @@ impl<B: Backend + 'static> AnvilState<B> {
             },
             Request::GetSettings => Reply::Settings { settings: self.told_settings() },
             Request::Commands => Reply::Commands { commands: self.commands.clone() },
-            Request::SetCommands { commands } => {
-                self.set_commands(commands);
-                Reply::Ok
-            }
+            Request::SetCommands { commands } => match self.set_commands(commands) {
+                Ok(()) => Reply::Ok,
+                Err(message) => Reply::Error { message },
+            },
             Request::Looks => Reply::Looks {
                 themes: olo_protocol::LookInfo::all(&self.settings.appearance),
                 icon_sets: olo_protocol::IconSetInfo::all(),

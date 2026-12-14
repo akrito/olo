@@ -474,6 +474,53 @@ pub(crate) fn save_commands(commands: &[CommandShortcut]) {
     }
 }
 
+static COMMANDS_STARTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// How many command shortcuts' programs app_server has set out to start
+/// (for tests: a count, where waiting for a program that shouldn't start
+/// could only be a guess at how long).
+pub fn commands_started() -> u64 {
+    COMMANDS_STARTED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Why `command` can't start, for the person and without its
+/// arguments: it can't be split as a shell splits it, or its program
+/// isn't there. `None` when it can.
+pub(crate) fn command_problem(command: &CommandShortcut) -> Option<String> {
+    let Some(argv) = shlex::split(&command.command) else {
+        return Some("its command can't be read. Check its quotes.".into());
+    };
+    let Some(program) = argv.first() else {
+        return Some("it has no program.".into());
+    };
+    let runnable = |p: &std::path::Path| {
+        use std::os::unix::fs::PermissionsExt;
+        p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    };
+    let found = if program.contains('/') {
+        runnable(std::path::Path::new(program))
+    } else {
+        std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|dir| runnable(&dir.join(program))))
+    };
+    (!found).then(|| "its program isn't installed or can't be run.".into())
+}
+
+/// The environment a command shortcut's program starts with: the
+/// session's own variables from app_server's, and nothing of app_server's
+/// own (its log level, its graphics drivers' choices, a test's settings).
+pub(crate) fn session_env(wayland_display: Option<&str>) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    const KEPT: &[&str] = &[
+        "HOME", "USER", "LOGNAME", "SHELL", "PATH", "LANG", "LANGUAGE", "TZ", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+        "XDG_STATE_HOME", "XDG_CONFIG_DIRS", "XDG_DATA_DIRS", "XDG_SESSION_ID", "XDG_SESSION_TYPE", "XDG_SESSION_CLASS", "XDG_SEAT", "XDG_VTNR",
+        "XDG_CURRENT_DESKTOP", "DESKTOP_SESSION", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK",
+    ];
+    let mut env: Vec<_> = std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(|k| KEPT.contains(&k) || k.starts_with("LC_"))).collect();
+    if let Some(socket) = wayland_display {
+        env.push(("WAYLAND_DISPLAY".into(), socket.into()));
+    }
+    env
+}
+
 pub fn load_settings() -> Settings {
     let mut settings = match std::fs::read_to_string(config_path()) {
         Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
@@ -2015,40 +2062,83 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     /// The keymap's bindings from the profile and the person's command
-    /// shortcuts (none in Rescue, whose keys stay Olo's own).
+    /// shortcuts (none in Rescue, whose keys stay Olo's own). A command
+    /// that can't start (its program missing, its quoting broken) binds
+    /// nothing, so its keys stay free, and the others bind as before.
     pub fn rebind_keys(&mut self) {
-        let commands = if self.rescue.is_some() { &[][..] } else { &self.commands[..] };
-        self.keymap.set_bindings(olo_protocol::shortcuts::bindings_with(&self.settings.keyboard.profile, commands));
+        let commands: Vec<CommandShortcut> = if self.rescue.is_some() {
+            Vec::new()
+        } else {
+            self.commands
+                .iter()
+                .map(|c| match command_problem(c) {
+                    None => c.clone(),
+                    Some(problem) => {
+                        warn!(name = c.name, problem, "a command shortcut isn't bound");
+                        CommandShortcut { command: String::new(), ..c.clone() }
+                    }
+                })
+                .collect()
+        };
+        self.keymap.set_bindings(olo_protocol::shortcuts::bindings_with(&self.settings.keyboard.profile, &commands));
     }
 
     /// `Request::SetCommands`: the person's command shortcuts replaced,
-    /// saved apart from the settings and bound.
-    pub fn set_commands(&mut self, commands: Vec<CommandShortcut>) {
+    /// saved apart from the settings and bound. Refused, with nothing
+    /// changed, when a row's program can't start or its keys are kept
+    /// for something else (`shortcuts::refuse_command_keys`). The reason
+    /// names the row and never its arguments.
+    pub fn set_commands(&mut self, commands: Vec<CommandShortcut>) -> Result<(), String> {
+        let profile = &self.settings.keyboard.profile;
+        for c in &commands {
+            if let Some(problem) = command_problem(c) {
+                return Err(format!("“{}”: {problem}", c.name));
+            }
+            for k in &c.keys {
+                let keys = k.parse::<olo_protocol::Keys>().map_err(|_| format!("“{}”: “{k}” isn't a key Olo knows.", c.name))?;
+                if let Some(why) = olo_protocol::shortcuts::refuse_command_keys(&keys, profile) {
+                    return Err(format!("“{}”: {k}: {why}", c.name));
+                }
+            }
+        }
         save_commands(&commands);
         self.commands = commands;
         self.rebind_keys();
         self.chords_changed();
+        Ok(())
     }
 
     /// Start a program of the person's own (a command shortcut,
     /// `olo_protocol::CommandShortcut`) in the session, without a shell
-    /// and without waiting for it: `command` split as a shell would.
+    /// and without waiting for it: `command` split as a shell would. It
+    /// starts on a thread of its own, never the input thread's, in a
+    /// process group of its own, with no input and its output to nobody
+    /// (not app_server's log), in a clean session environment
+    /// (`session_env`), and that thread reaps it when it exits.
     pub fn spawn_command(&self, name: &str, command: &str) {
         let Some(argv) = shlex::split(command).filter(|a| !a.is_empty()) else {
-            warn!(name, command, "a command shortcut's command can't be split");
+            warn!(name, "a command shortcut's command can't be split");
             return;
         };
-        let mut cmd = std::process::Command::new(&argv[0]);
-        cmd.args(&argv[1..]);
-        crate::realtime::start_off_kept(&mut cmd);
-        if let Some(socket) = &self.socket_name {
-            cmd.env("WAYLAND_DISPLAY", socket);
-        }
-        match cmd.spawn() {
-            Ok(mut child) => {
-                std::thread::spawn(move || child.wait());
+        COMMANDS_STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let env = session_env(self.socket_name.as_deref());
+        let name = name.to_owned();
+        let started = std::thread::Builder::new().name("olo-command".into()).spawn(move || {
+            use std::os::unix::process::CommandExt;
+            let mut cmd = std::process::Command::new(&argv[0]);
+            cmd.args(&argv[1..]).env_clear().envs(env).process_group(0);
+            cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+            crate::realtime::start_off_kept(&mut cmd);
+            match cmd.spawn() {
+                Ok(mut child) => {
+                    let _ = child.wait();
+                }
+                // (The program's name, never its arguments.)
+                Err(e) => warn!(name, %e, "a command shortcut's program could not start"),
             }
-            Err(e) => warn!(name, program = argv[0], %e, "a command shortcut's program could not start"),
+        });
+        if let Err(e) = started {
+            warn!(%e, "no thread to start a command shortcut on");
         }
     }
 
@@ -3482,7 +3572,7 @@ mod settings_tests {
         use olo_protocol::{Reply, Request, shortcuts::{CommandShortcut, Keys}};
 
         isolated("desktop::settings_tests::command_shortcuts_stay_apart_from_the_settings", || {
-            let speak = CommandShortcut { name: "Speak".into(), command: "/opt/speak --voice 'secret arg'".into(), keys: vec!["Cmd+Q".into()] };
+            let speak = CommandShortcut { name: "Speak".into(), command: "/bin/true --voice 'secret arg'".into(), keys: vec!["Cmd+Q".into()] };
             let cmd_q = "Cmd+Q".parse::<Keys>().unwrap().first;
             // An earlier build of this pull request kept them in the settings.
             std::fs::create_dir_all(config_path().parent().unwrap()).unwrap();
