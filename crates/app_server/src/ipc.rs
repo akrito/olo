@@ -1519,7 +1519,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Reply::Ok
             }
             Request::Screenshot { path, output, window, border, pointer, format, as_shown } => {
-                let shot = crate::screenshot::Shot { path: PathBuf::from(path), conn: Some(conn.clone()), output, window, border, pointer, format, as_shown };
+                let shot = crate::screenshot::Shot { path: PathBuf::from(path), conn: Some(conn.clone()), output, window, border, pointer, format, as_shown, withdrawn: None };
                 match self.request_screenshot(shot) {
                     Ok(()) => return None,
                     Err(message) => Reply::Error { message },

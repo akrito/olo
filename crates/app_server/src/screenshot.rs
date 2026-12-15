@@ -6,8 +6,14 @@
 //! the only part that needs the GPU) and a thread draws the pointer in,
 //! encodes the PNG and writes it (as `NAME.part`, then renamed, so readers
 //! never see half a file). The requester is answered once it is on disk.
+//! A shot can be withdrawn ([`withdraw`]) after its frame has taken it:
+//! the screen saver's picture of the desktop, as the screen locks.
 
-use std::{path::PathBuf, rc::Rc};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use olo_protocol::{ImageFormat, Reply};
 use smithay::{
@@ -37,12 +43,39 @@ pub struct Shot {
     pub format: ImageFormat,
     /// Headless: the screen's own buffer, not a picture drawn for it.
     pub as_shown: bool,
+    /// Once [`withdraw`] sets it, the picture never appears.
+    pub withdrawn: Option<Withdrawn>,
+}
+
+/// Whether a shot was withdrawn. Its save thread renames its file into
+/// place only while holding this lock and only while it is false, and
+/// [`withdraw`] sets it under the same lock, so a picture can't appear
+/// after it is withdrawn, however far its save has got.
+pub type Withdrawn = Arc<Mutex<bool>>;
+
+/// The shot never to appear at `path`: a save still under way removes
+/// what it wrote, and a picture already saved is removed now.
+pub fn withdraw(withdrawn: &Withdrawn, path: &Path) {
+    let mut gone = withdrawn.lock().unwrap_or_else(PoisonError::into_inner);
+    *gone = true;
+    let _ = std::fs::remove_file(path);
+}
+
+/// `part` renamed to `path`, unless the shot was withdrawn: then `part`
+/// is removed instead.
+fn publish(part: &Path, path: &Path, withdrawn: Option<&Withdrawn>) -> std::io::Result<()> {
+    let Some(withdrawn) = withdrawn else { return std::fs::rename(part, path) };
+    let gone = withdrawn.lock().unwrap_or_else(PoisonError::into_inner);
+    if *gone {
+        return std::fs::remove_file(part);
+    }
+    std::fs::rename(part, path)
 }
 
 impl Shot {
     /// The whole of whichever output draws next.
     pub fn screen(path: PathBuf) -> Shot {
-        Shot { path, conn: None, output: None, window: None, border: true, pointer: false, format: ImageFormat::Png, as_shown: false }
+        Shot { path, conn: None, output: None, window: None, border: true, pointer: false, format: ImageFormat::Png, as_shown: false, withdrawn: None }
     }
 }
 
@@ -230,8 +263,13 @@ fn save(ipc: &mut IpcState, shot: Shot, captured: Result<Captured, String>, scan
             return;
         }
     };
+    // (Withdrawn while its frame was read back: not even encoded. A
+    // save holding the lock is publishing, and decides for itself.)
+    if shot.withdrawn.as_ref().is_some_and(|w| w.try_lock().is_ok_and(|gone| *gone)) {
+        return;
+    }
     let (id, done) = ipc.saving(shot.conn);
-    let (path, format) = (shot.path, shot.format);
+    let (path, format, withdrawn) = (shot.path, shot.format, shot.withdrawn);
     std::thread::Builder::new()
         .name("screenshot".into())
         .spawn(move || {
@@ -250,18 +288,17 @@ fn save(ipc: &mut IpcState, shot: Shot, captured: Result<Captured, String>, scan
             let mut part = path.clone().into_os_string();
             part.push(".part");
             let part = PathBuf::from(part);
-            let res = match format {
-                ImageFormat::Png => {
-                    image::DynamicImage::ImageRgba8(img).save_with_format(&part, image::ImageFormat::Png).and_then(|()| std::fs::rename(&part, &path).map_err(Into::into)).map_err(|e| e.to_string())
-                }
+            let written = match format {
+                ImageFormat::Png => image::DynamicImage::ImageRgba8(img).save_with_format(&part, image::ImageFormat::Png).map_err(|e| e.to_string()),
                 ImageFormat::Rgba => {
                     let mut bytes = Vec::with_capacity(8 + img.as_raw().len());
                     bytes.extend_from_slice(&img.width().to_le_bytes());
                     bytes.extend_from_slice(&img.height().to_le_bytes());
                     bytes.extend_from_slice(img.as_raw());
-                    std::fs::write(&part, bytes).and_then(|()| std::fs::rename(&part, &path)).map_err(|e| e.to_string())
+                    std::fs::write(&part, bytes).map_err(|e| e.to_string())
                 }
             };
+            let res = written.and_then(|()| publish(&part, &path, withdrawn.as_ref()).map_err(|e| e.to_string()));
             if let Some(tx) = done {
                 let _ = tx.send((id, res));
             }
@@ -344,5 +381,41 @@ fn draw_cursor(img: &mut image::RgbaImage, at: Point<f64, smithay::utils::Physic
             }
             dst.0[3] = (a + dst.0[3] as u32 * (255 - a) / 255).min(255) as u8;
         }
+    }
+}
+
+#[cfg(all(test, feature = "udev"))]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// The screen saver's picture of the desktop, its frame taken just
+    /// before the screen locked: withdrawn while its save is under way,
+    /// it never appears, and what the save wrote is removed.
+    #[test]
+    fn a_picture_withdrawn_while_it_is_saved_never_appears() {
+        use crate::test_panels::{HANG_GUARD, Rig, isolated};
+        isolated("screenshot::tests::a_picture_withdrawn_while_it_is_saved_never_appears", || {
+            let mut rig = Rig::start();
+            let dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap());
+            let (path, part) = (dir.join("desktop.png"), dir.join("desktop.png.part"));
+            let until = |what: &str, done: &dyn Fn() -> bool| {
+                let deadline = Instant::now() + HANG_GUARD;
+                while !done() {
+                    assert!(Instant::now() < deadline, "hit the hang guard waiting for {what}");
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            };
+            let withdrawn = Withdrawn::default();
+            // Held as `withdraw` holds it, so the save waits to publish.
+            let mut gone = withdrawn.lock().unwrap();
+            let shot = Shot { withdrawn: Some(withdrawn.clone()), ..Shot::screen(path.clone()) };
+            save_taken(&mut rig.state.ipc, shot, Ok(image::RgbaImage::new(4, 4)), None, false);
+            until("the picture to be written", &|| part.exists() || path.exists());
+            *gone = true;
+            drop(gone);
+            until("the picture written to be removed", &|| !part.exists());
+            assert!(!path.exists(), "the withdrawn picture appeared");
+        });
     }
 }

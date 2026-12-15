@@ -13956,12 +13956,15 @@ the saver started. A saver showing a picture of the desktop (Flip,
 Lens) would show the unlocked desktop over the lock screen, so as the
 screen locks (`cover_screen`, before the lock screen's first frame)
 `saver_locking` stops it and starts the same module again without the
-picture. Stopping it removes the picture and calls off a capture still
-waiting for a frame. An idle start that the password lock follows in
-the same tick takes no picture. app_server hides the pointer while it
-runs (`saver::shown_cursor`, in every backend and in screenshots): the
-saver's own `CursorIcon::None` only counts once the pointer is on its
-surface, which takes a move, and a move ends it.
+picture. Stopping it calls off a capture still waiting for a frame,
+withdraws one being saved and removes one saved. Each picture has a
+file name of its own (`olo-saver-desktop-DISPLAY-N.png`), so the save
+of a withdrawn one never writes to the next saver's file. An idle start
+that the password lock follows in the same tick takes no picture.
+app_server hides the pointer while it runs (`saver::shown_cursor`, in
+every backend and in screenshots): the saver's own `CursorIcon::None`
+only counts once the pointer is on its surface, which takes a move, and
+a move ends it.
 
 **A program hiding the pointer** (`crates/app_server/src/pointer_hide.rs`;
 Ben, 2026-11-18: "the cursor shouldn't disappear when over a video at
@@ -16441,6 +16444,10 @@ with that output's next frame (`screenshot::take`): the screen via
 shape, or only the client's area). A thread then draws the pointer in
 (the cursor it is showing, from `cursor.rs`), unpremultiplies, encodes and
 writes `NAME.part` and renames it, so readers never see half a file.
+A shot with `withdrawn` (the screen saver's picture of the desktop) can
+be called off after its frame has taken it: `screenshot::withdraw` sets
+the flag under a lock the save thread holds to rename, so a withdrawn
+picture never appears, and the thread removes its `NAME.part`.
 Window shots are refused while the screen is locked. The picture's
 target texture is kept for the next shot of its size in its GL context
 (`render::kept_target`), and smithay's GLES renderer keeps the last
