@@ -16445,9 +16445,13 @@ shape, or only the client's area). A thread then draws the pointer in
 (the cursor it is showing, from `cursor.rs`), unpremultiplies, encodes and
 writes `NAME.part` and renames it, so readers never see half a file.
 A shot with `withdrawn` (the screen saver's picture of the desktop) can
-be called off after its frame has taken it: `screenshot::withdraw` sets
-the flag under a lock the save thread holds to rename, so a withdrawn
-picture never appears, and the thread removes its `NAME.part`.
+be called off after its frame has taken it. Its thread encodes it in
+memory, then writes `NAME.part` and renames it only while holding the
+flag's lock and only while it is false; `screenshot::withdraw` sets the
+flag under the same lock and removes a picture already saved. Once it
+is withdrawn, no file of it appears, `NAME.part` included, and a write
+or rename that fails removes `NAME.part`. Other shots are encoded
+straight into `NAME.part`.
 Window shots are refused while the screen is locked. The picture's
 target texture is kept for the next shot of its size in its GL context
 (`render::kept_target`), and smithay's GLES renderer keeps the last
