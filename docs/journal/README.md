@@ -29,6 +29,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *18:00* — Other Applications ▸ Office lists GNOME's Calendar as “Calendar (GNOME)”, because Olo's Calendar is installed under the same name. Olo's apps keep their names, and both still start their own programs (issue #74).
 
 ![Deskbar: another app named like one of Olo's says where it comes from](2026-12-14/180035-deskbar-another-app-named-like-one-of-olo-s-says.png)
+### Security: Screen Lock shows the times that apply
+
+*15:14* — Lock after now starts at the screen saver's start, 10 minutes here. It offered 1 minute before, which the lock could never use, because the lock comes only while the saver runs. On a computer with no battery, Displays gives only the plugged-in timeout.
+
+![Security: Screen Lock shows the times that apply](2026-12-14/151459-security-screen-lock-shows-the-times-that-apply.png)
 
 ### Find a named window in a Tab Bundle
 

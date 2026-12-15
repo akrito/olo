@@ -927,9 +927,13 @@ impl<B: Backend> AnvilState<B> {
         let mut lock = false;
         let mut went_dark = false;
         let minutes = |m: u32| Duration::from_secs(m as u64 * 60);
-        // On the lock screen nobody is working: displays go off after a minute.
+        // On the lock screen nobody is working, so the displays go off a
+        // minute after the last input. While the screen saver draws over
+        // the lock screen, Power's own time applies instead: the saver locks
+        // after more than a minute idle, so the lock screen's minute would
+        // turn the displays off on the next tick, five seconds into the saver.
         let (display_off, sleep) = settings.idle_minutes(p.policy.on_battery);
-        let display_off = if self.lock.locked() { 1 } else { display_off };
+        let display_off = if self.lock.locked() && !self.saver.running() { 1 } else { display_off };
         let saver_dim = dims_at_rest && !awake && !p.dimmed && !p.display_asleep && !p.panel_off && idle >= Duration::from_secs(30);
         if saver_dim {
             p.dimmed_at_rest = true;
@@ -1545,6 +1549,47 @@ mod tests {
                 assert_eq!(state.power.display_asleep, blank);
                 assert_eq!(state.saver.running(), !blank);
             }
+        });
+    }
+
+    /// The saver keeps drawing after its password lock until Power's time
+    /// turns the displays off. Once someone is back on the lock screen, the
+    /// lock screen's minute applies.
+    #[cfg(feature = "udev")]
+    #[test]
+    fn the_saver_draws_over_its_lock_until_the_displays_turn_off() {
+        use crate::test_panels::{Rig, isolated};
+        isolated("power::tests::the_saver_draws_over_its_lock_until_the_displays_turn_off", || {
+            let mut rig = Rig::start();
+            let _locker = rig.locker();
+            let state = &mut rig.state;
+            let (server, _saver) = std::os::unix::net::UnixStream::pair().unwrap();
+            let peer = state.display_handle.insert_client(server, Arc::new(crate::state::ClientState::default())).unwrap();
+            state.saver.use_test_saver(peer.id());
+            state.settings.security.never_lock_by_itself = Some(false);
+            state.settings.power.display_off_minutes = 5;
+            state.settings.power.battery_display_off_minutes = None;
+            let saver = &mut state.settings.screen_saver;
+            saver.enabled = true;
+            saver.run_minutes = 2;
+            saver.lock = true;
+            saver.lock_minutes = 1;
+            state.power.last_activity = Instant::now() - Duration::from_secs(120);
+            state.power_tick();
+            assert!(state.lock.locked());
+            // The next tick, five seconds on.
+            state.power_tick();
+            assert!(state.saver.running(), "the saver ended a tick after it locked");
+            assert!(!state.power.display_asleep);
+            state.power.last_activity = Instant::now() - Duration::from_secs(300);
+            state.power_tick();
+            assert!(state.power.display_asleep);
+            assert!(!state.saver.running());
+            state.power_activity();
+            assert!(!state.power.display_asleep);
+            state.power.last_activity = Instant::now() - Duration::from_secs(61);
+            state.power_tick();
+            assert!(state.power.display_asleep, "the lock screen keeps its minute");
         });
     }
 

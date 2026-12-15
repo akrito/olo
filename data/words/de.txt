@@ -26862,6 +26862,9 @@ Aktivieren Sie den Bildschirmschoner, um seine Passwortsperre zu verwenden.
 Display timeout on battery: {}. Plugged in: {}.
 Bildschirme ausschalten im Akkubetrieb: {}. Im Netzbetrieb: {}.
 
+Display timeout: {}.
+Bildschirme ausschalten: {}.
+
 Checking for a presence sensor…
 Anwesenheitssensor wird gesucht …
 

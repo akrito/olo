@@ -26866,6 +26866,9 @@ Activez l’économiseur d’écran pour utiliser son verrouillage par mot de pa
 Display timeout on battery: {}. Plugged in: {}.
 Extinction sur batterie : {}. Sur secteur : {}.
 
+Display timeout: {}.
+Extinction de l’écran : {}.
+
 Checking for a presence sensor…
 Recherche d’un capteur de présence…
 

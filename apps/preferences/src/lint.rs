@@ -315,6 +315,39 @@ fn ui_lint_never_pauses_the_saved_controls_only_on_a_supported_host() {
     }
 }
 
+/// Screen Lock never shows a lock time earlier than the screen saver's
+/// start, and it shows no battery timeout on a computer without a battery.
+#[ignore = "live: rendering, headless windows"]
+#[test]
+fn ui_lint_screen_lock_shows_when_the_screen_locks_and_the_displays_turn_off() {
+    let mut lint = Lint::new();
+    if olo_kit::words::current().code != "en" {
+        return;
+    }
+    let panel = Panel::Security;
+    let (w, h) = panel.design();
+    let options = WindowOptions::new(panel.window_title(), w, h).fits_content();
+    for battery in [false, true] {
+        let mut settings = Settings::default();
+        settings.security.never_lock_by_itself = Some(false);
+        settings.screen_saver.enabled = true;
+        settings.screen_saver.run_minutes = 10;
+        settings.screen_saver.lock = true;
+        settings.screen_saver.lock_minutes = 1;
+        settings.power.display_off_minutes = 20;
+        settings.power.battery_display_off_minutes = Some(5);
+        let policy = olo_protocol::power_mode::State { percent: battery.then_some(79), ..Default::default() };
+        crate::set_for_tests(Prefs { settings: Some(settings.clone()), power: Some(PowerStatus { policy, ..Default::default() }), ..fresh_prefs() });
+        let tree = lint.trees(&options, move |cx| PanelView::new(panel, settings.clone(), cx));
+        let (_, nodes) = tree.iter().find(|(name, _)| name.as_deref() == Some("Screen Lock")).unwrap();
+        let lock_after = nodes.iter().find(|n| n.role == "Slider" && n.name.as_deref() == Some("Lock after")).expect("Lock after");
+        assert_eq!(lock_after.value.as_deref(), Some("10 minutes"));
+        let timeout = if battery { "Display timeout on battery: 5 minutes. Plugged in: 20 minutes." } else { "Display timeout: 20 minutes." };
+        let notes: Vec<_> = nodes.iter().filter_map(|n| n.name.as_deref()).filter(|name| name.starts_with("Display timeout")).collect();
+        assert_eq!(notes, [timeout], "battery: {battery}");
+    }
+}
+
 #[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_every_panel() {

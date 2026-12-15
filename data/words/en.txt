@@ -8867,6 +8867,7 @@ Power…
 The screen saver starts after {} of inactivity. It can only lock the screen while it’s running. Both timers start together.
 Turn on the screen saver to use its password lock.
 Display timeout on battery: {}. Plugged in: {}.
+Display timeout: {}.
 Checking for a presence sensor…
 Olo found no presence sensor.
 Change wake and dim settings in Power.

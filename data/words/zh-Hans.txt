@@ -26608,6 +26608,9 @@ Turn on the screen saver to use its password lock.
 Display timeout on battery: {}. Plugged in: {}.
 显示屏关闭时间：使用电池时为 {}，接通电源时为 {}。
 
+Display timeout: {}.
+显示屏关闭时间：{}。
+
 Checking for a presence sensor…
 正在查找存在传感器…
 

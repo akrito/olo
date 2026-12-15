@@ -26867,6 +26867,9 @@ Active el salvapantallas para usar el bloqueo con contraseña.
 Display timeout on battery: {}. Plugged in: {}.
 Apagar la pantalla con batería: {}. Con corriente: {}.
 
+Display timeout: {}.
+Apagar la pantalla: {}.
+
 Checking for a presence sensor…
 Buscando un sensor de presencia…
 

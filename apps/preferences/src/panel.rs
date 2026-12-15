@@ -1019,7 +1019,7 @@ pub fn render(v: &mut PanelView, cx: &mut Cx<PanelView>) -> Element {
             (Page::Accounts(tabs), State::Integrations(st)) => integrations::ui_of(&mut ui, st, tabs),
             (Page::Ai(parts), _) => ai::ui_of(&mut ui, parts),
             (Page::Passwords, _) => security::passwords_ui(&mut ui),
-            (Page::Security(_), State::Security(st)) => security::ui(&mut ui, st),
+            (Page::Security(_), State::Security(st)) => security::ui(&mut ui, st, power.is_some_and(|p| p.policy.percent.is_some())),
             (Page::Whole(panel), state) => match (panel, state) {
                 (Panel::Appearance, _) => appearance::ui(&mut ui),
                 (Panel::Backgrounds, State::Backgrounds(st)) => workspaces::backgrounds_ui(&mut ui, st),

@@ -27373,6 +27373,9 @@ Turn on the screen saver to use its password lock.
 Display timeout on battery: {}. Plugged in: {}.
 Отключение экрана от батареи: {}. От сети: {}.
 
+Display timeout: {}.
+Отключение экрана: {}.
+
 Checking for a presence sensor…
 Поиск датчика присутствия…
 

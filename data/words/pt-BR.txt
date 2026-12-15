@@ -26867,6 +26867,9 @@ Ative o protetor de tela para usar o bloqueio por senha.
 Display timeout on battery: {}. Plugged in: {}.
 Desligar a tela na bateria: {}. Na tomada: {}.
 
+Display timeout: {}.
+Desligar a tela: {}.
+
 Checking for a presence sensor…
 Procurando um sensor de presença…
 
