@@ -294,6 +294,7 @@ fn status_first_preserves_settings_across_upgrade_and_undo() {
         assert!(approved(&peer, cli, &root, &Trusted::new(&root, "ana").0).is_none());
         assert!(approved(&peer, cli, &root, &Trusted::new(&dir, "studio").0).is_none());
         let first = read();
+        settings::verify(cli, &root, &daemon).unwrap();
         let line = &first["statusLine"];
         assert_eq!(line["padding"], 2);
         assert_eq!(line["type"], if cli == CliKind::Claude { "command" } else { "kept" });
@@ -314,6 +315,7 @@ fn status_first_preserves_settings_across_upgrade_and_undo() {
         let mut edited = read();
         edited["statusLine"]["command"] = json!("kim");
         fs::write(&path, edited.to_string()).unwrap();
+        assert_eq!(settings::verify(cli, &root, &daemon), Err(State::SettingsChanged));
         assert_eq!(settings::edit(cli, &root, Some(&daemon)), Err(State::SettingsChanged));
         settings::edit(cli, &root, None).unwrap();
         assert_eq!(read()["statusLine"]["command"], "kim");
@@ -481,7 +483,7 @@ print('{{"groups":[{{"name":"fictional private line","buckets":[{{"id":"studio",
     install_program(&bin, b"1.5.30\n");
     let demand = |t: Target| Arc::new(Demand {
         freshness: Duration::from_secs(60),
-        current: std::sync::Mutex::new(Some(t)), stop: stop.clone(), decisions: mpsc::channel().0,
+        current: std::sync::Mutex::new(Some(t)), stop: stop.clone(), decisions: Box::new(|_| {}),
     });
     let checks = Checks::default();
     assert!(checks.request(t.clone(), demand(t.clone()), Trigger::UnknownCandidate));
@@ -614,7 +616,7 @@ print('{"groups":[{"buckets":[{"id":"studio","remaining_fraction":0.42}]}]}')
 fn caller(freshness: Duration) -> (Arc<Demand>, mpsc::Receiver<std::result::Result<crate::db::quota::Decision, Failure>>) {
     let (send, answers) = mpsc::channel();
     let demand = Arc::new(Demand {
-        freshness, current: std::sync::Mutex::new(Some(target())), stop: Cancel::new().unwrap(), decisions: send,
+        freshness, current: std::sync::Mutex::new(Some(target())), stop: Cancel::new().unwrap(), decisions: Box::new(move |result| { let _ = send.send(result); }),
     });
     (demand, answers)
 }
@@ -1051,4 +1053,37 @@ impl Session {
     pub(crate) fn for_update_test(stream: UnixStream, root: &Path) -> Self {
         Self::observe(stream, CliKind::Codex, root.to_owned(), Cancel::new().unwrap(), |_| {}, || Ok(vec![])).unwrap()
     }
+}
+
+#[test]
+#[ignore = "live: a private program changes the shape of its reply"]
+fn an_unreadable_version_waits_for_an_upgrade_before_trying_again() {
+    let Some(dir) = private("an_unreadable_version_waits_for_an_upgrade_before_trying_again") else { return };
+    let (engine, bin, socket) = check_fixture(&dir);
+    let (checks, peer) = quota_peer(&socket, Arc::new(std::sync::atomic::AtomicBool::new(true)));
+    fs::write(dir.join("pool.accounts"), "fixture").unwrap();
+    assert!(engine.admit_program(CliKind::Antigravity).is_err());
+    let request = || {
+        let (demand, answers) = caller(Duration::from_secs(60));
+        engine.request_quota(demand, Trigger::Missing);
+        answers
+    };
+    let script = dir.join("worker.py");
+    let good = fs::read(&script).unwrap();
+    fs::write(&script, "print('unexpected banner')\n").unwrap();
+    install_program(&bin, b"1.5.31\n");
+    let failed = request();
+    finish_check(checks.recv_timeout(HANG_GUARD).unwrap(), &dir, &target().account, || {});
+    let output = Some(Failure::Output([1, 5, 31]));
+    assert_eq!(failed.recv_timeout(HANG_GUARD).unwrap().err(), output);
+    fs::write(script, good).unwrap();
+    install_program(&bin, b"1.5.31\n");
+    assert_eq!(request().recv_timeout(HANG_GUARD).unwrap().err(), output);
+    assert!(checks.try_recv().is_err());
+    install_program(&bin, b"1.5.32\n");
+    let fresh = request();
+    finish_check(checks.recv_timeout(HANG_GUARD).unwrap(), &dir, &target().account, || {});
+    assert_eq!(fresh.recv_timeout(HANG_GUARD).unwrap().unwrap().lowest.unwrap().remaining, 42.);
+    writeln!(UnixStream::connect(socket).unwrap(), r#"{{"do":"end"}}"#).unwrap();
+    peer.join().unwrap();
 }

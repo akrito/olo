@@ -859,7 +859,12 @@ impl ArmadaEngine {
         let Some(me) = self.resolve_caller_agent(caller)? else {
             return Err(("forbidden".into(), "a hook speaks for the agent whose run it is in: a person sends none".into()));
         };
-        Ok(ResponseData::HookAnswer { stdout: self.agent_hook(&me, harness, report, super::follow::sender_of(caller)) })
+        let sender = super::follow::sender_of(caller);
+        let stdout = self.agent_hook(&me, harness, report, sender);
+        if harness == CliKind::Claude && report["hook_event_name"] == "StopFailure" && self.ownership.programs.get().is_some() {
+            self.account_failure(caller, &me, report);
+        }
+        Ok(ResponseData::HookAnswer { stdout })
     }
 
     /// The answer to Claude Code's waiting hook, `Request::AgentHookWait`, once it is no

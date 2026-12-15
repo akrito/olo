@@ -2333,6 +2333,9 @@ impl ArmadaEngine {
                         {
                             bottom = sess.active_bottom_text(80);
                         }
+                        if eng.ownership.programs.get().is_some() {
+                            eng.account_screen(&stored, &sess, &bottom);
+                        }
                         stored.usage = parse_context_usage(&bottom, &stored.usage);
                         let prev_state = stored.state.clone();
                         // (`bottom` is the whole screen today: `active_bottom_text` reads on up to
@@ -3572,6 +3575,10 @@ impl ArmadaEngine {
                                 awaiting_final_turn.remove(&key);
                             }
                             stored = eng.save_look(stored, &mut read);
+                        }
+
+                        if turn_finished && eng.ownership.programs.get().is_some() {
+                            eng.account_turn(&stored, sess.run);
                         }
 
                         // Keep rejecting the old ID until the record no longer offers it.
@@ -18763,7 +18770,7 @@ exec cat"#;
                 let output = child.wait_with_output().unwrap();
                 let log = String::from_utf8_lossy(&output.stdout);
                 assert!(output.status.success() && log.contains("1 passed"), "{test} did not pass in the child: {log}");
-                if host == &"private" {
+                if matches!(*host, "private" | "linked") {
                     proxy.set_nonblocking(true).unwrap();
                     assert!(matches!(proxy.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock));
                 }
@@ -18779,14 +18786,21 @@ exec cat"#;
         use std::io::{BufRead, Read, Write};
         use std::os::unix::net::UnixListener;
 
-        let socket = root.join("pool.sock");
+        let pool = if std::env::var("OLO_TEST_POOL_HOST").as_deref() == Ok("linked") {
+            let link = root.join("linked");
+            std::os::unix::fs::symlink(root, &link).unwrap();
+            link
+        } else {
+            root.to_owned()
+        };
+        let socket = pool.join("pool.sock");
         let listener = UnixListener::bind(&socket).unwrap();
         let (saved, final_save) = mpsc::channel();
         let name = cli.as_str();
         let id = "000000000000000a";
-        let managed = root.join("managed").join(name).join(format!("4-{id}"));
+        let managed = pool.join("managed").join(name).join(format!("4-{id}"));
         std::fs::create_dir_all(&managed).unwrap();
-        std::fs::write(root.join("pool.accounts"), b"fixture").unwrap();
+        std::fs::write(pool.join("pool.accounts"), b"fixture").unwrap();
         std::thread::spawn(move || {
             let mut watches = Vec::new();
             for mut stream in listener.incoming().flatten() {
@@ -18865,6 +18879,7 @@ read -r later
         assert_eq!(ep.spawn, session.run);
         assert!(final_save.try_recv().is_err());
         assert!(!root.join("home/.claude/settings.json").exists());
+        assert!(eng.runs.lock().unwrap().get(&("t".into(), "kim".into())).unwrap().status.is_some(), "no quota helper for the first prompt");
         session.write_input(b"hello\n".to_vec()).unwrap();
         until("the stand-in accepted the prompt", 10, &|| root.join("received").exists());
         // Stop detaches the PTY before its reader exits. Even without a
@@ -18876,6 +18891,96 @@ read -r later
         assert_eq!(receipt["operation"], format!("{:016x}", ep.spawn));
         assert!(session.wait_exit() >= 0);
         assert!(eng.hold_account_runs(true, &[]).is_err(), "exit invented a conversation");
+    }
+
+    #[test]
+    #[ignore = "live: a private Claude stand-in, its helper and a shell hook on a run socket"]
+    fn managed_readings_follow_the_run_from_the_helper_to_the_record() {
+        use crate::db::quota::{Account, Clock, Display, Source};
+        use std::io::Write;
+        let Some(dir) = isolated_pool("managed_readings_follow_the_run_from_the_helper_to_the_record", &["private", "linked"]) else { return };
+        let cli = CliKind::Claude;
+        let (eng, managed, saved) = managed_engine(&dir, cli);
+        eng.ownership.fixture.set(()).unwrap();
+        let consent = status::Trusted::new(&managed, "studio");
+        consent.remember(&eng.db, cli, &managed, 2).unwrap();
+        std::fs::write(managed.join("settings.json"), r#"{"statusLine":{"type":"command","command":"studio"}}"#).unwrap();
+        let program = write_fake_script(&dir, "claude", "#!/bin/bash\nexec -a claude /usr/bin/python3 parent.py\n");
+        eng.agy_auth.override_cli(cli, program);
+        std::fs::write(dir.join("parent.py"), r#"
+import subprocess
+while True:
+    mode = input().strip()
+    if mode == 'hook':
+        subprocess.run(['/bin/sh', '-c', '/usr/bin/python3 child.py; :'], check=True)
+    else:
+        subprocess.run(['/usr/bin/python3', 'child.py'], check=True)
+"#).unwrap();
+        std::fs::write(dir.join("child.py"), r#"
+import socket
+s = socket.socket(socket.AF_UNIX)
+s.connect(open('endpoint').read())
+s.sendall(open('request','rb').read() + b'\n')
+open('reply','wb').write(s.makefile('rb').readline())
+"#).unwrap();
+        let caller = CallerContext::operator();
+        let manifest = AgentManifest::minimal("t", "sam", cli, dir.to_string_lossy());
+        let reply = ask(&eng, &caller, Request::AgentUpsert { manifest, start_now: true });
+        assert!(reply.ok, "{:?}", reply.error);
+        let ep = eng.endpoints.get("t", "sam").unwrap();
+        let pty = eng.ptys.get("t", "sam").unwrap();
+        std::fs::write(dir.join("endpoint"), ep.daemon_socket().as_os_str().as_encoded_bytes()).unwrap();
+        {
+            // The fixture's two scripts both execute as Python.
+            let mut runs = eng.runs.lock().unwrap();
+            let binding = runs.get_mut(&("t".into(), "sam".into())).unwrap().status.as_mut().unwrap();
+            let pinned = Arc::get_mut(binding).unwrap();
+            pinned.executable = std::fs::File::open("/usr/bin/python3").unwrap();
+            pinned.helper = pinned.executable.try_clone().unwrap();
+        }
+        eng.hold_clock();
+        let now = eng.clock_ms();
+        let account = Account { program: cli, generation: 4, sign_in: 2, id: "000000000000000a" };
+        let display = || account.display(&eng.db, Clock { now: eng.clock_ms(), since: eng.clock_ms() - 60_000 }, Some(&["account"])).unwrap();
+        let send = |kind: &str, harness, report| {
+            let envelope = RpcEnvelope { id: 1, caller: CallerContext::default(), request: Request::AgentHook { harness, report } };
+            std::fs::write(dir.join("request"), serde_json::to_vec(&envelope).unwrap()).unwrap();
+            let _ = std::fs::remove_file(dir.join("reply"));
+            pty.write_input(format!("{kind}\n").into_bytes()).unwrap();
+            until("the helper reply", 30, &|| std::fs::read(dir.join("reply")).ok().is_some_and(|b| b.ends_with(b"\n")));
+        };
+        let report = status::measure(cli, "account", br#"{"rate_limits":{"five_hour":{"used_percentage":46}}}"#, now, "").1;
+        send("hook", CliKind::Command, report.clone());
+        assert_eq!(display(), Display::Unavailable, "a shell cannot send a status report");
+        send("status", CliKind::Command, report);
+        let answer: RpcReply = serde_json::from_slice(&std::fs::read(dir.join("reply")).unwrap()).unwrap();
+        assert!(matches!(answer.data, Some(ResponseData::HookAnswer { stdout: Some(tag) }) if tag == consent.0));
+        assert!(status::Trusted::load(&eng.db, cli, &managed, 3).is_none());
+        until("the direct helper", 30, &|| matches!(display(), Display::Current(s) if s.source == Source::Status && s.remaining == 54.));
+        let path = managed.join("projects").join(crate::harness::claude_project_key(dir.to_str().unwrap())).join("session.jsonl");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{\"sessionId\":\"session\"}\n").unwrap();
+        let mut agent = eng.db.get_agent("t","sam").unwrap();
+        agent.lineage.conversation_id = Some("session".into());
+        agent.lineage.transcript_path = Some(path.to_string_lossy().into_owned());
+        agent.lineage.fresh_unconfirmed = false;
+        eng.db.save_agent(&mut agent).unwrap();
+        eng.account_conversation(&agent);
+        let failure = serde_json::json!({"hook_event_name":"StopFailure","session_id":"session",
+            "error":"rate_limit","error_details":"You've hit your weekly limit"});
+        send("hook", cli, failure);
+        eng.before_restart(&agent).unwrap();
+        assert!(matches!(display(), Display::Current(s) if s.source == Source::StopFailure && s.remaining == 0.), "shell hook lost, got {:?}", display());
+        eng.turn_clock(60_001);
+        assert_eq!(display(), Display::Unavailable);
+        let error = serde_json::json!({"type":"assistant","isApiErrorMessage":true,"sessionId":"session","cwd":dir.to_str().unwrap(),
+            "error":"rate_limit","timestamp":jiff::Timestamp::from_millisecond(eng.clock_ms()).unwrap().to_string(),
+            "message":{"content":[{"type":"text","text":"You've hit your weekly limit"}]}});
+        let mut file = std::fs::OpenOptions::new().append(true).open(path).unwrap();
+        writeln!(file, "{error}").unwrap();
+        until("a delayed transcript write", 30, &|| matches!(display(), Display::Current(s) if s.source == Source::Transcript && s.spawn == ep.spawn));
+        assert!(ask(&eng, &caller, Request::AgentStop { tree_id: "t".into(), handle: "sam".into(), tree_subtree: false }).ok);
+        saved.recv_timeout(Duration::from_secs(30)).unwrap();
     }
 
     /// The host passes its proxy to Claude and Codex only. Pi keeps its endpoint file.

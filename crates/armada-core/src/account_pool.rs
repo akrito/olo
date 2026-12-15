@@ -3,6 +3,8 @@
 use super::*;
 use crate::{ArmadaEngine, pool::managed::{Parked, Roster, Selection, Session, WriterFile}};
 use olo_armada_proto::CliKind;
+use crate::{db::quota::{self, Sample, reader}, engine::{check, status}};
+use std::{path::{Path, PathBuf}, time::Duration};
 use olo_armada_pty::{PtyEvent, PtySession, PtySpawnConfig, session::TerminalEnd};
 use std::sync::{Weak, mpsc::{self, Sender, Receiver}};
 
@@ -57,6 +59,7 @@ enum Request {
     Reserve { tree: String, agent: String, cwd: String, reply: Sender<Result<Producer>> },
     Writer(u64, Session, Sender<()>),
     Collect(u64),
+    Read(u64, Input),
     Ending(u64, String),
     End(Exit),
     BeforeRestart(Option<(String, String, u64, String)>, Sender<bool>),
@@ -65,10 +68,24 @@ enum Request {
     Thaw,
 }
 
+// The screen monitor can report the same model and transcript many
+// times. Only a new selection needs to move the file watch.
+#[derive(Default)]
+struct Seen {
+    spawn: u64,
+    session: Option<String>,
+    unconfirmed: bool,
+    path: Option<String>,
+    model: Option<String>,
+    screen_spawn: u64,
+    screen: Vec<Sample>,
+}
+
 pub(in crate::engine) struct Worker {
+    seen: Mutex<Seen>,
     source: Source,
     gate: Arc<Mutex<Gate>>,
-    tx: Sender<Request>,
+    tx: Arc<Sender<Request>>,
 }
 
 impl Worker {
@@ -82,16 +99,18 @@ impl Worker {
         let (tx, rx) = mpsc::channel();
         let (ready, wait) = mpsc::channel();
         let owner = source.clone();
+        let tx = Arc::new(tx);
+        let notify = Arc::downgrade(&tx);
         std::thread::Builder::new().name("account-admission".into()).spawn(move || {
             let Ok(admission) = Admission::recover_idle(&db, owner.account()) else { return };
             let mut starts = Launches::new(&db, owner.account(), &weak);
             starts.admission = admission;
             if ready.send(starts.worker.clone()).is_ok() {
-                serve(starts, &owner, &weak, rx, carried);
+                serve(starts, &owner, &weak, rx, notify, carried);
             }
         }).map_err(|e| e.to_string())?;
         let gate = wait.recv().map_err(|_| closed())?;
-        Ok(Arc::new(Self { source, gate, tx }))
+        Ok(Arc::new(Self { source, gate, tx, seen: Mutex::new(Seen::default()) }))
     }
 
     fn ask<T>(&self, request: impl FnOnce(Sender<T>) -> Request) -> Result<T> {
@@ -216,24 +235,42 @@ fn save(writer: Session, ending: Option<Completion>) -> Saving {
     Saving { complete: rx, wait }
 }
 
-fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>, rx: Receiver<Request>, carried: Option<(Run, String, Session)>) {
+fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>, rx: Receiver<Request>, notify: Weak<Sender<Request>>, carried: Option<(Run, String, Session)>) {
     let mut frozen = false;
     let mut ending: Option<Completion> = None;
     let mut saving: Option<Saving> = None;
     let mut writers = BTreeMap::new();
     let mut terminals = BTreeMap::new();
+    let mut meter = Meter::new(notify);
     if let Some((run, terminal, writer)) = carried {
         writers.insert(run.spawn, writer);
         terminals.insert(run.spawn, terminal);
+        meter.agent.clone_from(&run.agent);
         starts.live.insert(run.agent.clone(), run);
     }
-    for request in rx {
+    while let Some(request) = meter.next(&rx, engine, frozen) {
         // A lost or negative reply stays closed. Only a positive final
         // save allows this worker to start or transfer again.
         if saving.as_ref().is_some_and(|reply| reply.complete.try_recv() == Ok(true)) {
             saving = None;
         }
         match request {
+            Request::Read(spawn, input) => {
+                // A reply retires its request even during an update or
+                // after exit. Thaw reads the saved result again.
+                if let Input::Checked(n) = &input {
+                    if *n != meter.serial { continue }
+                    meter.demand = None;
+                }
+                if !starts.worker.lock().unwrap().open {
+                    meter.leave();
+                    continue;
+                }
+                if frozen { continue }
+                if let Some(engine) = engine.upgrade() && let Some(id) = terminals.get(&spawn) {
+                    meter.read(&engine, source, spawn, id, input);
+                }
+            }
             Request::Ending(spawn, id) => {
                 if terminals.get(&spawn) == Some(&id) && ending.is_none() {
                     ending = Completion::new();
@@ -278,6 +315,7 @@ fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>,
                 // produced a transcript yet. An exit can finish the writer
                 // without settling the pending start.
                 if let Some((_, terminal)) = slot.registered() && writers.contains_key(&spawn) {
+                    meter.agent.clone_from(&terminal.endpoint.agent);
                     terminals.entry(spawn).or_insert_with(|| terminal.pty_id.clone());
                 }
                 if let Some(engine) = engine.upgrade() {
@@ -285,6 +323,8 @@ fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>,
                 }
                 if starts.collect(spawn) && slot.registered().is_none() && let Some(writer) = writers.remove(&spawn) {
                     saving = Some(save(writer, ending.take()));
+                } else if terminals.contains_key(&spawn) {
+                    meter.send(spawn, Input::Refresh);
                 }
             }
             Request::End(exit) => {
@@ -301,7 +341,13 @@ fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>,
                         spawn
                     }
                 };
-                terminals.remove(&spawn);
+                if terminals.remove(&spawn).is_some() {
+                    // A native check waiting on this writer still belongs
+                    // to this sign-in. Let release wake it. The next
+                    // selection cancels it if the owner or model changes.
+                    meter.feed = None;
+                    meter.decision = None;
+                }
                 starts.live.retain(|_, run| run.spawn != spawn);
                 if let Some(writer) = writers.remove(&spawn) {
                     saving = Some(save(writer, ending.take()));
@@ -325,7 +371,12 @@ fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>,
                     }
                 }
             }
-            Request::Thaw => frozen = false,
+            Request::Thaw => {
+                frozen = false;
+                for &spawn in terminals.keys() {
+                    meter.send(spawn, Input::Refresh);
+                }
+            }
         }
     }
 }
@@ -572,8 +623,25 @@ impl ArmadaEngine {
         let m = &agent.manifest;
         let Some(worker) = programs.by_program.lock().unwrap().get(&m.cli).cloned() else { return };
         let Some(ep) = self.endpoints.get(&m.tree_id, &m.handle) else { return };
-        if ep.agent_id == agent.agent_id && worker.gate.lock().unwrap().pending.contains_key(&ep.spawn) {
-            let _ = worker.tx.send(Request::Collect(ep.spawn));
+        if ep.agent_id == agent.agent_id {
+            let request = if worker.gate.lock().unwrap().pending.contains_key(&ep.spawn) {
+                Request::Collect(ep.spawn)
+            } else {
+                let mut seen = worker.seen.lock().unwrap();
+                if seen.spawn == ep.spawn && seen.session == agent.lineage.conversation_id
+                    && seen.unconfirmed == agent.lineage.fresh_unconfirmed
+                    && seen.path == agent.lineage.transcript_path && seen.model.as_deref() == bucket(agent)
+                {
+                    return;
+                }
+                seen.spawn = ep.spawn;
+                seen.unconfirmed = agent.lineage.fresh_unconfirmed;
+                seen.session.clone_from(&agent.lineage.conversation_id);
+                seen.path.clone_from(&agent.lineage.transcript_path);
+                seen.model = bucket(agent).map(String::from);
+                Request::Read(ep.spawn, Input::Refresh)
+            };
+            let _ = worker.tx.send(request);
         }
     }
 }
@@ -755,6 +823,11 @@ impl ArmadaEngine {
                 let operation = format!("{:016x}", run.spawn);
                 // SAFETY: this is the sole consumer of each inherited writer.
                 let writer = unsafe { Session::adopt(self, &self.pool, &self.home_dir, source.selection(&operation), item.writer) }.map_err(|_| closed())?;
+                let root = source.selection(&operation).root(&self.pool, &self.home_dir).map_err(|_| closed())?;
+                let program = self.agent_init.lock().unwrap().clone().ok_or_else(closed)?;
+                self.install_status(cli, &root, &program).map_err(|_| closed())?;
+                let agent = self.db.get_agent_by_id(&run.agent).map_err(|_| closed())?;
+                source.bind_status(self, &agent, run.spawn, &root);
                 Some((run, item.pty_id, writer))
             } else {
                 None
@@ -767,6 +840,12 @@ impl ArmadaEngine {
         // exits already reported by it before opening the first socket.
         for pty in self.ptys.all() {
             self.account_exit(&pty);
+            if !pty.personal && pty.is_alive()
+                && let Ok(agent) = self.db.get_agent(&pty.tree_id, &pty.handle)
+                && let Some(worker) = self.meter_for(agent.manifest.cli)
+            {
+                let _ = worker.tx.send(Request::Read(pty.run, Input::Refresh));
+            }
         }
         Ok(())
     }
@@ -841,6 +920,329 @@ impl Reservation {
             }
         }
         managed::check_settings(m.cli, &cfg.argv, Some(workspace)).map_err(|_| closed())?;
-        managed::bind(m.cli, &root, cfg, &engine.home_dir, m.model.as_deref(), resume).map_err(|_| closed())
+        managed::bind(m.cli, &root, cfg, &engine.home_dir, m.model.as_deref(), resume).map_err(|_| closed())?;
+        let program = cfg.init.as_deref().ok_or_else(closed)?;
+        managed::settings::verify(m.cli, &root, program).map_err(|_| closed())?;
+        self.worker.source.bind_status(engine, agent, self.number(), &root);
+        Ok(())
+    }
+}
+
+// Only an exact enabled ID can select an Antigravity bucket. A display
+// name, an amount or the first entry in a group cannot identify it.
+fn bucket(agent: &crate::db::StoredAgent) -> Option<&str> {
+    match agent.manifest.cli {
+        CliKind::Codex => Some("codex"),
+        CliKind::Claude => Some("account"),
+        CliKind::Antigravity => agent.lineage.started_with.as_ref().map_or(agent.manifest.model.as_deref(), |m| m.reported_model.as_deref().or(m.model.as_deref()))
+            .filter(|s| !s.is_empty() && s.len() <= 128 && !s.chars().any(char::is_control)),
+        _ => None,
+    }
+}
+
+impl Source {
+    fn bind_status(&self, engine: &ArmadaEngine, agent: &crate::db::StoredAgent, spawn: u64, root: &Path) {
+        if !matches!(self.program, CliKind::Claude | CliKind::Antigravity) { return }
+        let Some(bucket) = bucket(agent) else { return };
+        let Some(path) = engine.agy_auth.find_cli_binary(self.program) else { return };
+        let Some(init) = engine.agent_init.lock().unwrap().clone() else { return };
+        let (Ok(executable), Ok(helper)) = (std::fs::File::open(path), std::fs::File::open(init)) else { return };
+        let binding = status::Binding {
+            agent: agent.agent_id.clone(), spawn, program: self.program, process: OnceLock::new(),
+            executable, helper, account: self.id.clone(), generation: self.generation, sign_in: self.sign_in,
+            bucket: bucket.into(), trusted: status::Trusted::load(&engine.db, self.program, root, self.sign_in),
+            #[cfg(test)]
+            decisions: None,
+        };
+        let key = (agent.manifest.tree_id.clone(), agent.manifest.handle.clone());
+        let mut runs = engine.runs.lock().unwrap();
+        runs.entry(key).or_insert_with(|| crate::engine::RunMarks::taken_up(agent)).status = Some(Arc::new(binding));
+    }
+}
+
+impl ArmadaEngine {
+    fn meter_for(&self, cli: CliKind) -> Option<Arc<Worker>> {
+        self.ownership.programs.get()?.by_program.lock().unwrap().get(&cli).cloned()
+    }
+
+    pub(in crate::engine) fn account_samples(&self, binding: &status::Binding, samples: Vec<Sample>) -> Option<()> {
+        let worker = self.meter_for(binding.program)?;
+        let source = &worker.source;
+        if binding.account != source.id || binding.generation != source.generation || binding.sign_in != source.sign_in
+            || !worker.gate.lock().unwrap().open
+        {
+            return None;
+        }
+        worker.tx.send(Request::Read(binding.spawn, Input::Report(samples))).ok()
+    }
+
+    pub(in crate::engine) fn account_failure(&self, caller: &olo_armada_proto::CallerContext, me: &crate::db::StoredAgent, report: &serde_json::Value) {
+        let m = &me.manifest;
+        let key = (m.tree_id.clone(), m.handle.clone());
+        let Some(binding) = self.runs.lock().unwrap().get(&key).and_then(|r| r.status.clone()) else { return };
+        let Some(pty) = self.ptys.get(&m.tree_id, &m.handle) else { return };
+        if !pty.is_alive() || pty.run != binding.spawn || binding.program != CliKind::Claude
+            || binding.accepts(caller, pty.pid as i32, true).is_none() || me.lineage.fresh_unconfirmed
+        {
+            return;
+        }
+        let Some(session) = me.lineage.conversation_id.as_deref() else { return };
+        let now = self.clock_ms();
+        let run = reader::Run { program: m.cli, bucket: &binding.bucket, session, cwd: Path::new(&m.cwd), started: now };
+        if let Some(sample) = run.stop_failure(report, now) && let Some(worker) = self.meter_for(m.cli) {
+            let _ = worker.tx.send(Request::Read(pty.run, Input::Failure(session.into(), sample)));
+        }
+    }
+
+    pub(in crate::engine) fn account_screen(&self, me: &crate::db::StoredAgent, pty: &PtySession, text: &str) {
+        let cli = me.manifest.cli;
+        if !matches!(cli, CliKind::Codex | CliKind::Antigravity) || pty.personal { return }
+        let Some(worker) = self.meter_for(cli) else { return };
+        let Some(bucket) = bucket(me) else { return };
+        let now = self.clock_ms();
+        let run = reader::Run { program: cli, bucket, session: "", cwd: Path::new(&me.manifest.cwd), started: now };
+        let samples = run.screen(text, now);
+        if samples.is_empty() { return }
+        let mut seen = worker.seen.lock().unwrap();
+        if seen.screen_spawn == pty.run && seen.screen.len() == samples.len()
+            && samples.iter().zip(&seen.screen).all(|(new, old)| new.source == old.source && new.period == old.period
+                && new.bucket == old.bucket && new.repeats(old))
+        {
+            return;
+        }
+        seen.screen_spawn = pty.run;
+        seen.screen.clone_from(&samples);
+        drop(seen);
+        let _ = worker.tx.send(Request::Read(pty.run, Input::Report(samples)));
+    }
+
+    pub(in crate::engine) fn account_turn(&self, me: &crate::db::StoredAgent, spawn: u64) {
+        if let Some(worker) = self.meter_for(me.manifest.cli) {
+            let _ = worker.tx.send(Request::Read(spawn, Input::Turn));
+        }
+    }
+}
+
+enum Input {
+    Refresh,
+    Files,
+    Report(Vec<Sample>),
+    Failure(String, Sample),
+    Turn,
+    Deadline,
+    Checked(u64),
+}
+
+const FRESH: i64 = 60_000;
+
+struct Feed {
+    path: PathBuf,
+    session: String,
+    cursor: reader::Transcript,
+    dirty: Arc<AtomicBool>,
+    _watch: olo_watch::Watch,
+}
+
+impl Feed {
+    fn open(path: PathBuf, session: &str, spawn: u64, target: Weak<Sender<Request>>) -> Option<Self> {
+        let dirty = Arc::new(AtomicBool::new(false));
+        let pending = dirty.clone();
+        // Subscribe before the first read. Clear the bit before each
+        // batch so an append during that batch earns another turn.
+        let watch = olo_watch::watch([path.clone()], move |_| {
+            if !pending.swap(true, SeqCst) && let Some(tx) = target.upgrade() {
+                let _ = tx.send(Request::Read(spawn, Input::Files));
+            }
+        })?;
+        Some(Self { path, session: session.into(), cursor: reader::Transcript::default(), dirty, _watch: watch })
+    }
+}
+
+struct Meter {
+    target: Weak<Sender<Request>>,
+    agent: String,
+    feed: Option<Feed>,
+    spawn: u64,
+    bucket: String,
+    decision: Option<quota::Decision>,
+    missing: bool,
+    serial: u64,
+    demand: Option<Arc<check::Demand>>,
+}
+
+impl Meter {
+    fn new(target: Weak<Sender<Request>>) -> Self {
+        Self { target, agent: String::new(), feed: None, spawn: 0, bucket: String::new(), decision: None, missing: false, serial: 0, demand: None }
+    }
+
+    fn send(&self, spawn: u64, input: Input) {
+        if let Some(tx) = self.target.upgrade() {
+            let _ = tx.send(Request::Read(spawn, input));
+        }
+    }
+
+    fn leave(&mut self) {
+        self.feed = None;
+        self.decision = None;
+        self.missing = false;
+        if let Some(demand) = self.demand.take() {
+            demand.stop.cancel();
+            *demand.current.lock().unwrap() = None;
+        }
+    }
+
+    fn next(&self, rx: &Receiver<Request>, engine: &Weak<ArmadaEngine>, frozen: bool) -> Option<Request> {
+        let deadline = self.decision.as_ref().and_then(|d| d.expires.into_iter().chain(d.resets).min());
+        let Some(at) = deadline.filter(|_| !frozen) else { return rx.recv().ok() };
+        let left = at.saturating_sub(engine.upgrade()?.clock_ms());
+        if left <= 0 {
+            match rx.try_recv() {
+                Ok(request) => return Some(request),
+                Err(mpsc::TryRecvError::Disconnected) => return None,
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        } else {
+            match rx.recv_timeout(Duration::from_millis(left as u64)) {
+                Ok(request) => return Some(request),
+                Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+        }
+        Some(Request::Read(self.spawn, Input::Deadline))
+    }
+
+    fn read(&mut self, engine: &Arc<ArmadaEngine>, source: &Source, spawn: u64, id: &str, input: Input) {
+        // Disarm first. A failed verification must not leave a past
+        // deadline at the head of an otherwise idle worker.
+        let prior = self.decision.take();
+        let Ok(agent) = engine.db.get_agent_by_id(&self.agent) else { return };
+        let m = &agent.manifest;
+        let Some(pty) = engine.ptys.get(&m.tree_id, &m.handle) else { return };
+        let Some(endpoint) = engine.endpoints.get(&m.tree_id, &m.handle) else { return };
+        if pty.run != spawn || pty.pty_id != id || pty.personal || !pty.is_alive() || m.cli != source.program
+            || endpoint.agent_id != self.agent || endpoint.spawn != spawn || endpoint.is_closed()
+        {
+            return;
+        }
+        let Some(bucket) = bucket(&agent) else { self.leave(); return };
+        let changed = self.spawn != spawn || self.bucket != bucket;
+        if changed {
+            self.leave();
+            self.spawn = spawn;
+            self.bucket = bucket.into();
+        }
+        let session = agent.lineage.conversation_id.as_deref().filter(|_| !agent.lineage.fresh_unconfirmed);
+        let now = engine.clock_ms();
+        let mut missing = matches!(input, Input::Turn);
+        let mut samples = Vec::new();
+        match input {
+            Input::Report(values) => {
+                missing = values.is_empty();
+                samples = values;
+            }
+            Input::Failure(key, value) if session == Some(&key) => samples.push(value),
+            Input::Files | Input::Refresh | Input::Turn => {
+                let path = session.and_then(|session| source.record(engine, &agent, spawn, session));
+                if self.feed.as_ref().is_some_and(|f| Some(&f.path) != path.as_ref() || Some(f.session.as_str()) != session) {
+                    self.feed = None;
+                }
+                if self.feed.is_none() && let (Some(path), Some(key)) = (path, session) {
+                    self.feed = Feed::open(path, key, spawn, self.target.clone());
+                }
+                if let Some(feed) = &mut self.feed {
+                    feed.dirty.store(false, SeqCst);
+                    let start = engine.run_began(&agent, pty.pid).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+                    if let Some(start) = start {
+                        let run = reader::Run { program: m.cli, bucket, cwd: Path::new(&m.cwd), session: &feed.session, started: start.as_millis() as i64 };
+                        if let Ok((batch, more)) = feed.cursor.appended(&run, &feed.path) {
+                            samples = batch;
+                            if more && !feed.dirty.swap(true, SeqCst) {
+                                self.send(spawn, Input::Files);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        for sample in &mut samples { sample.spawn = spawn; }
+        let owner = engine.stable_ownership();
+        if endpoint.is_closed() || !pty.is_alive() || !engine.ptys.get(&pty.tree_id, &pty.handle).is_some_and(|p| Arc::ptr_eq(&p, &pty))
+            || engine.meter_for(m.cli).is_none_or(|w| w.source != *source || !w.gate.lock().unwrap().open)
+        {
+            return;
+        }
+        let clock = quota::Clock { now, since: now.saturating_sub(FRESH) };
+        let Ok(decision) = source.account().measure(&engine.db, clock, &[bucket], samples, false, Some(&[spawn])) else { return };
+        drop(owner);
+        let why = if decision.recheck {
+            Some(check::Trigger::Disagreement)
+        } else if !changed && prior.as_ref().is_some_and(|d| d.resets.is_some_and(|t| t <= now)) {
+            Some(check::Trigger::Reset)
+        } else if !changed && prior.as_ref().is_some_and(|d| d.near && d.expires.is_some_and(|t| t <= now)) {
+            Some(check::Trigger::StaleBoundary)
+        } else if missing && decision.lowest.is_none() && !self.missing {
+            self.missing = true;
+            Some(check::Trigger::Missing)
+        } else {
+            None
+        };
+        if decision.lowest.is_some() { self.missing = false; }
+        self.decision = Some(decision);
+        if self.demand.is_none() && let Some(why) = why {
+            self.request(engine, source, why);
+        }
+    }
+
+    fn request(&mut self, engine: &Arc<ArmadaEngine>, source: &Source, why: check::Trigger) {
+        let Ok(stop) = crate::pool::managed::Cancel::new() else { return };
+        self.serial += 1;
+        let n = self.serial;
+        let spawn = self.spawn;
+        let target = self.target.clone();
+        let selection = check::Target {
+            program: source.program, account: source.id.clone(), paused: false,
+            generation: source.generation, sign_in: source.sign_in, buckets: vec![self.bucket.clone()],
+        };
+        let demand = Arc::new(check::Demand {
+            current: std::sync::Mutex::new(Some(selection)), stop, freshness: Duration::from_millis(FRESH as u64),
+            decisions: Box::new(move |answer| {
+                if !matches!(answer, Err(check::Failure::Writer(crate::pool::managed::State::Busy)))
+                    && let Some(tx) = target.upgrade()
+                {
+                    let _ = tx.send(Request::Read(spawn, Input::Checked(n)));
+                }
+            }),
+        });
+        self.demand = Some(demand.clone());
+        engine.request_quota(demand, why);
+    }
+}
+
+impl Source {
+    fn record(&self, engine: &ArmadaEngine, agent: &crate::db::StoredAgent, spawn: u64, session: &str) -> Option<PathBuf> {
+        let m = &agent.manifest;
+        let path = Path::new(agent.lineage.transcript_path.as_deref()?);
+        let root = self.selection(&format!("{spawn:016x}")).root(&engine.pool, &engine.home_dir).ok()?;
+        let base = match self.program {
+            CliKind::Claude => root.join("projects").join(crate::harness::claude_project_key(&m.cwd)),
+            CliKind::Codex => root.join("sessions"),
+            _ => return None,
+        };
+        // A symlink above the managed root can give it two names.
+        // Below that root, reject links and parent components.
+        let pool = engine.pool.folder(&engine.home_dir)?;
+        let canonical = pool.canonicalize().ok()?.join(base.strip_prefix(&pool).ok()?);
+        let suffix = path.strip_prefix(&base).or_else(|_| path.strip_prefix(&canonical)).ok()?;
+        if !suffix.components().all(|c| matches!(c, std::path::Component::Normal(_))) { return None }
+        let path = canonical.join(suffix);
+        if path.canonicalize().ok()? != path { return None }
+        let file = path.file_name()?.to_str()?;
+        let matches = if self.program == CliKind::Claude {
+            file == format!("{session}.jsonl") && path.parent() == Some(canonical.as_path())
+        } else {
+            file.starts_with("rollout-") && file.ends_with(&format!("-{session}.jsonl"))
+        };
+        matches.then(|| path.to_owned())
     }
 }
