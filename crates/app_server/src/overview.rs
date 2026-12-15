@@ -1393,6 +1393,81 @@ mod tests {
         });
     }
 
+    #[cfg(feature = "udev")]
+    #[test]
+    fn cancelling_a_swipe_keeps_the_overview_going_the_way_it_was() {
+        crate::test_panels::isolated("overview::tests::cancelling_a_swipe_keeps_the_overview_going_the_way_it_was", || {
+            use olo_protocol::SyntheticEvent as S;
+
+            let mut rig = crate::test_panels::Rig::start();
+            let _window = crate::input_handler::touch_input_tests::Window::framed(&mut rig, 0);
+            let state = &mut rig.state;
+            let window = state.all_windows().into_iter().next().unwrap();
+            state.restore(&window);
+            // Hold the first frame for the life of the fixture. An opening
+            // view is still below halfway and a closing one starts at ¾.
+            let frame = Instant::now() + crate::test_panels::HANG_GUARD;
+            let mut outcomes = Vec::new();
+            for (app, opening_dy) in [(None, -50.0), (Some(window.app_id()), 50.0)] {
+                state.open_overview_of(app.clone());
+                state.overview.as_mut().unwrap().opened = frame;
+                state.synthetic_input(S::SwipeBegin { fingers: 3 });
+                state.synthetic_input(S::SwipeMove { dx: 0.0, dy: -opening_dy, ms: None });
+                state.swipe_interrupted();
+                state.synthetic_input(S::SwipeEnd { cancelled: false, ms: None });
+                let opening = state.overview_info();
+
+                state.close_overview(None);
+                state.overview.as_mut().unwrap().closing = Some((frame, 0.75));
+                state.synthetic_input(S::SwipeBegin { fingers: 3 });
+                state.synthetic_input(S::SwipeMove { dx: 0.0, dy: opening_dy, ms: None });
+                assert!(state.overview_info().shown);
+                state.synthetic_input(S::SwipeEnd { cancelled: true, ms: None });
+                let reopened = state.overview_info().shown;
+                outcomes.push((opening.shown && opening.app == app, reopened));
+                state.close_overview(None);
+
+                // The same view can take its own exit back. A short swipe
+                // for the other one must start at the desktop instead.
+                for (dy, shows) in [(-opening_dy, false), (opening_dy, true)] {
+                    state.open_overview_of(app.clone());
+                    state.close_overview(None);
+                    state.overview.as_mut().unwrap().closing = Some((frame, 0.75));
+                    state.synthetic_input(S::Swipe { fingers: 3, dx: 0.0, dy });
+                    assert_eq!(state.overview_info().shown, shows, "swipe {dy} during the exit of {app:?}");
+                }
+                state.close_overview(None);
+            }
+            assert_eq!(outcomes, [(true, false); 2], "interrupted opening and cancelled return for full and app Overview");
+        });
+    }
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn swiping_down_with_a_tab_bundle_focused_shows_its_app() {
+        crate::test_panels::isolated("overview::tests::swiping_down_with_a_tab_bundle_focused_shows_its_app", || {
+            use crate::input_handler::touch_input_tests::Window;
+            let mut rig = crate::test_panels::Rig::start();
+            let _clients = [Window::framed(&mut rig, 0), Window::framed(&mut rig, 1)];
+            let state = &mut rig.state;
+            let windows = state.all_windows();
+            for w in &windows {
+                w.meta().placed.set(true);
+                state.space.map_element(w.clone(), (0, 0), false);
+            }
+            let front = &windows[1];
+            assert!(state.put_in_group(front, &windows[0], None));
+            state.sync_groups();
+            let ids = state.bundle_frame(front).unwrap().candidates(None).unwrap();
+            state.bundle_tabs(front, &ids).unwrap();
+            let focused = state.focused_bundle().expect("the bundle has the keyboard");
+            state.synthetic_input(olo_protocol::SyntheticEvent::Swipe { fingers: 3, dx: 0.0, dy: 300.0 });
+            let overview = state.overview_info();
+            assert_eq!(overview.app, Some(focused.app_id()));
+            assert_eq!(overview.windows.len(), 1);
+        });
+    }
+
     /// The app Overview with none of its windows left goes away, however
     /// it comes to be laid out again: here the room on a display changes
     /// before the tick sees the window close, while three fingers down

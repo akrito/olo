@@ -16077,13 +16077,15 @@ settle of up to 260 ms, so `Request::Workspaces` already says the new
 one; past the first or last workspace the slide gives a little
 (`PULL`) and comes back. Three fingers up bring the Overview out as
 they go (`hold_overview`: 400 points is all the way, `OVERVIEW_TRAVEL`)
-and down put it away; it stays where it would be more than half way
-when they lift, and a swipe up while it is leaving takes it back from
-there. With neither overview out, three fingers down bring out the app
-Overview of the focused app the same way (`Swipe::Overview`'s `app`),
-and up put it away, as on a Mac; down with the app Overview out, or up
-with the Overview out, does nothing. "Would be": fingers still moving as they lift carry on, as on a
-Mac. Their speed is measured as momentum scrolling measures a scroll's
+and down put it away. With neither overview open, three fingers down
+show the focused app’s windows in App Overview (`Swipe::Overview`’s
+`app`). Swipe up to close it. Repeating the opening gesture does nothing.
+Either overview stays open if the swipe, including any glide after
+lift, takes it at least halfway out. A new swipe can pick up the same
+overview mid-animation. The other overview starts from the desktop.
+Cancelling the new swipe lets the previous opening or closing finish.
+Fingers still moving as they lift carry on, as on a Mac.
+Their speed is measured as momentum scrolling measures a scroll's
 (`momentum::flick`, on the events' own times) and the swipe lands
 where a glide from it would come to rest (`momentum::coast`), so a
 short flick does what a long swipe does; a flick back stops where the

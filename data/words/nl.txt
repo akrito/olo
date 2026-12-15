@@ -30365,7 +30365,7 @@ Three fingers up open the Overview, and down close it.
 Drie vingers omhoog openen het Overzicht, en omlaag sluiten het.
 
 With no Overview open, three fingers down open the Overview of the application's windows, and up close it.
-Is er geen Overzicht open, dan openen drie vingers omlaag het Overzicht van de vensters van het programma, en omhoog sluiten het.
+Als er geen Overzicht open is, veeg dan met drie vingers omlaag voor de vensters van het actieve programma. Veeg omhoog om het Overzicht te sluiten.
 
 Dragging with three fingers is on, so three-finger swipes do nothing.
 Slepen met drie vingers staat aan, dus vegen met drie vingers doet niets.
