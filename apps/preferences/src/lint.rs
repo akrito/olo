@@ -525,22 +525,28 @@ fn ui_lint_display_automatic_choices_are_localized() {
 
 /// Keyboard's Keyboards tab (beside the Keyboard tab the panel lint
 /// sees): the made-up keyboards plugged in, the Magic Keyboard with
-/// Touch ID among them, known, in its own box with its picture.
+/// Touch ID among them, known, in its own box with its picture; and an
+/// ASUS laptop's own with a Magic Keyboard plugged into it, with the
+/// display key's box.
 #[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_keyboards_tab() {
     let mut lint = Lint::new();
     fresh();
-    let (w, h) = Panel::Keyboard.size();
-    let options = WindowOptions::new(Panel::Keyboard.title(), w as f32, h as f32).fits_content();
-    let found = lint.window(&options, move |cx| {
-        let mut view = PanelView::new(Panel::Keyboard, Settings::default(), cx);
-        if let crate::panel::State::Keyboard(st) = &mut view.state {
-            crate::keyboard::keyboards_tab(st);
-        }
-        view
-    });
-    assert_clean("Keyboard's Keyboards tab", &found);
+    for asus in [false, true] {
+        crate::keyboard::ASUS_DEMO.store(asus, std::sync::atomic::Ordering::Relaxed);
+        let (w, h) = Panel::Keyboard.size();
+        let options = WindowOptions::new(Panel::Keyboard.title(), w as f32, h as f32).fits_content();
+        let found = lint.window(&options, move |cx| {
+            let mut view = PanelView::new(Panel::Keyboard, Settings::default(), cx);
+            if let crate::panel::State::Keyboard(st) = &mut view.state {
+                crate::keyboard::keyboards_tab(st);
+            }
+            view
+        });
+        crate::keyboard::ASUS_DEMO.store(false, std::sync::atomic::Ordering::Relaxed);
+        assert_clean(if asus { "Keyboard's Keyboards tab on an ASUS laptop" } else { "Keyboard's Keyboards tab" }, &found);
+    }
 }
 
 /// Terminal ▸ General's Command Suggestions in each of its states (the
@@ -838,6 +844,10 @@ fn generic_group(group: &str) -> String {
         "Fingerprints".into()
     } else if group == "Logitech G309 LIGHTSPEED" {
         "This Mouse".into()
+    } else if group == "Magic Keyboard with Touch ID and Numeric Keypad" {
+        // (The first keyboard with Apple's row holds its shared settings,
+        // whichever it is.)
+        "Built-in Keyboard".into()
     } else {
         group.to_owned()
     }
@@ -881,10 +891,15 @@ fn ui_lint_settings_index() {
                 continue;
             }
             let (w, h) = panel.design();
-            // (As Preferences opens it: following what it shows.)
+            // (As Preferences opens it: following what it shows; Keyboard
+            // also on an ASUS laptop, for the box only its keyboard has.)
             let options = WindowOptions::new(panel.title(), w, h).fits_content();
-            for (tab, nodes) in lint.trees(&options, move |cx| PanelView::at(panel, at, Settings::default(), cx)) {
-                trees.push((section.map(|s| s.name.to_owned()).or(tab), nodes));
+            for asus in [false, true].into_iter().take(if panel == Panel::Keyboard { 2 } else { 1 }) {
+                crate::keyboard::ASUS_DEMO.store(asus, std::sync::atomic::Ordering::Relaxed);
+                for (tab, nodes) in lint.trees(&options, move |cx| PanelView::at(panel, at, Settings::default(), cx)) {
+                    trees.push((section.map(|s| s.name.to_owned()).or(tab), nodes));
+                }
+                crate::keyboard::ASUS_DEMO.store(false, std::sync::atomic::Ordering::Relaxed);
             }
         }
         let tabs = trees.len();

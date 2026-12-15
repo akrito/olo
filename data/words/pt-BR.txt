@@ -30587,3 +30587,12 @@ Habilidades…
 
 Armada won’t overwrite local changes. Check the marked folder.
 O Armada não substituirá as alterações locais. Confira a pasta marcada.
+
+ASUS Display Key
+Tecla de tela da ASUS
+
+Fn+F7 opens Display Preferences
+Fn+F7 abre as preferências de Tela
+
+This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A very quick Super+P you press yourself can open it too.
+Este teclado envia Super e, um milissegundo depois, P para a tecla de tela. Com isso ativado, essas duas teclas tão próximas abrem Preferências ▸ Tela. Um Super+P muito rápido que você pressiona também pode abri-la.

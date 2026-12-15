@@ -69,6 +69,8 @@ pub mod keys {
     /// MacBook's own), which sends it, doesn't suspend the computer):
     /// asleep, as logind would.
     pub const SLEEP: u32 = 142;
+    /// The emoji key (an ASUS ProArt PX13's F8): the emoji picker.
+    pub const EMOJI_PICKER: u32 = 585;
 }
 
 enum Job {
@@ -193,6 +195,10 @@ pub struct Power {
     keyboard_level: Option<f32>,
     /// The level before a toggle turned it off.
     keyboard_was: f32,
+    /// The keyboard light's levels as its hardware changes them by itself
+    /// (`Backlight::watch_hw_changed`: an ASUS laptop's light key, which
+    /// the kernel handles); taken by state set-up.
+    pub keyboard_changed: Option<calloop::channel::Channel<u32>>,
     /// Simulated volume and mute (not the session), for the indicator.
     volume: Option<(f32, bool)>,
     /// The volume after a key, from the worker (session only); taken by
@@ -238,12 +244,18 @@ impl Power {
         } else {
             (None, None)
         };
-        let (keyboard, keyboard_level) = if is_session {
+        let (keyboard, keyboard_level, keyboard_changed) = if is_session {
             let k = olo_system::backlight::keyboard();
+            // Armed before the level is read: a change between the two
+            // reaches the channel, and nothing is lost to the gap.
+            let changed = k.as_ref().and_then(|k| {
+                let (tx, rx) = calloop::channel::channel();
+                k.watch_hw_changed(move |raw| tx.send(raw).is_ok()).map(|()| rx)
+            });
             let level = k.as_ref().and_then(|k| k.level());
-            (k, level)
+            (k, level, changed)
         } else {
-            (None, Some(0.5))
+            (None, Some(0.5), None)
         };
         let (jobs, volume, volume_feedback, displays_found) = if is_session {
             let (tx, rx) = channel();
@@ -278,6 +290,7 @@ impl Power {
             keyboard,
             keyboard_level,
             keyboard_was: 0.5,
+            keyboard_changed,
             volume,
             volume_feedback,
             mic_muted: false,
@@ -1368,6 +1381,7 @@ impl<B: Backend> AnvilState<B> {
             keys::MIC_MUTE => |s| s.volume_key(Job::ToggleMicMute),
             keys::RFKILL => |s| s.volume_key(Job::ToggleAirplane),
             keys::SWITCH_VIDEO_MODE => |s| s.spawn_program("olo-preferences", &["display"]),
+            keys::EMOJI_PICKER => |s| s.spawn_program("olo-emoji-picker", &["--toggle"]),
             keys::NOTIFICATION_CENTER => |s| s.spawn_program("olo-notifications", &["--history"]),
             keys::SCALE => |s| s.toggle_overview(),
             keys::SEARCH => |s| s.spawn_program("olo-palette", &["--toggle"]),
@@ -1393,7 +1407,10 @@ impl<B: Backend> AnvilState<B> {
             },
             _ => return false,
         };
-        if pressed {
+        // The keys that open a program open none over the lock screen
+        // (the others, brightness and volume, are as useful there).
+        let opens_a_program = matches!(key, keys::SWITCH_VIDEO_MODE | keys::EMOJI_PICKER | keys::NOTIFICATION_CENTER | keys::SCALE | keys::SEARCH);
+        if pressed && !(opens_a_program && self.lock.locked()) {
             action(self);
         }
         true
@@ -1463,12 +1480,37 @@ impl<B: Backend> AnvilState<B> {
         self.show_indicator(crate::osd::Indicator::Brightness(level));
     }
 
+    /// A keyboard-light key: a step of the light's own where it has few
+    /// (`backlight::step`), else a sixteenth.
     fn step_keyboard(&mut self, delta: f32) {
         if let Some(level) = self.power.keyboard_level {
-            let level = (((level + delta) / STEP).round() * STEP).clamp(0.0, 1.0);
+            let max = self.power.keyboard.as_ref().map_or(0, |k| k.max);
+            let level = olo_system::backlight::step(level, delta > 0.0, max, STEP);
             self.set_keyboard_backlight(level);
             self.show_indicator(crate::osd::Indicator::KeyboardBacklight(level));
         }
+    }
+
+    /// The keyboard's light changed by its hardware (`raw`, of its own
+    /// levels): kept as the level, so waking the displays doesn't put the
+    /// one before back, and shown as the light keys show theirs.
+    pub fn keyboard_changed_by_hardware(&mut self, raw: u32) {
+        let Some(k) = &self.power.keyboard else { return };
+        // (Without a level, the first read failed: this one is the first
+        // Olo knows.)
+        let before = self.power.keyboard_level;
+        // (Olo's own writes come back as the same raw level: nothing new.)
+        if before.is_some_and(|before| olo_system::backlight::to_raw(before, k.max) == raw) {
+            return;
+        }
+        let level = olo_system::backlight::to_level(raw, k.max);
+        info!(raw, "the keyboard's light changed by its hardware");
+        if let Some(before) = before.filter(|before| *before > 0.0) {
+            self.power.keyboard_was = before;
+        }
+        self.power.keyboard_level = Some(level);
+        self.show_indicator(crate::osd::Indicator::KeyboardBacklight(level));
+        self.power_changed();
     }
 
     pub fn set_keyboard_backlight(&mut self, level: f32) {

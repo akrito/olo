@@ -134,6 +134,36 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
             return KeyAction::None;
         }
+        // An ASUS laptop's own keyboard: its display and ASUS keys
+        // (asus_keys.rs).
+        let pressed = evt.state() == KeyState::Pressed;
+        let swap = &self.settings.keyboard.swap_alt_super;
+        self.asus_rows.note_modifier(|| evt.device().id(), key, pressed);
+        match self.asus_rows.route(|| evt.device().id(), key, pressed, Event::time(&evt).micros(), self.settings.keyboard.asus_display_key(), |key| as_swapped(swap, || evt.device().name(), key)) {
+            crate::asus_keys::Route::Pass => {}
+            crate::asus_keys::Route::Swallow => return KeyAction::None,
+            crate::asus_keys::Route::Display { release } => {
+                // (The firmware's Super is let go now, not a tap: no
+                // palette; its own release later is taken. Let go as it
+                // was passed on: Alt, where this keyboard's Alt and Super
+                // change places; not at all where another keyboard holds
+                // it too. Nothing opens over the lock screen.)
+                self.keymap.command_used();
+                if let Some(release) = release {
+                    let _ = self.physical_key(release, false, Event::time(&evt));
+                }
+                if !self.lock.locked() {
+                    self.spawn_program("olo-preferences", &["display"]);
+                }
+                return KeyAction::None;
+            }
+            crate::asus_keys::Route::Control => {
+                if !self.lock.locked() {
+                    self.spawn_program("olo-preferences", &["power"]);
+                }
+                return KeyAction::None;
+            }
+        }
         // A keyboard with Apple's row (a Magic Keyboard, a MacBook's own):
         // its top row (F-keys first, if chosen for it), its Do Not
         // Disturb key, its Globe key alone (apple_keys.rs).
@@ -166,9 +196,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         };
         // A keyboard whose Alt and Super change places (its own setting:
         // a PC keyboard's, not an Apple one's on the same computer).
-        let swap = &self.settings.keyboard.swap_alt_super;
-        let key = if !swap.is_empty() && matches!(key, 56 | 100 | 125 | 126) && swap.contains(&evt.device().name()) { crate::keymap::swap_alt_super(key) } else { key };
-        let pressed = evt.state() == KeyState::Pressed;
+        let key = as_swapped(&self.settings.keyboard.swap_alt_super, || evt.device().name(), key);
         self.physical_key(key, pressed, Event::time(&evt))
     }
 
@@ -1862,6 +1890,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         {
             info!(name = device.name(), "a keyboard with Apple's top row: its Do Not Disturb key is Olo's");
         }
+        if device.has_capability(DeviceCapability::Keyboard)
+            && let Some((_, vendor)) = device.usb_id()
+            && self.asus_rows.add(device.id(), &device.name(), vendor)
+        {
+            info!(name = device.name(), "an ASUS laptop's keyboard: its display and ASUS keys are Olo's");
+        }
         let dh = &self.display_handle;
         if device.has_capability(DeviceCapability::TabletTool) {
             self.seat.tablet_seat().add_wp_tablet(dh, &TabletDescriptor::from(&device));
@@ -1870,6 +1904,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
 
     fn on_device_removed<B: InputBackend>(&mut self, device: B::Device) {
         self.apple_rows.remove(|| device.id());
+        self.asus_rows.remove(|| device.id());
         if device.has_capability(DeviceCapability::TabletTool) {
             let tablet_seat = self.seat.tablet_seat();
 
@@ -2845,6 +2880,14 @@ enum KeyAction {
     ToggleDecorations,
     /// Do nothing more
     None,
+}
+
+/// `key` from a keyboard (`name`, asked only when it could matter) as Olo
+/// takes it: Alt for Super and Super for Alt where that keyboard's change
+/// places (`KeyboardSettings::swap_alt_super`: a PC keyboard's, not an
+/// Apple one's on the same computer).
+fn as_swapped(swap: &[String], name: impl FnOnce() -> String, key: u32) -> u32 {
+    if !swap.is_empty() && matches!(key, 56 | 100 | 125 | 126) && swap.contains(&name()) { crate::keymap::swap_alt_super(key) } else { key }
 }
 
 fn process_keyboard_shortcut(modifiers: ModifiersState, keysym: Keysym) -> Option<KeyAction> {

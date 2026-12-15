@@ -78,16 +78,39 @@ const LAYOUTS: &[(&str, &str)] = &[
     ("jp", "Japanese"),
 ];
 
+/// The layout lint's made-up computer is an ASUS laptop (with a Magic
+/// Keyboard plugged into it) and not the MacBook. (Global: the lint draws
+/// on a thread of its own.)
+#[cfg(test)]
+pub static ASUS_DEMO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The made-up keyboards plugged in (the layout lint's, and a look
+/// headless): a MacBook's own and a Magic Keyboard, named as they come,
+/// both with Apple's row; with `asus`, an ASUS laptop's own and a Magic
+/// Keyboard plugged into it (`OLO_KEYBOARDS_DEMO=asus`, and the lint's
+/// `ASUS_DEMO`). The tab with all three would not fit the smallest
+/// screen, and no computer has the MacBook's keyboard and the ASUS's.
+fn demo(asus: bool) -> Plugged {
+    let magic: String = "Apple Inc. Magic Keyboard with Touch ID and Numeric Keypad".into();
+    if asus {
+        return Plugged { fn_row: vec![magic.clone()], names: vec!["ASUSTeK Computer Inc. N-KEY Device".into(), magic] };
+    }
+    let names: Vec<String> = vec!["Apple SPI Keyboard".into(), magic];
+    Plugged { fn_row: names.clone(), names }
+}
+
 /// The keyboards plugged in, kept up to date on a thread (subscribed to
 /// app_server's device events before asking, as Touchpad's devices are).
 fn watch_keyboards(proxy: olo_kit::Proxy) -> Arc<Mutex<Option<Plugged>>> {
     let shared: Arc<Mutex<Option<Plugged>>> = Default::default();
-    // Tests (the layout lint), and a look headless (`OLO_KEYBOARDS_DEMO`):
-    // a MacBook's own and a Magic Keyboard, named as they come, both
-    // with Apple's row.
+    // Tests (the layout lint), and a look headless (`OLO_KEYBOARDS_DEMO`).
     if cfg!(test) || std::env::var_os("OLO_KEYBOARDS_DEMO").is_some() {
-        let names: Vec<String> = vec!["Apple SPI Keyboard".into(), "Apple Inc. Magic Keyboard with Touch ID and Numeric Keypad".into()];
-        *shared.lock().unwrap() = Some(Plugged { fn_row: names.clone(), names });
+        #[cfg(test)]
+        let asus = ASUS_DEMO.load(std::sync::atomic::Ordering::Relaxed);
+        #[cfg(not(test))]
+        let asus = false;
+        let asus = asus || std::env::var("OLO_KEYBOARDS_DEMO").is_ok_and(|v| v == "asus");
+        *shared.lock().unwrap() = Some(demo(asus));
         return shared;
     }
     let out = Arc::downgrade(&shared);
@@ -226,6 +249,14 @@ fn keyboards(ui: &mut Ui, st: &State) {
     // what it has.
     for (name, model) in plugged.names.iter().filter_map(|n| olo_protocol::keyboards::identify(n).map(|m| (n, m))) {
         known_keyboard(ui, model, name, &mut globe);
+    }
+    // An ASUS laptop's own keyboard: its display key, which a quick
+    // Super+P also sends, so it is the person's to turn on.
+    if plugged.names.iter().any(|n| n.contains(olo_protocol::keyboards::ASUS_LAPTOP)) {
+        ui.bbox("ASUS Display Key", |ui| {
+            ui.check("Fn+F7 opens Display Preferences", ui.s.keyboard.asus_display_key(), |s, v| s.keyboard.asus_display_key = Some(v));
+            ui.note("This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A very quick Super+P you press yourself can open it too.");
+        });
     }
     ui.bbox("Swap Alt and the Windows Key", |ui| {
         for (name, here) in all {

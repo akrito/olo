@@ -4134,6 +4134,13 @@ pub struct KeyboardSettings {
     /// F1–F12, its printed features (brightness, volume, …) with Fn held,
     /// as macOS's "Use F1, F2, etc. keys as standard function keys".
     pub fkeys_first: Vec<String>,
+    /// An ASUS laptop's display key (Fn+F7) opens Preferences ▸ Display.
+    /// Off to begin with: the firmware sends Super, then P a millisecond
+    /// later, which a quick Super+P also does. `None` from a client built
+    /// before it: what is kept stays (`asus_display_key()`); Preferences'
+    /// Defaults and Revert send `Some(false)`, as for `drag_windows`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asus_display_key: Option<bool>,
     /// An Apple keyboard's Globe (Fn) key pressed and let go alone shows
     /// the emoji picker, as on a Mac.
     pub globe_emoji: bool,
@@ -4436,6 +4443,12 @@ impl KeyboardSettings {
     pub fn drag_key(&self) -> DragKey {
         self.drag_windows.unwrap_or_default()
     }
+
+    /// Whether an ASUS laptop's display key (Fn+F7) is Olo's: off until
+    /// the person turns it on.
+    pub fn asus_display_key(&self) -> bool {
+        self.asus_display_key.unwrap_or(false)
+    }
 }
 
 impl Default for KeyboardSettings {
@@ -4450,6 +4463,7 @@ impl Default for KeyboardSettings {
             profiles: Vec::new(),
             swap_alt_super: Vec::new(),
             fkeys_first: Vec::new(),
+            asus_display_key: None,
             globe_emoji: true,
             num_lock: true,
             command_key: None,

@@ -655,6 +655,11 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     if settings.keyboard.drag_windows.is_none() {
         settings.keyboard.drag_windows = current.keyboard.drag_windows;
     }
+    // The ASUS display key, from a client built before it: another
+    // Preferences pane saving the whole settings must not turn it off.
+    if settings.keyboard.asus_display_key.is_none() {
+        settings.keyboard.asus_display_key = current.keyboard.asus_display_key;
+    }
     // The pointer's theme, from a client built before it could be chosen.
     let pointer = settings.appearance.pointer.as_deref().unwrap_or_else(|| current.appearance.pointer());
     settings.appearance.pointer = Some(pointer_theme_id(pointer).to_owned());
@@ -3367,6 +3372,29 @@ mod settings_tests {
         let mut moved = serde_json::to_value(&current).unwrap();
         moved["deskbar"]["place"] = serde_json::json!("top-left");
         assert_eq!(set(moved), Spot::TopLeft);
+    }
+
+    /// The ASUS display key, once turned on, stays on when a program
+    /// built before it saves the whole settings (every kit app does), and
+    /// goes off when the person, Defaults or Revert say so (Preferences
+    /// sends `false` itself: an explicit one is honoured).
+    #[test]
+    fn the_asus_display_key_survives_a_client_that_predates_it() {
+        let mut current = Settings::default();
+        current.keyboard.asus_display_key = Some(true);
+        let set = |wire: serde_json::Value| {
+            let olo_protocol::Request::SetSettings { settings: mut s } = serde_json::from_value(serde_json::json!({ "type": "set_settings", "settings": wire })).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut s, &current);
+            s.keyboard.asus_display_key()
+        };
+        let mut old = serde_json::to_value(&current).unwrap();
+        old["keyboard"].as_object_mut().unwrap().remove("asus_display_key");
+        assert!(set(old), "an older client's save keeps it on");
+        let mut off = serde_json::to_value(&current).unwrap();
+        off["keyboard"]["asus_display_key"] = serde_json::json!(false);
+        assert!(!set(off), "the person turned it off");
     }
 
     /// A cursor theme chosen stays chosen when a program built before the

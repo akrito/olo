@@ -30303,3 +30303,12 @@ Skills…
 
 Armada won’t overwrite local changes. Check the marked folder.
 Armada는 로컬 변경 사항을 덮어쓰지 않습니다. 표시된 폴더를 확인하세요.
+
+ASUS Display Key
+ASUS 디스플레이 키
+
+Fn+F7 opens Display Preferences
+Fn+F7로 디스플레이 환경설정 열기
+
+This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A very quick Super+P you press yourself can open it too.
+이 키보드는 디스플레이 키로 Super를 보내고 1밀리초 뒤에 P를 보냅니다. 켜면 이처럼 간격이 매우 짧은 두 키가 환경설정 ▸ 디스플레이를 엽니다. 직접 누른 Super+P도 아주 빠르면 열릴 수 있습니다.

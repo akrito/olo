@@ -30585,3 +30585,12 @@ Skills…
 
 Armada won’t overwrite local changes. Check the marked folder.
 Armada स्थानीय बदलावों को नहीं मिटाएगा। चिह्नित फ़ोल्डर देखें।
+
+ASUS Display Key
+ASUS डिस्प्ले कुंजी
+
+Fn+F7 opens Display Preferences
+Fn+F7 डिस्प्ले वरीयताएँ खोलती है
+
+This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A very quick Super+P you press yourself can open it too.
+यह कीबोर्ड अपनी डिस्प्ले कुंजी के लिए Super भेजता है, और एक मिलीसेकंड बाद P। इसे चालू करने पर इतने पास आई ये दो कुंजियाँ वरीयताएँ ▸ डिस्प्ले खोलती हैं। आपके स्वयं दबाए गए बहुत तेज़ Super+P से भी यह खुल सकता है।

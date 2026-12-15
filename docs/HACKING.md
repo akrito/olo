@@ -11642,8 +11642,11 @@ in a box of its own with the row's settings. "Press 🌐 alone to show
 emoji" is one setting for every Apple keyboard, so it is shown once,
 in the first box with the row. "Use F1, F2, etc. as standard function
 keys" is each keyboard's. `OLO_KEYBOARDS_DEMO=1` lists the layout lint's
-made-up keyboards (a MacBook's own and the A2520, both with the row),
-to look at headless; `ui_lint_keyboards_tab` lints the tab with them.
+made-up keyboards (a MacBook's own and the A2520, both with the row; with
+`OLO_KEYBOARDS_DEMO=asus`, an ASUS laptop's own with the A2520 plugged
+into it) to look at headless. `ui_lint_keyboards_tab` lints the tab with
+each, and the settings index is made from both (all three on one tab
+would not fit the smallest screen).
 
 **The power button** (Preferences ▸ Keyboard ▸ Power Button, Ben
 2026-11-08; `olo_protocol::power_button`, app_server's
@@ -13781,6 +13784,53 @@ bell does; the phone keys, F10 and F11, and the star, F12, go to the
 app in front and can be shortcuts); the brightness keys act on the
 display under the pointer when its brightness can be set, else the
 built-in one.
+
+**An ASUS laptop's keys** (`asus_keys.rs`; a ProArt PX13, 2026-12-11).
+Its own keyboard ("N-KEY Device", USB 0b05) sends two keys of its row as
+nothing Olo knew. The display key (F7) is Windows' shortcut: Super, then
+P a millisecond later, with Super held until Fn is let go. A quick
+Super+P is the same two keys, and nothing else tells them apart (the
+vendor node and the ASUS interface send nothing for F7; its scancodes
+are Left Meta's and P's). So the key is the person's to turn on
+(Preferences ▸ Keyboard ▸ Keyboards ▸ "ASUS Display Key",
+`KeyboardSettings::asus_display_key`, off to begin with). Turned on,
+from that keyboard, a P 0.5 to 1.5 ms after its Super (not at the same
+instant, not before it) opens Preferences ▸ Display. Recorded on the PX13 (2026-12-15), Super to P took 0.8 to 1.0 ms
+in 20 presses of Fn+F7, and 2, 4, 9, 11, 18 ms and up in 22 chords pressed
+as fast as a person could; the margin is under a millisecond, which is
+why it starts off. app_server lets Super go at once (no palette) and
+takes the late release of Super and the release of P. A Super+P a person
+types stays Super+P unless it comes as quickly as the firmware's (the
+quickest of 22 chords was 2 ms), and every one does while the setting is
+off. The setting is `None` from a client built before it: app_server
+keeps what it has (`keep_omitted_rex_settings`), while Preferences'
+Defaults and Revert send `Some(false)` (as for `drag_windows`). Each keyboard's keys are tracked
+apart (`asus_keys::Keyboards`, by libinput's id), so a Super on the
+laptop's keyboard and a P on another are never the display key, and a
+keyboard that goes takes what it held with it. Super is let go as it
+was passed on: where this keyboard's Alt and Super change places, its
+Super went to the seat as Alt, so F7 lets go of Alt, the key recorded
+when Super went down, and not at all where another keyboard holds that
+key too (`Keyboards::note_modifier` follows each keyboard's Alt and
+Super while an ASUS keyboard is there), so the early release never lets
+go of an external keyboard's Super; the firmware's own release is still
+taken. Fn+F7, the ASUS key and the other keys that open a program
+(emoji, notifications, search, overview, Display) open nothing over the
+lock screen. The keyboard's name, which that swap needs, is
+read only for Alt and Super, never for each key typed. ASUS's own key
+(KEY_PROG1, F12) opens Preferences ▸ Power. Any keyboard's emoji key
+(KEY_EMOJI_PICKER, 585) opens the emoji picker.
+
+**The keyboard's light, as its hardware changes it.** Some keyboards
+change their light themselves: an ASUS laptop's light key sends nothing,
+and the kernel cycles `asus::kbd_backlight`. Olo had read the level once
+at start, so the indicator never showed, Preferences was wrong, and
+waking the displays put the start's level back. app_server now follows
+`brightness_hw_changed` (`Backlight::watch_hw_changed`: a thread asleep
+in `poll` until sysfs says it changed), keeps the new level and shows
+it. The light keys step a light of few levels (that one has four, 0 to
+3) a level at a time (`backlight::step`); in sixteenths on the
+perceptual curve, eleven presses went by on its first level.
 
 **A display's brightness in HDR is SDR's white** (Ben, 2026-11-17:
 "the brightness settings on my builtin monitor are broken i can't turn
@@ -19976,7 +20026,8 @@ Olo does with each:
   down and up, the keyboard's light, brightness down and up, the
   display key, emoji, the microphone, the camera, Print Screen and
   ASUS's own key. The light key sends nothing: the kernel cycles
-  `asus::kbd_backlight` (0 to 3) itself. Folding the screen back sends
+  `asus::kbd_backlight` (0 to 3) itself, and Olo follows it. The display
+  key, emoji and ASUS's own key are Olo's ("An ASUS laptop's keys"). Folding the screen back sends
   KEY_PROG2 from "Asus WMI hotkeys".
 - **Touchpad**: "ASCF1A00:00 2808:0220 Touchpad" (I2C HID). It reports
   positions and tool types, with no pressure and no contact size, so
