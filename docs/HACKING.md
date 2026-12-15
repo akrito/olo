@@ -4863,7 +4863,9 @@ it.
   and End once it has the keyboard; `on_change` gets each value. Its
   label gives way to its value, cut short with "…" (the whole in a tip)
   where the two don't fit: Performance's Watchdog pairs met in German,
-  Spanish and French.
+  Spanish and French. Agents get its `value_text` as its value, or the
+  number when it has none, because a stepped slider's position is only
+  an index.
 - `file_panel::show(cx, title, FilePanel::open(dir) / save(dir, name) /
   folder(dir), on_done)`: the shared Open, Save and folder panels (see
   "What every app does the same way"), in a dialog window of their own; `on_done` gets an
@@ -10193,8 +10195,14 @@ lint at a time).
   `power.lock_on_display_off` and `power.lock_when_away_seconds` through
   `get_settings` and `set_settings`. Both saver timers count from the
   last input. The saver can lock the screen only while running and
-  only once both intervals have passed. Turning off the displays stops
-  the saver. The display-off lock works independently.
+  only once both intervals have passed, so the "Lock after" slider
+  starts at the saver's time, and a smaller `lock_minutes` shows as the
+  saver's time. Its Reset still compares the saved `lock_minutes` with
+  the default (`Ui::slider_with_probe`). Turning off the displays stops
+  the saver. The display-off lock works independently. The Displays
+  box shows the display timeout on battery and plugged in. On a
+  computer with no battery (no `policy.percent` in app_server's power
+  status) it shows only the plugged-in time.
 * Password Manager opens with `olo-preferences security --tab
   "Password Manager"`. The old tab name `Passwords` and the `privacy`
   argument still work. `olo-preferences passwords` opens Olo Passwords
@@ -14061,10 +14069,24 @@ input disconnects it (after 1.5 s grace for a deliberate start). With
 `screen_saver.lock` it locks underneath after the longer of
 `run_minutes` and `lock_minutes` has elapsed since the last input. It keeps
 drawing over the lock screen (`Lock::over`) until the first input. The
-displays turning off ends it. app_server hides the pointer while it runs
-(`saver::shown_cursor`, in every backend and in screenshots): the
-saver's own `CursorIcon::None` only counts once the pointer is on its
-surface, which takes a move, and a move ends it.
+displays turning off ends it. While it covers the lock screen, the
+displays turn off at Power's display-off time, not the lock screen's
+minute. Until 2026-12-14 the lock screen's minute applied: idle counts
+from the last input, so that minute had already passed when the saver
+locked, and the displays went off on the next tick, five seconds after
+the saver started. A saver showing a picture of the desktop (Flip,
+Lens) would show the unlocked desktop over the lock screen, so as the
+screen locks (`cover_screen`, before the lock screen's first frame)
+`saver_locking` stops it and starts the same module again without the
+picture. Stopping it calls off a capture still waiting for a frame,
+withdraws one being saved and removes one saved. Each picture has a
+file name of its own (`olo-saver-desktop-DISPLAY-N.png`), so the save
+of a withdrawn one never writes to the next saver's file. An idle start
+that the password lock follows in the same tick takes no picture.
+app_server hides the pointer while it runs (`saver::shown_cursor`, in
+every backend and in screenshots): the saver's own `CursorIcon::None`
+only counts once the pointer is on its surface, which takes a move, and
+a move ends it.
 
 **A program hiding the pointer** (`crates/app_server/src/pointer_hide.rs`;
 Ben, 2026-11-18: "the cursor shouldn't disappear when over a video at
@@ -16549,6 +16571,14 @@ with that output's next frame (`screenshot::take`): the screen via
 shape, or only the client's area). A thread then draws the pointer in
 (the cursor it is showing, from `cursor.rs`), unpremultiplies, encodes and
 writes `NAME.part` and renames it, so readers never see half a file.
+A shot with `withdrawn` (the screen saver's picture of the desktop) can
+be called off after its frame has taken it. Its thread encodes it in
+memory, then writes `NAME.part` and renames it only while holding the
+flag's lock and only while it is false; `screenshot::withdraw` sets the
+flag under the same lock and removes a picture already saved. Once it
+is withdrawn, no file of it appears, `NAME.part` included, and a write
+or rename that fails removes `NAME.part`. Other shots are encoded
+straight into `NAME.part`.
 Window shots are refused while the screen is locked. The picture's
 target texture is kept for the next shot of its size in its GL context
 (`render::kept_target`), and smithay's GLES renderer keeps the last
@@ -30700,9 +30730,11 @@ keyboard focus away and starts `olo-lock` on a socket pair of its own
 (WAYLAND_SOCKET): ext-session-lock is offered to that one client only. The
 locker is restarted if it dies (at most every 2 s); the screen stays
 black meanwhile, so the lock never fails open. While locked, input reaches
-lock surfaces only, keybindings are off, and the displays sleep after a
-minute. A marker, `$XDG_RUNTIME_DIR/olo-locked-$WAYLAND_DISPLAY`
-holding olo-session's pid, makes an app_server that reloaded or crashed
+lock surfaces only, keybindings are off, and the displays sleep a
+minute after the last input (at Power's time while the screen saver
+draws over the lock screen). A marker,
+`$XDG_RUNTIME_DIR/olo-locked-$WAYLAND_DISPLAY` holding olo-session's
+pid, makes an app_server that reloaded or crashed
 come back locked (only in the same session: display names get reused). Before sleep,
 app_server holds a logind delay inhibitor until every output shows the lock
 surface or three seconds pass.

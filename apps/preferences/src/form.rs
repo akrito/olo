@@ -472,7 +472,22 @@ impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
     pub fn slider(&mut self, id: &str, value: f32, range: std::ops::RangeInclusive<f32>, with: impl FnOnce(Slider) -> Slider, set: impl Fn(&mut Settings, f32) + 'static) {
         let set = Rc::new(set);
         let probe = set.clone();
-        self.probe(move |s| probe(s, value));
+        self.slider_with_probe(id, value, range, with, move |s| probe(s, value), move |s, v| set(s, v));
+    }
+
+    /// The saved value may differ from the slider's position (a stepped
+    /// slider shows a lock time below the saver's start as the start).
+    /// Reset probes the saved value.
+    pub fn slider_with_probe(
+        &mut self,
+        id: &str,
+        value: f32,
+        range: std::ops::RangeInclusive<f32>,
+        with: impl FnOnce(Slider) -> Slider,
+        probe: impl Fn(&mut Settings) + 'static,
+        set: impl Fn(&mut Settings, f32) + 'static,
+    ) {
+        self.probe(probe);
         let slider = with(Slider::new(SharedString::from(id.to_owned()), value, range));
         // (Dragged: a run is one step.)
         let title = slider.title().map(|t| t.to_string());

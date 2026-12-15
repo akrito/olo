@@ -26870,6 +26870,9 @@ Attiva il salvaschermo per usare il blocco con password.
 Display timeout on battery: {}. Plugged in: {}.
 Spegnimento schermo a batteria: {}. Con alimentatore: {}.
 
+Display timeout: {}.
+Spegnimento schermo: {}.
+
 Checking for a presence sensor…
 Ricerca di un sensore di presenza…
 

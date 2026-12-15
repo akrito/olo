@@ -26611,6 +26611,9 @@ Turn on the screen saver to use its password lock.
 Display timeout on battery: {}. Plugged in: {}.
 화면 꺼짐 시간은 배터리 사용 시 {}, 전원 연결 시 {}입니다.
 
+Display timeout: {}.
+화면 꺼짐 시간은 {}입니다.
+
 Checking for a presence sensor…
 재실 센서를 찾는 중…
 

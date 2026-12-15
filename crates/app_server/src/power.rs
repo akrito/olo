@@ -940,9 +940,13 @@ impl<B: Backend> AnvilState<B> {
         let mut lock = false;
         let mut went_dark = false;
         let minutes = |m: u32| Duration::from_secs(m as u64 * 60);
-        // On the lock screen nobody is working: displays go off after a minute.
+        // On the lock screen nobody is working, so the displays go off a
+        // minute after the last input. While the screen saver draws over
+        // the lock screen, Power's own time applies instead: the saver locks
+        // after more than a minute idle, so the lock screen's minute would
+        // turn the displays off on the next tick, five seconds into the saver.
         let (display_off, sleep) = settings.idle_minutes(p.policy.on_battery);
-        let display_off = if self.lock.locked() { 1 } else { display_off };
+        let display_off = if self.lock.locked() && !self.saver.running() { 1 } else { display_off };
         let saver_dim = dims_at_rest && !awake && !p.dimmed && !p.display_asleep && !p.panel_off && idle >= Duration::from_secs(30);
         if saver_dim {
             p.dimmed_at_rest = true;
@@ -1597,6 +1601,112 @@ mod tests {
                 assert_eq!(state.power.display_asleep, blank);
                 assert_eq!(state.saver.running(), !blank);
             }
+        });
+    }
+
+    /// The saver keeps drawing after its password lock until Power's time
+    /// turns the displays off. Once someone is back on the lock screen, the
+    /// lock screen's minute applies.
+    #[cfg(feature = "udev")]
+    #[test]
+    fn the_saver_draws_over_its_lock_until_the_displays_turn_off() {
+        use crate::test_panels::{Rig, isolated};
+        isolated("power::tests::the_saver_draws_over_its_lock_until_the_displays_turn_off", || {
+            let mut rig = Rig::start();
+            let _locker = rig.locker();
+            let state = &mut rig.state;
+            let (server, _saver) = std::os::unix::net::UnixStream::pair().unwrap();
+            let peer = state.display_handle.insert_client(server, Arc::new(crate::state::ClientState::default())).unwrap();
+            state.saver.use_test_saver(peer.id());
+            state.settings.security.never_lock_by_itself = Some(false);
+            state.settings.power.display_off_minutes = 5;
+            state.settings.power.battery_display_off_minutes = None;
+            let saver = &mut state.settings.screen_saver;
+            saver.enabled = true;
+            saver.run_minutes = 2;
+            saver.lock = true;
+            saver.lock_minutes = 1;
+            state.power.last_activity = Instant::now() - Duration::from_secs(120);
+            state.power_tick();
+            assert!(state.lock.locked());
+            // The next tick, five seconds on.
+            state.power_tick();
+            assert!(state.saver.running(), "the saver ended a tick after it locked");
+            assert!(!state.power.display_asleep);
+            state.power.last_activity = Instant::now() - Duration::from_secs(300);
+            state.power_tick();
+            assert!(state.power.display_asleep);
+            assert!(!state.saver.running());
+            state.power_activity();
+            assert!(!state.power.display_asleep);
+            state.power.last_activity = Instant::now() - Duration::from_secs(61);
+            state.power_tick();
+            assert!(state.power.display_asleep, "the lock screen keeps its minute");
+        });
+    }
+
+    /// Lens and Flip draw a picture of the desktop taken as they start.
+    /// Kept over the lock screen, that picture would show the unlocked
+    /// desktop until the displays turn off. The saver is started again
+    /// without it before the lock screen's first frame, and a picture not
+    /// taken yet is called off. When the password lock comes as the saver
+    /// starts, no picture is taken at all.
+    #[cfg(feature = "udev")]
+    #[test]
+    fn a_saver_showing_the_desktop_starts_again_without_it_as_the_screen_locks() {
+        use crate::test_panels::{Rig, isolated_with_env};
+        use smithay::wayland::session_lock::SessionLockHandler;
+        let case = "power::tests::a_saver_showing_the_desktop_starts_again_without_it_as_the_screen_locks";
+        isolated_with_env(case, &[("WAYLAND_DISPLAY", "wayland-test")], || {
+            let mut rig = Rig::start();
+            let _locker = rig.locker();
+            let state = &mut rig.state;
+            state.saver.use_test_launches();
+            // The picture the last saver started was given, if any.
+            let picture = |state: &AnvilState<_>| {
+                let args = state.saver.test_launches().last().unwrap();
+                args.iter().position(|a| a == "--desktop").map(|at| std::path::PathBuf::from(&args[at + 1]))
+            };
+            let shots = |state: &AnvilState<_>| state.ipc.pending_screenshots.iter().filter(|s| s.withdrawn.is_some()).count();
+            state.settings.security.never_lock_by_itself = Some(false);
+            state.settings.power.display_off_minutes = 20;
+            state.settings.power.battery_display_off_minutes = None;
+            let saver = &mut state.settings.screen_saver;
+            saver.enabled = true;
+            saver.module = "Lens".into();
+            saver.run_minutes = 2;
+            saver.lock = true;
+            saver.lock_minutes = 1;
+            // The password lock as the saver starts.
+            state.power.last_activity = Instant::now() - Duration::from_secs(120);
+            state.power_tick();
+            assert!(state.lock.locked() && state.saver.running());
+            assert_eq!(picture(state), None);
+            assert_eq!(shots(state), 0);
+            SessionLockHandler::unlock(state);
+            state.stop_screen_saver();
+            // The lock three minutes after the saver: it starts with the
+            // picture, and Ctrl+⌘Q locks before a frame has taken it.
+            state.settings.screen_saver.lock_minutes = 5;
+            state.power.last_activity = Instant::now() - Duration::from_secs(120);
+            state.power_tick();
+            assert!(!state.lock.locked() && state.saver.running());
+            let taken = picture(state).expect("Lens started without a picture");
+            assert_eq!(shots(state), 1);
+            // (A picture an earlier frame saved goes too.)
+            std::fs::write(&taken, b"the desktop").unwrap();
+            let shown = state.lock.over.clone();
+            state.lock_screen();
+            assert!(state.lock.locked() && state.saver.running());
+            assert_ne!(state.lock.over, shown, "the saver with the picture still drew over the lock screen");
+            assert_eq!(state.saver.test_launches().len(), 3);
+            assert_eq!(picture(state), None);
+            assert_eq!(shots(state), 0);
+            assert!(!taken.exists());
+            // The saver without it draws on over the lock screen.
+            state.power.last_activity = Instant::now() - Duration::from_secs(150);
+            state.power_tick();
+            assert!(state.saver.running() && !state.power.display_asleep);
         });
     }
 
