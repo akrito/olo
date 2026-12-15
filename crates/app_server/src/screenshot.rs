@@ -10,6 +10,7 @@
 //! the screen saver's picture of the desktop, as the screen locks.
 
 use std::{
+    io::Write,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, Mutex, PoisonError},
@@ -47,37 +48,63 @@ pub struct Shot {
     pub withdrawn: Option<Withdrawn>,
 }
 
-/// Whether a shot was withdrawn. Its save thread encodes the picture in
-/// memory, then writes `NAME.part` and renames it only while holding
-/// this lock and only while it is false. [`withdraw`] sets it under the
-/// same lock, so once a shot is withdrawn no file of it appears, however
-/// far its save has got.
-pub type Withdrawn = Arc<Mutex<bool>>;
+/// The saver and its save thread share the names still in use. Only the
+/// thread that created a staging file can give it to the saver to remove.
+#[derive(Debug, Default)]
+pub struct Publication {
+    withdrawn: bool,
+    part: Option<PathBuf>,
+}
+
+pub type Withdrawn = Arc<Mutex<Publication>>;
 
 /// What a withdrawn shot's requester is told.
 const WITHDRAWN: &str = "the picture was withdrawn";
 
-/// The shot never to appear at `path`: a save that hasn't written it
-/// writes nothing, and a picture already saved is removed now.
-pub fn withdraw(withdrawn: &Withdrawn, path: &Path) {
-    let mut gone = withdrawn.lock().unwrap_or_else(PoisonError::into_inner);
-    *gone = true;
-    let _ = std::fs::remove_file(path);
+fn remove_picture(path: &Path) {
+    if let Err(error) = std::fs::remove_file(path)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        warn!(kind = ?error.kind(), "could not remove a screen saver picture");
+    }
 }
 
-/// A shot that can be withdrawn, written to `part` and renamed to `path`
-/// under its lock, unless it was withdrawn. A write or rename that fails
-/// removes `part`, so nothing of the picture is left on disk.
-fn publish(bytes: &[u8], part: &Path, path: &Path, withdrawn: &Withdrawn) -> Result<(), String> {
-    let gone = withdrawn.lock().unwrap_or_else(PoisonError::into_inner);
-    if *gone {
+/// Stop publication and unlink the file even if its writer is still busy.
+/// The saver may already have read and removed a finished picture.
+pub fn withdraw(withdrawn: &Withdrawn, path: &Path) {
+    let mut state = withdrawn.lock().unwrap_or_else(PoisonError::into_inner);
+    state.withdrawn = true;
+    if let Some(part) = state.part.take() {
+        remove_picture(&part);
+    }
+    remove_picture(path);
+}
+
+/// Protect the two changes to the directory. Between them, use the open
+/// file alone so locking the screen never waits for the pixels to be written.
+fn publish(part: &Path, path: &Path, withdrawn: &Withdrawn, write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let mut file = {
+        let mut state = withdrawn.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.withdrawn {
+            return Err(WITHDRAWN.into());
+        }
+        let file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(part).map_err(|e| e.to_string())?;
+        state.part = Some(part.to_owned());
+        file
+    };
+    let written = write(&mut file);
+    drop(file);
+    let mut state = withdrawn.lock().unwrap_or_else(PoisonError::into_inner);
+    if state.withdrawn {
         return Err(WITHDRAWN.into());
     }
-    let res = std::fs::write(part, bytes).and_then(|()| std::fs::rename(part, path));
-    if res.is_err() {
-        let _ = std::fs::remove_file(part);
-    }
-    res.map_err(|e| e.to_string())
+    state.part = None;
+    written.and_then(|()| std::fs::rename(part, path)).map_err(|error| {
+        remove_picture(part);
+        error.to_string()
+    })
 }
 
 /// The picture as `format` stores it, in memory.
@@ -295,7 +322,7 @@ fn save(ipc: &mut IpcState, shot: Shot, captured: Result<Captured, String>, scan
     };
     // (Withdrawn while its frame was read back: not even encoded. While
     // `withdraw` holds the lock, the save thread decides.)
-    if shot.withdrawn.as_ref().is_some_and(|w| w.try_lock().is_ok_and(|gone| *gone)) {
+    if shot.withdrawn.as_ref().is_some_and(|w| w.try_lock().is_ok_and(|state| state.withdrawn)) {
         if let Some(conn) = shot.conn {
             conn.send(&Reply::Error { message: WITHDRAWN.into() });
         }
@@ -322,7 +349,7 @@ fn save(ipc: &mut IpcState, shot: Shot, captured: Result<Captured, String>, scan
             part.push(".part");
             let part = PathBuf::from(part);
             let res = match &withdrawn {
-                Some(withdrawn) => encoded(img, format).and_then(|bytes| publish(&bytes, &part, &path, withdrawn)),
+                Some(withdrawn) => encoded(img, format).and_then(|bytes| publish(&part, &path, withdrawn, |file| file.write_all(&bytes))),
                 None => match format {
                     ImageFormat::Png => image::DynamicImage::ImageRgba8(img).save_with_format(&part, image::ImageFormat::Png).map_err(|e| e.to_string()),
                     ImageFormat::Rgba => std::fs::write(&part, rgba_file(&img)).map_err(|e| e.to_string()),
@@ -419,6 +446,63 @@ mod tests {
     use super::*;
     use std::{io::BufRead, os::fd::AsRawFd, time::Instant};
 
+    #[test]
+    fn a_saver_never_reuses_or_removes_an_occupied_part() {
+        let dir = crate::test_panels::test_dir::new("shots.");
+        let path = dir.path().join("desktop.png");
+        let part = dir.path().join("desktop.png.part");
+        std::fs::write(&part, b"already here").unwrap();
+        let shot = Withdrawn::default();
+        let saved = publish(&part, &path, &shot, |file| file.write_all(b"picture"));
+        withdraw(&shot, &path);
+        assert!(saved.is_err(), "overwrote an existing file");
+        assert_eq!(std::fs::read(&part).unwrap(), b"already here");
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn locking_can_withdraw_a_picture_in_the_middle_of_a_write() {
+        use crate::test_panels::{Rig, isolated_with_env};
+        use smithay::reexports::wayland_server::backend::DisconnectReason;
+
+        let case = "screenshot::tests::locking_can_withdraw_a_picture_in_the_middle_of_a_write";
+        isolated_with_env(case, &[("WAYLAND_DISPLAY", "wayland-test")], || {
+            let mut rig = Rig::start();
+            let _locker = rig.locker();
+            let state = &mut rig.state;
+            state.saver.use_test_launches();
+            state.settings.screen_saver.module = "Flip".into();
+            state.commands.push(olo_protocol::shortcuts::CommandShortcut { name: "Read".into(), command: "olo-styled-edit".into(), keys: vec!["Ctrl+Alt+Y U".into()] });
+            state.runnable_commands.push(true);
+            state.rebind_keys();
+            state.press_physical(&[29, 56, 21]); // Ctrl+Alt+Y
+            assert!(state.keymap.chord_waiting().is_some());
+            state.start_screen_saver(true);
+            let shot = state.ipc.shots_for(&rig.panels[0]).pop().expect("Flip requested a desktop picture");
+            let token = shot.withdrawn.unwrap();
+            let path = shot.path;
+            let part = path.with_extension("png.part");
+            let saved = publish(&part, &path, &token, |file| {
+                file.write_all(b"first half")?;
+                assert!(token.try_lock().is_ok(), "locking the screen would wait for the write");
+                state.lock_screen();
+                assert!(state.lock.locked() && state.saver.running());
+                assert!(state.keymap.chord_waiting().is_none());
+                assert!(!part.exists() && !path.exists());
+                file.write_all(b"second half")
+            });
+            assert_eq!(saved.unwrap_err(), WITHDRAWN);
+            assert!(!part.exists() && !path.exists());
+            let launches = state.saver.test_launches();
+            assert_eq!(launches.len(), 2);
+            assert!(!launches[1].iter().any(|arg| arg == "--desktop"));
+            // If the replacement exits, only the locker remains.
+            state.display_handle.backend_handle().kill_client(state.lock.over.clone().unwrap(), DisconnectReason::ConnectionClosed);
+            state.saver_tick();
+            assert!(state.lock.locked() && state.lock.over.is_none() && !state.saver.running());
+        });
+    }
+
     /// The screen saver's picture of the desktop leaves nothing on disk
     /// once withdrawn (the screen locked as its save was under way): no
     /// picture and no `NAME.part`, not even for a moment. A save that
@@ -426,12 +510,14 @@ mod tests {
     #[test]
     fn a_withdrawn_picture_leaves_no_file() {
         use crate::test_panels::{HANG_GUARD, Rig, isolated, ready};
-        use rustix::fs::inotify;
+        use rustix::{fs::inotify::{self, ReadFlags}, io::Errno};
         isolated("screenshot::tests::a_withdrawn_picture_leaves_no_file", || {
             let mut rig = Rig::start();
             let dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap()).join("shots");
             std::fs::create_dir(&dir).unwrap();
             let (path, part) = (dir.join("desktop.png"), dir.join("desktop.png.part"));
+            // Force the first attempted rename to fail.
+            std::fs::create_dir(&path).unwrap();
             let watch = inotify::init(inotify::CreateFlags::CLOEXEC | inotify::CreateFlags::NONBLOCK).unwrap();
             inotify::add_watch(&watch, &dir, inotify::WatchFlags::CREATE | inotify::WatchFlags::MOVED_TO).unwrap();
             // Each save answers its requester once it is done.
@@ -456,18 +542,46 @@ mod tests {
             let withdrawn = Withdrawn::default();
             let mut gone = withdrawn.lock().unwrap();
             start(&mut rig, &withdrawn);
-            *gone = true;
+            gone.withdrawn = true;
             drop(gone);
             assert_eq!(answer(&mut rig), Reply::Error { message: WITHDRAWN.into() });
-            let mut buf = [std::mem::MaybeUninit::uninit(); 4096];
-            let mut events = inotify::Reader::new(&watch, &mut buf);
-            let created = events.next().ok().and_then(|e| e.file_name().map(|n| n.to_string_lossy().into_owned()));
-            assert_eq!(created, None, "a withdrawn picture was written");
-            // A rename that fails: a directory where the picture goes.
-            std::fs::create_dir(&path).unwrap();
+            let creations = || {
+                let mut buf = [std::mem::MaybeUninit::uninit(); 4096];
+                let mut events = inotify::Reader::new(&watch, &mut buf);
+                let mut names = Vec::new();
+                loop {
+                    match events.next() {
+                        Ok(e) => names.push((e.events(), e.file_name().expect("unexpected nameless event or overflow").to_str().unwrap().to_owned())),
+                        Err(Errno::INTR) => continue,
+                        Err(Errno::AGAIN) => return names,
+                        Err(e) => panic!("reading picture events: {e}"),
+                    }
+                }
+            };
+            assert!(creations().is_empty(), "a withdrawn picture was written");
+            let staged = (ReadFlags::CREATE, "desktop.png.part".to_owned());
             start(&mut rig, &Withdrawn::default());
             assert!(matches!(answer(&mut rig), Reply::Error { .. }));
-            assert!(!part.exists(), "a failed save left its .part");
+            assert_eq!(creations(), std::slice::from_ref(&staged));
+            assert!(!part.exists(), "a failed rename left its .part");
+            std::fs::remove_dir(&path).unwrap();
+
+            let result = publish(&part, &path, &Withdrawn::default(), |file| {
+                file.write_all(b"incomplete")?;
+                Err(std::io::Error::other("short write"))
+            });
+            assert_eq!(result.unwrap_err(), "short write");
+            assert_eq!(creations(), std::slice::from_ref(&staged));
+            assert!(!part.exists() && !path.exists());
+
+            let shot = Withdrawn::default();
+            start(&mut rig, &shot);
+            assert_eq!(answer(&mut rig), Reply::Ok);
+            assert_eq!(creations(), [staged, (ReadFlags::MOVED_TO, "desktop.png".to_owned())]);
+            assert_eq!(image::image_dimensions(&path).unwrap(), (4, 4));
+            withdraw(&shot, &path);
+            assert!(!part.exists() && !path.exists());
+            assert!(creations().is_empty());
         });
     }
 }

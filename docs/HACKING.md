@@ -14077,12 +14077,13 @@ locked, and the displays went off on the next tick, five seconds after
 the saver started. A saver showing a picture of the desktop (Flip,
 Lens) would show the unlocked desktop over the lock screen, so as the
 screen locks (`cover_screen`, before the lock screen's first frame)
-`saver_locking` stops it and starts the same module again without the
-picture. Stopping it calls off a capture still waiting for a frame,
-withdraws one being saved and removes one saved. Each picture has a
-file name of its own (`olo-saver-desktop-DISPLAY-N.png`), so the save
-of a withdrawn one never writes to the next saver's file. An idle start
-that the password lock follows in the same tick takes no picture.
+`saver_locking` disconnects it. If it was still running, app_server
+starts the module currently selected in Preferences without a desktop
+picture. If that fails, the lock screen stays up. Stopping the saver
+cancels a queued capture or withdraws a picture already in progress
+or saved. Each launch in this server gets a new picture name
+(`olo-saver-desktop-DISPLAY-N.png`). An automatic start skips the
+picture if the lock delay is no longer than the start delay.
 app_server hides the pointer while it runs (`saver::shown_cursor`, in
 every backend and in screenshots): the saver's own `CursorIcon::None`
 only counts once the pointer is on its surface, which takes a move, and
@@ -16571,14 +16572,17 @@ with that output's next frame (`screenshot::take`): the screen via
 shape, or only the client's area). A thread then draws the pointer in
 (the cursor it is showing, from `cursor.rs`), unpremultiplies, encodes and
 writes `NAME.part` and renames it, so readers never see half a file.
-A shot with `withdrawn` (the screen saver's picture of the desktop) can
-be called off after its frame has taken it. Its thread encodes it in
-memory, then writes `NAME.part` and renames it only while holding the
-flag's lock and only while it is false; `screenshot::withdraw` sets the
-flag under the same lock and removes a picture already saved. Once it
-is withdrawn, no file of it appears, `NAME.part` included, and a write
-or rename that fails removes `NAME.part`. Other shots are encoded
-straight into `NAME.part`.
+The saver can withdraw a desktop picture even after capture. The worker
+encodes it in memory, creates a private `NAME.part` exclusively and
+writes through the open file. It holds the picture's mutex during
+creation and again when it checks for withdrawal before renaming.
+It releases the mutex for the write so the screen can lock even if
+the write stalls. `screenshot::withdraw` marks the picture withdrawn
+and unlinks the worker's staging file or the finished picture. A late
+writer cannot recreate either name. A write or rename error also
+triggers cleanup. If an unlink fails for any reason except a missing
+file, app_server logs the error kind. A file can remain in that case.
+Other shots go straight into `NAME.part`.
 Window shots are refused while the screen is locked. The picture's
 target texture is kept for the next shot of its size in its GL context
 (`render::kept_target`), and smithay's GLES renderer keeps the last

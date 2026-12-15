@@ -170,9 +170,8 @@ impl<B: Backend + 'static> AnvilState<B> {
 
     /// The screen is locking (`cover_screen`, before its first frame): a
     /// saver showing a picture of the desktop would keep the desktop in
-    /// view over the lock screen. It is stopped, and the same module
-    /// started again without the picture (it draws a plain stand-in for
-    /// the desktop), so a saver still runs until the displays turn off.
+    /// view over the lock screen. Disconnect it and start the currently
+    /// selected module without the picture.
     pub(crate) fn saver_locking(&mut self) {
         if self.saver.picture.is_none() {
             return;

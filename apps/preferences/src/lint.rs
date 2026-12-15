@@ -348,6 +348,23 @@ fn ui_lint_screen_lock_shows_when_the_screen_locks_and_the_displays_turn_off() {
     }
 }
 
+/// Click the only Reset in the window, then let its looper finish the click.
+fn click_reset(window: &olo_kit::WindowHandle<PanelView>) {
+    const HANG_GUARD: std::time::Duration = std::time::Duration::from_secs(75);
+    let (tx, rx) = std::sync::mpsc::channel();
+    window.with(move |cx| {
+        cx.flush_then(move |cx| {
+            let reset = cx.agent_nodes().into_iter().find(|n| n.role == "Button" && n.name.as_ref().is_some_and(|name| name.as_ref() == olo_kit::words::tr("Reset"))).expect("box Reset").bounds;
+            let point = olo_kit::point(reset.origin.x + reset.size.width / 2.0, reset.origin.y + reset.size.height / 2.0);
+            tx.send([true, false].map(|down| cx.headless_button(point, olo_kit::MouseButton::Left, down))).unwrap();
+        });
+    });
+    for queued in rx.recv_timeout(HANG_GUARD).unwrap() {
+        queued.recv_timeout(HANG_GUARD).unwrap();
+    }
+    let _ = olo_kit::lint::nodes(window);
+}
+
 /// The Screen Saver box's Reset follows the lock time saved, not the
 /// start of the saver the "Lock after" slider shows in its place.
 #[ignore = "live: rendering, headless windows"]
@@ -359,7 +376,7 @@ fn ui_lint_screen_lock_reset_follows_the_saved_lock_time() {
     let options = WindowOptions::new(panel.window_title(), w, h).fits_content();
     let defaults = Settings::default().screen_saver;
     // (The saver's start, which the slider shows; the lock time saved.)
-    for (run, lock, reset) in [(defaults.run_minutes * 2, defaults.lock_minutes, false), (defaults.run_minutes, 1, true)] {
+    for (run, lock, reset) in [(defaults.run_minutes * 2, defaults.lock_minutes, false), (defaults.run_minutes, 1, true), (defaults.run_minutes * 2, 1, true)] {
         let mut settings = Settings::default();
         settings.screen_saver.run_minutes = run;
         settings.screen_saver.lock_minutes = lock;
@@ -368,6 +385,30 @@ fn ui_lint_screen_lock_reset_follows_the_saved_lock_time() {
         let (_, nodes) = tree.iter().find(|(name, _)| name.as_deref() == Some(olo_kit::words::tr("Screen Lock"))).unwrap();
         let resets = nodes.iter().filter(|n| n.role == "Button" && n.name.as_deref() == Some(olo_kit::words::tr("Reset"))).count();
         assert_eq!(resets, usize::from(reset), "saver after {run} minutes, lock after {lock}");
+        if reset {
+            let settings = crate::prefs().settings.clone().unwrap();
+            let window = olo_kit::open_window(options.clone(), move |cx| {
+                let mut view = PanelView::new(panel, settings, cx);
+                let crate::panel::State::Security(st) = &mut view.state else { unreachable!() };
+                crate::security::show_tab(st, "Screen Lock");
+                view
+            });
+            click_reset(&window);
+            window.close();
+        }
+        let saved = crate::prefs().settings.as_ref().unwrap().screen_saver.clone();
+        assert_eq!((saved.run_minutes, saved.lock_minutes), (run, defaults.lock_minutes));
+        // Moving the start later can mask the saved lock time. Moving it
+        // back must reveal the default, even after a one-step slider.
+        for start in [180, 1] {
+            crate::prefs().edit(|s| s.screen_saver.run_minutes = start);
+            let settings = crate::prefs().settings.clone().unwrap();
+            let tree = lint.trees(&options, move |cx| PanelView::new(panel, settings.clone(), cx));
+            let (_, nodes) = tree.iter().find(|(name, _)| name.as_deref() == Some(olo_kit::words::tr("Screen Lock"))).unwrap();
+            let slider = nodes.iter().find(|n| n.role == "Slider" && n.name.as_deref() == Some(olo_kit::words::tr("Lock after"))).unwrap();
+            assert_eq!(slider.value, Some(crate::power::minutes_text(start.max(defaults.lock_minutes))));
+            assert!(!nodes.iter().any(|n| n.role == "Button" && n.name.as_deref() == Some(olo_kit::words::tr("Reset"))));
+        }
     }
 }
 
@@ -1115,17 +1156,7 @@ fn opening_language_leaves_other_programs_alone() {
 
     let settings = crate::prefs().settings.clone().unwrap();
     let window = olo_kit::open_window(options, move |cx| PanelView::new(panel, settings, cx));
-    let (tx, rx) = std::sync::mpsc::channel();
-    window.with(move |cx| {
-        cx.flush_now();
-        let reset = cx.agent_nodes().into_iter().find(|n| n.role == "Button" && n.name.as_ref().is_some_and(|name| name.as_ref() == "Reset")).expect("Language box Reset").bounds;
-        let point = olo_kit::point(reset.origin.x + reset.size.width / 2.0, reset.origin.y + reset.size.height / 2.0);
-        tx.send([true, false].map(|down| cx.headless_button(point, olo_kit::MouseButton::Left, down))).unwrap();
-    });
-    for queued in rx.recv().unwrap() {
-        queued.recv().unwrap();
-    }
-    let _ = olo_kit::lint::nodes(&window);
+    click_reset(&window);
     window.close();
     assert_eq!(crate::prefs().settings.as_ref().unwrap().language, Settings::default().language);
     assert_eq!(fs::read_to_string(&path).unwrap(), "LANG=it_IT.UTF-8\nLANGUAGE=\"en_US:en\"\n");
