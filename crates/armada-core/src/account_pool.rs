@@ -62,6 +62,7 @@ use stop::{RosterState, Drain};
 enum Request {
     Drain(stop::Event),
     Select(SelectionEvent),
+    LoginFinished(Option<(Source, u64)>),
     Rollout,
     Rechoose(Box<Change>),
     Rolled(Result<()>),
@@ -314,7 +315,8 @@ fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>,
                 if frozen || saving.is_some() || !writers.is_empty() || !terminals.is_empty()
                     || !starts.live.is_empty() || !starts.deferred.issued.is_empty() { continue }
                 let Some(engine) = engine.upgrade() else { continue };
-                if Source::from(change.owner()) != *source || !change.current(&engine.db).unwrap_or(false) { continue }
+                if engine.changing_mode(source.program) || Source::from(change.owner()) != *source
+                    || !change.current(&engine.db).unwrap_or(false) { continue }
                 let Some(worker) = engine.meter_for(source.program).filter(|w|Arc::ptr_eq(&w.gate,&starts.worker)) else { continue };
                 {
                     let mut gate=worker.gate.lock().unwrap();
@@ -333,6 +335,36 @@ fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>,
                 roster = RosterState::Held(Box::new(Paused::new(*starts, *change)));
                 worker.returning.store(false,SeqCst);
                 let _=worker.tx.send(Request::Select(SelectionEvent::Resume));
+            }
+            Request::LoginFinished(owner) => {
+                if frozen { continue }
+                let valid = {
+                    let mut gate = starts.worker.lock().unwrap();
+                    let valid = owner.is_some_and(|(active, generation)| {
+                        &active == source && gate.generation == generation && gate.sign_in == active.sign_in
+                    });
+                    if !valid {
+                        gate.open = false;
+                        gate.generation = 0;
+                    }
+                    valid
+                };
+                if !valid {
+                    frozen = true;
+                    selecting.due = None;
+                    meter.leave();
+                    if let Some(engine) = engine.upgrade() {
+                        let words = "Armada could not verify the active account after sign-in. Check the pool before restarting.";
+                        for tree in engine.db.list_trees().unwrap_or_default() {
+                            let _ = engine.emit(&tree.tree_id, None, None, olo_armada_proto::EventKind::DaemonNotice,
+                                words.into(), serde_json::json!({"account_login_blocked":source.program}), None);
+                        }
+                    }
+                } else if matches!(&roster, RosterState::Held(p) if p.change.settled())
+                    && let Some(tx) = notify.upgrade()
+                {
+                    let _ = tx.send(Request::Select(SelectionEvent::Resume));
+                }
             }
             Request::Select(event) => {
                 if frozen { continue }
@@ -364,6 +396,7 @@ fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>,
                 }
                 if rolling { again = true; continue }
                 let (Some(engine), Some(tx)) = (engine.upgrade(), notify.upgrade()) else { continue };
+                if engine.changing_mode(source.program) { continue }
                 let owner = source.clone();
                 rolling = std::thread::Builder::new().name("account-return".into()).spawn(move || {
                     let result = engine.return_one(&owner);
@@ -416,7 +449,8 @@ fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>,
                 let _ = reply.send(ending.as_ref().map(|e| e.wait.clone()).or_else(|| saving.as_ref().and_then(|save| save.wait.clone())));
             }
             Request::Reserve { tree, agent, cwd, reply } => {
-                let result = if frozen || saving.is_some() || cwd.is_empty() || !starts.deferred.issued.is_empty() || !starts.live.is_empty() || !writers.is_empty() {
+                let result = if frozen || engine.upgrade().is_none_or(|e| e.sign_ins.active(source.program))
+                    || saving.is_some() || cwd.is_empty() || !starts.deferred.issued.is_empty() || !starts.live.is_empty() || !writers.is_empty() {
                     Err(closed())
                 } else {
                     starts.issue(&tree, &agent, &cwd).map_err(|e| e.to_string()).and_then(|p| p.ok_or_else(closed))
@@ -558,6 +592,7 @@ fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>,
                 }
             }
             Request::Thaw => {
+                if starts.worker.lock().unwrap().generation != source.generation { continue }
                 frozen = false;
                 for &spawn in terminals.keys() {
                     meter.send(spawn, Input::Refresh);
@@ -603,7 +638,7 @@ impl Source {
 }
 
 impl ArmadaEngine {
-    fn takes_account_runs(&self) -> bool {
+    pub(in crate::engine) fn takes_account_runs(&self) -> bool {
         #[cfg(test)]
         let enabled = ENABLED || (self.ownership.fixture.get().is_some() && matches!(self.pool, crate::pool::PoolAt::Named(_)));
         #[cfg(not(test))]
@@ -621,6 +656,7 @@ impl ArmadaEngine {
         let target = agent.manifest.cli;
         let _lock = self.account_lock().map_err(|_| closed())?;
         self.account_holds();
+        if self.changing_mode(target) { return Err(closed()) }
         let source = Source::read(self, target)?;
         let m = &agent.manifest;
         let expected = self.ptys.get(&m.tree_id, &m.handle)
@@ -655,7 +691,7 @@ impl ArmadaEngine {
     // at dispatch, including when ownership changes during a wait.
     pub(in crate::engine) fn reserve_account(self: &Arc<Self>, agent: &crate::db::StoredAgent, stop: &crate::pool::managed::Cancel) -> Result<Reservation> {
         let m = &agent.manifest;
-        if !self.managed_launch(m.cli) { return Err(closed()) }
+        if !self.managed_launch(m.cli) || self.changing_mode(m.cli) { return Err(closed()) }
         let _lock = self.account_lock().map_err(|_| closed())?;
         self.account_holds();
         let source = Source::read(self, m.cli)?;
@@ -706,7 +742,7 @@ impl Reservation {
         let cli = agent.manifest.cli;
         let lock = engine.account_lock().map_err(|_| closed())?;
         engine.account_holds();
-        if self.start.tree != agent.manifest.tree_id || self.start.agent != agent.agent_id
+        if engine.changing_mode(cli) || self.start.tree != agent.manifest.tree_id || self.start.agent != agent.agent_id
             || self.worker.source != Source::read(engine, cli)? || !self.worker.gate.lock().unwrap().open
         {
             return Err(closed());
@@ -1218,6 +1254,22 @@ impl ArmadaEngine {
         }
     }
 
+    pub(in crate::engine) fn login_owner(&self, cli: CliKind) -> bool {
+        let Ok(_held) = self.account_lock() else { return false };
+        let Ok(roster) = self.pool.roster(cli) else { return false };
+        self.meter_for(cli).is_none_or(|worker| {
+            Source::from_roster(cli, &roster).is_ok_and(|source| source == worker.source)
+                && worker.gate.lock().unwrap().generation == roster.generation
+        })
+    }
+
+    pub(in crate::engine) fn login_finished(&self, cli: CliKind, roster: Option<Roster>) {
+        if let Some(worker) = self.meter_for(cli) {
+            let owner = roster.and_then(|r| Some((Source::from_roster(cli, &r).ok()?, r.generation)));
+            let _ = worker.tx.send(Request::LoginFinished(owner));
+        }
+    }
+
     fn meter_for(&self, cli: CliKind) -> Option<Arc<Worker>> {
         self.ownership.programs.get()?.by_program.lock().unwrap().get(&cli).cloned()
     }
@@ -1522,17 +1574,21 @@ enum SelectionEvent {
 #[derive(Default)]
 struct Selecting {
     demand: Option<Arc<check::Demand>>,
-    publishing: bool,
+    publishing: Option<crate::engine::account_login::Choice>,
     family: bool,
     due: Option<i64>,
 }
 
 impl Selecting {
     fn busy(&self) -> bool {
-        self.family || self.publishing || self.demand.is_some()
+        self.family || self.publishing.is_some() || self.demand.is_some()
     }
 
     fn advance(&mut self, engine: &Arc<ArmadaEngine>, source: &Source, pause: &mut Paused<'_>, event: SelectionEvent) -> Result<()> {
+        if engine.changing_mode(source.program) {
+            self.due = None;
+            return Ok(());
+        }
         let change = &mut pause.change;
         let worker = engine.meter_for(source.program).ok_or_else(closed)?;
         if worker.source != *source || !Arc::ptr_eq(&worker.gate, &pause.launches.worker)
@@ -1559,8 +1615,8 @@ impl Selecting {
                 change.save_children(db, result?).map_err(|_| closed())?;
             }
             SelectionEvent::Published(id, outcome) => {
-                if id != change.id() || !self.publishing { return Err(closed()) }
-                self.publishing = false;
+                if id != change.id() { return Err(closed()) }
+                let _permit = self.publishing.take().ok_or_else(closed)?;
                 if matches!(outcome, Err(State::Retry | State::Busy)) {
                     self.due = Some(change.retry_publication(db, now).map_err(|_|closed())?);
                     return Ok(());
@@ -1592,12 +1648,18 @@ impl Selecting {
             self.family = true;
             return Ok(())
         }
+        // A sign-in defers the choice, never the subtree deadline. Its
+        // final outcome wakes this worker separately from the quota queue.
+        let Some(permit) = engine.choose_account(source.program) else {
+            self.due = change.stop_due();
+            return Ok(());
+        };
         if let Some(switch) = change.progress().and_then(|p| p.switch.clone()) {
             if let Some(at) = change.progress().and_then(|p|p.wake).filter(|t|*t > now) {
                 self.due = Some(at);
                 return Ok(())
             }
-            return self.publish(engine, worker, change, switch);
+            return self.publish(engine, worker, change, permit, switch);
         }
         let roster = engine.pool.roster(source.program).map_err(|_| closed())?;
         if Source::from_roster(source.program, &roster)? != *source { return Err(closed()) }
@@ -1664,12 +1726,12 @@ impl Selecting {
                 }
                 let stopped = engine.stopped_copies(source,change)?;
                 change.stage_with(db, roster.active().map_err(|_| closed())?.clone(), version.clone(), stopped).map_err(|_| closed())?;
-                self.publish(engine, worker, change, change.progress().and_then(|p| p.switch.clone()).ok_or_else(closed)?)
+                self.publish(engine, worker, change, permit, change.progress().and_then(|p| p.switch.clone()).ok_or_else(closed)?)
             }
         }
     }
 
-    fn publish(&mut self, engine: &Arc<ArmadaEngine>, worker: Arc<Worker>, change: &Change, switch: Switch) -> Result<()> {
+    fn publish(&mut self, engine: &Arc<ArmadaEngine>, worker: Arc<Worker>, change: &Change, permit: crate::engine::account_login::Choice, switch: Switch) -> Result<()> {
         let key = change.id().to_owned();
         let prior = change.clone();
         let engine = engine.clone();
@@ -1700,7 +1762,7 @@ impl Selecting {
             });
             let _ = worker.tx.send(Request::Select(SelectionEvent::Published(key, result)));
         }).map_err(|_| closed())?;
-        self.publishing = true;
+        self.publishing = Some(permit);
         Ok(())
     }
 }
@@ -1764,6 +1826,7 @@ impl ArmadaEngine {
     }
 
     pub(in crate::engine) fn return_one(self: &Arc<Self>, source: &Source) -> Result<()> {
+        if self.changing_mode(source.program) { return Ok(()) }
         let db = &self.db;
         let Some(mut change) = Change::resume_saved(db, source.program).map_err(|_| closed())? else { return Ok(()) };
         if !change.installed() || *source != Source::from(change.owner()) || Source::read(self, source.program)? != *source {
@@ -2016,5 +2079,27 @@ impl ArmadaEngine {
             if !change.all_back() { self.account_returned(change.owner().program); }
         }
         Ok(())
+    }
+}
+
+impl ArmadaEngine {
+    pub(in crate::engine) fn wait_mode_writer(&self, cli: CliKind, stop: &crate::pool::managed::Cancel)
+        -> std::result::Result<(), crate::pool::managed::State>
+    {
+        use crate::pool::managed::State;
+        let Some(worker) = self.meter_for(cli) else { return Ok(()) };
+        if let Some(done) = worker.saving().map_err(|_| State::Uncertain)? {
+            stop.wait(Some(&done))?;
+        }
+        worker.ask(|reply| Request::BeforeRestart(None, reply)).map_err(|_| State::Uncertain)?
+            .then_some(()).ok_or(State::Busy)
+    }
+
+    pub(in crate::engine) fn clear_mode_worker(&self, cli: CliKind) {
+        if let Some(programs) = self.ownership.programs.get()
+            && let Some(worker) = programs.by_program.lock().unwrap().remove(&cli)
+        {
+            worker.retire();
+        }
     }
 }

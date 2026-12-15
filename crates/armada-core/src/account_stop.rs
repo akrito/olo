@@ -59,12 +59,15 @@ pub(super) struct Drain {
 
 impl ArmadaEngine {
     pub(in crate::engine) fn account_ack(&self, tree: &str, handle: &str, caller: &Principal) {
-        let Some(_) = self.ownership.programs.get() else { return };
+        if self.ownership.programs.get().is_none() && !self.takes_account_runs() { return }
         let Some(ep) = self.endpoints.get(tree, handle) else { return };
         if !ep.is_closed() && ep.principal() == *caller && let Ok(agent) = self.db.get_agent(tree, handle)
-            && agent.agent_id == ep.agent_id && let Some(worker) = self.meter_for(agent.manifest.cli)
+            && agent.agent_id == ep.agent_id
         {
-            let _ = worker.tx.send(Request::Drain(Event::Ack(ep.principal())));
+            if self.takes_account_runs() { self.mode_ack(&agent, ep.spawn); }
+            if let Some(worker) = self.meter_for(agent.manifest.cli) {
+                let _ = worker.tx.send(Request::Drain(Event::Ack(ep.principal())));
+            }
         }
     }
 
@@ -80,6 +83,7 @@ impl ArmadaEngine {
 impl Drain {
     pub(super) fn advance<'a>(&mut self, engine: &Arc<ArmadaEngine>, source: &Source, state: RosterState<'a>, action: Action, spawn: u64, terminal: &str) -> RosterState<'a> {
         let action = self.limit.unwrap_or(Action::None).max(action);
+        if action == Action::Stop { engine.stop_private_login(source.program); }
         self.limit = Some(action);
         let mut pause = match state {
             RosterState::Active(starts) => match starts.close(engine.clock_ms(), action) {
@@ -169,6 +173,7 @@ impl Drain {
                 let confirmed = pause.change.confirm(db, engine.clock_ms(), &offer).unwrap_or(false);
                 let _ = reply.send(confirmed);
                 if !confirmed { return }
+                engine.stop_private_login(source.program);
             }
             Event::Ack(caller) => {
                 if !pause.change.receipt(db, &caller).unwrap_or(false) { return }
@@ -494,4 +499,23 @@ impl ArmadaEngine {
             self.private_notice(&lead.manifest.tree_id,&lead.manifest.handle,message);
         }
     }
+}
+
+#[test]
+fn a_verified_stop_interrupts_a_full_sign_in_queue() {
+    use std::io::Read;
+    let (engine, _dir) = crate::engine::tests::test_engine();
+    let cli = CliKind::Codex;
+    let owner = Account { program: cli, id: "000000000000000a", generation: 4, sign_in: 2 };
+    let starts = Launches::new(&engine.db, owner, &engine.endpoints);
+    let user = crate::engine::tests::person("ana").user.unwrap();
+    engine.with_busy_login(cli, user, |mut peer| {
+        let mut drain = Drain::default();
+        let state = RosterState::Active(Box::new(starts));
+        peer.set_nonblocking(true).unwrap();
+        let state = drain.advance(&engine, &owner.into(), state, Action::Pause, 1, "terminal");
+        assert_eq!(peer.read(&mut [0]).unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+        drain.advance(&engine, &owner.into(), state, Action::Stop, 1, "terminal");
+        assert_eq!(peer.read(&mut [0]).unwrap(), 0);
+    });
 }

@@ -11,7 +11,7 @@ use std::path::Path;
 mod proof;
 #[path = "handoff/caller.rs"]
 pub(crate) mod caller;
-use proof::Proof;
+pub(crate) use proof::Proof;
 
 #[cfg(test)]
 #[path = "handoff/tests.rs"]
@@ -21,6 +21,12 @@ pub(crate) mod change;
 
 pub(crate) const NOTICE: &str = "Please write a handoff in this conversation, run `oa ack-drain`, and pause work.";
 type Result<T> = std::result::Result<T, DbError>;
+
+pub(crate) fn confirmed_notice(db: &Db, id: &str) -> Result<bool> {
+    Ok(db.conn.lock().unwrap().prepare(
+        "SELECT 1 FROM inbox WHERE id=?1 AND drain_notice=1 AND delivered_at IS NOT NULL AND via IS NOT NULL AND handing=0"
+    )?.exists([id])?)
+}
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -494,7 +500,7 @@ impl Change {
         let Principal::Agent { agent_id, spawn } = principal else { return Ok(false) };
         let Some(member) = self.members.iter().find(|m| &m.run.agent == agent_id && m.run.spawn == *spawn) else { return Ok(false) };
         let id = member.notice.clone();
-        if !db.conn.lock().unwrap().prepare("SELECT 1 FROM inbox WHERE id=?1 AND drain_notice=1 AND delivered_at IS NOT NULL AND via IS NOT NULL AND handing=0")?.exists([&id])? {
+        if !confirmed_notice(db, &id)? {
             return Ok(false);
         }
         self.ack(db, principal, &id)

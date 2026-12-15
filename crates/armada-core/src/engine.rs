@@ -29,6 +29,9 @@ mod account_holds;
 pub mod status;
 #[path = "account_login.rs"]
 mod account_login;
+#[path = "account_mode.rs"]
+#[cfg_attr(not(test), allow(dead_code, reason = "The operator request comes with the provider protocol."))]
+mod account_mode;
 #[path = "quota/check.rs"]
 #[cfg_attr(not(test), expect(dead_code, reason = "No managed account selector until Account Pool is available."))]
 pub(crate) mod check;

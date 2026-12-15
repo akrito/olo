@@ -792,3 +792,9 @@ pub(crate) fn empty_conversations(root: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+pub(crate) fn can_move(m: &olo_armada_proto::AgentManifest) -> bool {
+    let args = crate::harness::build_spawn_argv(m, None);
+    !m.env.keys().chain(&m.env_strip).any(|k| override_key(k) || k.eq_ignore_ascii_case("HOME"))
+        && check_flags(m.cli, &args, None).is_ok() && check_settings(m.cli, &args, None).is_ok()
+}

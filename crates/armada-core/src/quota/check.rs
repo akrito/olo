@@ -477,3 +477,17 @@ impl Child {
         }
     }
 }
+
+impl ArmadaEngine {
+    pub(super) fn check_program(&self, cli: CliKind, stop: &Cancel) -> std::result::Result<(), State> {
+        stop.wait(None)?;
+        let path = self.agy_auth.find_cli_binary(cli).ok_or(State::Incomplete)?;
+        if cli == CliKind::Antigravity {
+            let program = Installed::read(&path, stop).map_err(|_| State::Incomplete)?;
+            if program.version.is_none_or(|v| v < [1, 5, 30]) || !program.current() {
+                return Err(State::Incomplete);
+            }
+        }
+        Ok(())
+    }
+}
