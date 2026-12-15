@@ -341,7 +341,7 @@ impl Db {
         // A project can include programs with no account worker. See
         // existing and newer journals before the first inbox or job.
         let account_holds = std::sync::OnceLock::new();
-        if conn.prepare("SELECT 1 FROM sqlite_schema WHERE name GLOB 'account_handoff_v*' OR name GLOB 'account_hold_v*'")?.exists([])? {
+        if conn.prepare("SELECT 1 FROM sqlite_schema WHERE name GLOB 'account_handoff_v*' OR name GLOB 'account_hold_v*' OR name GLOB 'account_repair_v*'")?.exists([])? {
             let _ = account_holds.set(());
         }
         let at = std::sync::atomic::AtomicI64::new;
@@ -3672,7 +3672,7 @@ fn inbox_row(r: &rusqlite::Row<'_>, unreadable: impl FnOnce() -> MessageEnvelope
     })
 }
 
-fn unknown_sender() -> MessageEnvelope {
+pub(crate) fn unknown_sender() -> MessageEnvelope {
     MessageEnvelope::Relayed { original_person: "unknown".into(), via_agent: "unknown".into(), via_session_id: String::new() }
 }
 

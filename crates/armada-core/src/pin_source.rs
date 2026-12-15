@@ -69,6 +69,7 @@ struct State {
     held: HashSet<Key>,
     // A refused prune must not release an independent quota hold.
     account_held: HashSet<Key>,
+    pruning: HashSet<Key>,
     // A pin can be replaced between spawn and wait. Keep its owner's
     // outstanding count until the original child has been reaped.
     awaiting_exit: HashMap<Key, usize>,
@@ -897,8 +898,21 @@ impl ArmadaEngine {
     /// is given back is dropped (a prune refused changes nothing), or its sources are ended
     /// ([`Self::sources_end_owner`]).
     pub(super) fn sources_hold_owner(&self, tree: &str, handle: &str) -> SourcesHeld<'_> {
-        self.sources_lock().held.insert((tree.to_owned(), handle.to_owned()));
-        SourcesHeld { eng: self, key: (tree.to_owned(), handle.to_owned()) }
+        let key = (tree.to_owned(), handle.to_owned());
+        let mut st = self.sources_lock();
+        st.pruning.insert(key.clone());
+        st.held.insert(key.clone());
+        SourcesHeld { eng: self, key }
+    }
+
+    pub(super) fn release_account_sources(&self, tree: &str, handle: &str) {
+        let key = (tree.to_owned(), handle.to_owned());
+        let mut st = self.sources_lock();
+        if st.account_held.remove(&key) && !st.pruning.contains(&key) {
+            st.held.remove(&key);
+            drop(st);
+            self.sources_wake();
+        }
     }
 
     pub(super) fn hold_account_sources(&self, tree: &str, handle: &str) {
@@ -1098,6 +1112,7 @@ pub(super) struct SourcesHeld<'a> {
 impl Drop for SourcesHeld<'_> {
     fn drop(&mut self) {
         let mut st = self.eng.sources_lock();
+        st.pruning.remove(&self.key);
         if !st.account_held.contains(&self.key) {
             st.held.remove(&self.key);
         }

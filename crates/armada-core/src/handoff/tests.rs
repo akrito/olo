@@ -717,7 +717,7 @@ fn confirmation_and_the_last_retry_follow_the_exact_change_across_restart() {
 #[test]
 fn a_cold_database_keeps_holds_before_any_program_worker_starts() {
     use caller::{Cause, hold};
-    for kind in ["project", "program", "future hold", "future program"] {
+    for kind in ["project", "program", "future hold", "future program", "future repair"] {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("state");
         let db = Db::open(&path).unwrap();
@@ -727,6 +727,7 @@ fn a_cold_database_keeps_holds_before_any_program_worker_starts() {
         match kind {
             "project" => hold(&db, "site", Cause::Project, "repair").unwrap(),
             "program" => { Change::begin(&db, SAM, vec![], vec![], NOW, Action::Pause).unwrap(); }
+            "future repair" => db.conn.lock().unwrap().execute_batch("CREATE TABLE account_repair_v2 (data)").unwrap(),
             "future hold" => db.conn.lock().unwrap().execute_batch("CREATE TABLE account_hold_v2 (data)").unwrap(),
             _ => db.conn.lock().unwrap().execute_batch("CREATE TABLE account_handoff_v2 (data)").unwrap(),
         }
@@ -768,4 +769,24 @@ fn the_confirmed_notice_and_the_turn_must_belong_to_the_same_run() {
     end(&path, ANSWER);
     pause.observe(&db, &kim, &path).unwrap();
     assert_eq!(pause.decision(&db, NOW).unwrap(), Decision::Stop);
+}
+
+#[test]
+fn a_saved_stop_can_be_recovered_without_inviting_a_second_stop() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state");
+    let db = Db::open(&path).unwrap();
+    let sam = run("sam", 9);
+    let mut change = Change::begin(&db, SAM, vec![sam.clone()], vec![], NOW, Action::Stop).unwrap();
+    assert!(change.claim_stop(&db, &sam, NOW).unwrap());
+    change.exited(&db, &sam).unwrap();
+    assert!(Change::adopt(&db, SAM, &[], &[]).is_err(), "exit alone cannot attest the final save");
+    change.synced(&db, &sam, Some("/studio/handoff.txt".into())).unwrap();
+    drop(db);
+    let db = Db::open(&path).unwrap();
+    assert!(Change::adopt(&db, Account { sign_in: 3, ..SAM }, &[], &[]).is_err());
+    let mut next = Change::adopt(&db, SAM, &[], &[]).unwrap();
+    assert!(!next.claim_stop(&db, &sam, NOW + 1).unwrap());
+    assert!(held(&db, SAM.program).unwrap());
+    assert!(change.synced(&db, &sam, None).is_err());
 }

@@ -236,7 +236,13 @@ impl Account<'_> {
             }
             windows.retain(|w| !w.samples.is_empty());
         }
-        for sample in incoming {
+        for mut sample in incoming {
+            // The native program can still report a limit at its expected
+            // reset. Keep that fresh measurement, never the elapsed wake.
+            if sample.source == Source::Native && sample.remaining <= 5.0
+                && sample.reset.is_some_and(|at| at <= sample.observed) {
+                sample.reset = None;
+            }
             if !relevant(&sample) || !sample.fresh(clock) || !required.contains(&sample.bucket.as_str()) {
                 continue;
             }
@@ -314,5 +320,34 @@ impl Account<'_> {
         } else {
             Display::Conflict(result.conflicts)
         })
+    }
+}
+
+impl Account<'_> {
+    // Older generations of the same sign-in may supply a recent reading.
+    // A new sign-in must never inherit the previous one's limits.
+    pub(crate) fn candidate(&self, db: &Db, clock: Clock, buckets: &[String]) -> Result<Vec<Sample>, DbError> {
+        let c = db.conn.lock().unwrap();
+        if !c.table_exists(None, "account_quota_v1")? { return Ok(vec![]) }
+        let row: Option<String> = c.query_row("SELECT record FROM account_quota_v1 WHERE program=?1 AND account=?2",
+            (self.program.as_str(), self.id), |row| row.get(0)).optional()?;
+        drop(c);
+        let Some(row) = row else { return Ok(vec![]) };
+        let saved: Saved = serde_json::from_str(&row)?;
+        if saved.generation > self.generation || saved.sign_in != self.sign_in { return Ok(vec![]) }
+        let mut samples = Vec::new();
+        for mut window in saved.windows {
+            if !window.samples.first().is_some_and(|s| buckets.contains(&s.bucket)) { continue }
+            let mut decision = Decision::new(false);
+            window.assess(clock, &mut decision);
+            if let Some(best) = decision.lowest.filter(|s| s.source != Source::Status) {
+                if decision.conflicts.is_empty() {
+                    samples.push(best);
+                } else {
+                    samples.extend(decision.conflicts.into_iter().filter(|s| s.remaining <= 5.));
+                }
+            }
+        }
+        Ok(samples)
     }
 }

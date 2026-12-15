@@ -212,7 +212,7 @@ impl Drain {
         }
     }
 
-    fn fault(&self, engine: &ArmadaEngine, words: &str) {
+    pub(super) fn fault(&self, engine: &ArmadaEngine, words: &str) {
         if let Some((run, _)) = &self.terminal && let Ok(agent) = engine.db.get_agent_by_id(&run.agent) {
             let handle = &agent.manifest.handle;
             let _ = engine.emit(&run.tree, Some(&run.agent), Some(handle), EventKind::StateChanged,
@@ -247,6 +247,7 @@ impl Drain {
             r.under_way.clone().filter(|_| path.as_ref() == Some(&r.path))
         });
         let notice = pause.change.enqueue(db, run, handle, path.as_deref(), turn.as_deref()).ok()?;
+        if notice.is_some() { engine.lead_news(&pause.change, News::Asked, Some(&run.agent)); }
         let stop = pause.change.claim_stop(db, run, engine.clock_ms()).ok()?;
         Some(Instruction { notice, stop, change: pause.change.clone() })
     }
@@ -269,6 +270,10 @@ impl Drain {
         let copy = source.keep(engine, &agent, run, change.id());
         if copy.is_none() && hold(&engine.db, &run.tree, Cause::Project, change.id()).is_err() { return }
         let Ok(missing) = change.synced(&engine.db, run, copy.clone()) else { return };
+        engine.lead_news(change, if copy.is_some() { News::Empty } else { News::Repair }, Some(&run.agent));
+        if change.settled() && let Some(worker) = engine.meter_for(source.program) {
+            let _ = worker.tx.send(Request::Select(SelectionEvent::Resume));
+        }
         let message = if copy.is_none() {
             format!("Restore the transcript for {handle} in its original workspace, then retry the account change.")
         } else if missing {
@@ -360,7 +365,7 @@ impl Worker {
 }
 
 impl Source {
-    fn keep(&self, engine: &ArmadaEngine, agent: &StoredAgent, run: &Run, change: &str) -> Option<String> {
+    pub(super) fn keep(&self, engine: &ArmadaEngine, agent: &StoredAgent, run: &Run, change: &str) -> Option<String> {
         use crate::conversations::{Store, managed_record};
         let m = &agent.manifest;
         if m.tree_id != run.tree || m.cwd != run.cwd || m.cli != self.program || agent.lineage.fresh_unconfirmed
@@ -405,4 +410,88 @@ fn a_registered_start_can_settle_while_its_handoff_is_pending() {
     drain.ended(&mut roster, start.spawn, &Arc::downgrade(&engine));
     let RosterState::Held(pause) = &mut roster else { unreachable!() };
     assert!(pause.change.synced(db, &settled, Some("story.txt".into())).unwrap());
+}
+
+#[derive(Clone,Copy)]
+pub(super) enum News {
+    Asked,
+    Empty,
+    Waiting(Option<i64>),
+    Repair,
+    Back,
+}
+
+impl News {
+    fn text(self, names: &[String]) -> String {
+        let list = names.join(", ");
+        let verb = if names.len() == 1 { "is" } else { "are" };
+        match self {
+            Self::Asked => format!("Armada asked {list} to write a handoff and pause work."),
+            Self::Empty => {
+                let who = if names.len() == 1 { "it" } else { "them" };
+                format!("{list} {verb} out of quota. Armada will automatically restart {who} when quota returns.")
+            }
+            Self::Waiting(at) => {
+                let mut message = format!("{list} {verb} still waiting for quota.");
+                if let Some(at) = at {
+                    let minutes = at.div_euclid(60_000).rem_euclid(1440);
+                    message.push_str(&format!(" Quota is expected back at {:02}:{:02} UTC.", minutes / 60, minutes % 60));
+                }
+                message
+            }
+            Self::Repair => format!("{list} cannot restart until the transcript is repaired."),
+            Self::Back => format!("{list} {verb} working again."),
+        }
+    }
+}
+
+impl ArmadaEngine {
+    pub(super) fn lead_news(&self, change:&Change, news: News, only: Option<&str>) {
+        let mut groups = std::collections::BTreeMap::<_, Vec<String>>::new();
+        for (run, _) in change.interrupted() {
+            if only.is_some_and(|id| id != run.agent) { continue }
+            let Ok(agent) = self.db.get_agent_by_id(&run.agent) else { continue };
+            let Some(parent) = agent.manifest.parent_handle else { continue };
+            if agent.manifest.tree_id != run.tree { continue }
+            groups.entry((run.tree.clone(),parent)).or_default().push(agent.manifest.handle);
+        }
+        for ((tree,parent), names) in groups {
+            self.private_notice(&tree,&parent,news.text(&names));
+        }
+    }
+
+    fn private_notice(&self, tree:&str, handle:&str, message:String) {
+        let Ok(agent) = self.db.get_agent(tree, handle) else { return };
+        if agent.manifest.cli == CliKind::Command || agent.manifest.role.as_deref() == Some(olo_armada_proto::TERMINAL_ROLE)
+            || self.db.account_blocked(&agent) || !self.ptys.get(tree,handle).is_some_and(|p| !p.personal && p.is_alive())
+        { return }
+        let weak = self.self_weak.lock().unwrap().clone();
+        let _ = std::thread::Builder::new().name("account-lead".into()).spawn(move || {
+            let Some(engine) = weak.upgrade() else { return };
+            let m = &agent.manifest;
+            let held = engine.hold_run_queued(&m.tree_id, &m.handle, crate::engine::RunWork::Drain);
+            let Ok(current) = engine.db.get_agent(&m.tree_id,&m.handle) else { return };
+            if current.agent_id != agent.agent_id || current.manifest.cli != m.cli || engine.db.account_blocked(&current)
+                || !engine.ptys.get(&m.tree_id,&m.handle).is_some_and(|p| !p.personal && p.is_alive()) { return }
+            let begun = engine.deliver_begin(&current, &message, &crate::db::unknown_sender(), false, &Default::default());
+            drop(held);
+            if let Ok(delivery) = begun { engine.deliver_finish(vec![delivery]); }
+        });
+    }
+
+    pub(super) fn waiting_children(&self, change:&Change, lead:&crate::db::StoredAgent) {
+        let mut reasons = std::collections::BTreeMap::<_,Vec<String>>::new();
+        for child in change.children().iter().filter(|c| c.parent == lead.agent_id && !c.released && c.run.is_some()) {
+            let reason = if self.db.get_agent_by_id(&child.agent).is_ok_and(|a| self.db.account_blocked(&a)) {
+                "waiting for quota or a project repair"
+            } else if child.stopped.is_some() {
+                "waiting to restart"
+            } else { continue };
+            reasons.entry(reason).or_default().push(child.handle.clone());
+        }
+        if !reasons.is_empty() {
+            let message = reasons.into_iter().map(|(why,names)| format!("{} {} {why}.",names.join(", "),if names.len()==1 {"is"} else {"are"})).collect::<Vec<_>>().join(" ");
+            self.private_notice(&lead.manifest.tree_id,&lead.manifest.handle,message);
+        }
+    }
 }

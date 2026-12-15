@@ -203,6 +203,7 @@ impl ArmadaEngine {
                 std::thread::spawn(move || {
                     if let Some(engine) = engine.upgrade() {
                         engine.account_holds();
+                        engine.account_roster_changed();
                     }
                 });
             })
@@ -238,6 +239,7 @@ impl ArmadaEngine {
                 if last.as_ref() != Some(&status) {
                     let Some(engine) = weak.upgrade() else { return };
                     engine.account_holds();
+                    engine.account_roster_changed();
                     last = Some(status);
                 }
             }

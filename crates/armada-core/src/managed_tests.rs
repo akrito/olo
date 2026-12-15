@@ -1087,3 +1087,62 @@ fn an_unreadable_version_waits_for_an_upgrade_before_trying_again() {
     writeln!(UnixStream::connect(socket).unwrap(), r#"{{"do":"end"}}"#).unwrap();
     peer.join().unwrap();
 }
+
+#[test]
+fn a_switch_needs_preflight_and_an_exact_reopened_roster() {
+    use crate::db::handoff::change::Switch;
+    use std::io::Write;
+    let temp = tempfile::tempdir().unwrap();
+    let socket = temp.path().join("pool.sock");
+    let peer = UnixListener::bind(&socket).unwrap();
+    let pool = PoolAt::Named(socket);
+    let version = |id: &str| Version { id: id.into(), revision: 3, sign_in: 2 };
+    let change = Switch { operation: "0000000000000001".into(), from: version("000000000000000a"), to: version("000000000000000b") };
+    let cli = CliKind::Claude;
+    let manager = std::thread::spawn(move || {
+        for attempt in 0..4 {
+            let (mut stream, _) = peer.accept().unwrap();
+            stream.set_read_timeout(Some(HANG_GUARD)).unwrap();
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(request["do"], "native_switch");
+            assert_eq!(request["change"]["from"]["revision"], 3);
+            assert_eq!(request["change"]["operation"], "0000000000000001");
+            if attempt < 2 {
+                writeln!(stream, "{}", json!({"managed":"staged"})).unwrap();
+                let mut command = [0];
+                if attempt == 0 {
+                    assert_eq!(stream.read(&mut command).unwrap(), 0);
+                    continue;
+                }
+                stream.read_exact(&mut command).unwrap();
+                assert_eq!(command, *b"P");
+                // Drop the connection after publication. A retry must
+                // confirm that operation without repeating the publish.
+                continue;
+            }
+            writeln!(stream, "{}", json!({"managed":"ok"})).unwrap();
+            drop(stream);
+            let (mut stream, _) = peer.accept().unwrap();
+            stream.set_read_timeout(Some(HANG_GUARD)).unwrap();
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(request["do"], "native_roster");
+            writeln!(stream, "{}", json!({"managed":"ok","generation":5,"active":"000000000000000b",
+                "accounts":[{"id":"000000000000000b","revision":3,"sign_in": if attempt == 2 {3} else {2}}]})).unwrap();
+        }
+    });
+    for attempt in 0..4 {
+        let result = pool.switch_native(cli, 4, &change, temp.path(), |root| {
+            assert!(root.ends_with("5-000000000000000b"));
+            if attempt == 0 { Err(State::SettingsChanged) } else { Ok(()) }
+        }, |stream| {
+            assert_eq!(attempt, 1);
+            stream.write_all(b"P").map_err(|_| Retry)
+        });
+        assert_eq!(result, [Err(State::SettingsChanged), Err(Retry), Err(Conflict), Ok(())][attempt]);
+    }
+    manager.join().unwrap();
+}

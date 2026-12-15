@@ -1302,6 +1302,9 @@ impl ArmadaEngine {
         let key = (tree.to_owned(), handle.to_owned());
         self.unknown_screen_moved(&key);
         let stored = self.db.get_agent(tree, handle).ok();
+        if first.kind == olo_armada_proto::InboxKind::HarnessHandover && let Some(agent) = &stored {
+            self.account_returned(agent.manifest.cli);
+        }
         let suppress_keep_going = stored.as_ref().is_some_and(|ag| self.on_codex_filter_delivery(ag, items));
         if !suppress_keep_going {
             if items.iter().any(|i| matches!(i.kind, InboxKind::Message | InboxKind::HarnessHandover | InboxKind::Unknown)) {

@@ -192,6 +192,7 @@ impl<'a> Admission<'a> {
     pub fn save_limit(&self, intent: &mut Option<Change>, live: &BTreeMap<String, Run>, now: i64, action: Action) -> Result<Change> {
         if intent.is_none() {
             *intent = Some(Change::prepare(self.owner, live.values().cloned().collect(), self.reservations(), now, action)?);
+            intent.as_mut().unwrap().carry(self.db)?;
         }
         intent.as_ref().unwrap().persist(self.db)?;
         Ok(intent.take().unwrap())
@@ -201,7 +202,9 @@ impl<'a> Admission<'a> {
         // Keep the same connection guard through registration. A
         // hold racing this request must land before or after admission.
         let c = self.db.conn.lock().unwrap();
-        if tree != start.tree || tree.is_empty() || start.spawn == 0 || start.agent.is_empty() || program_held(&c, self.owner.program)?
+        if tree != start.tree || tree.is_empty() || start.spawn == 0 || start.agent.is_empty() || (program_held(&c, self.owner.program)?
+            && !super::change::pending(&c, self.owner.program)?.is_some_and(|p| p.generation == self.owner.generation
+                && p.account == self.owner.id && p.sign_in == self.owner.sign_in && p.permits(&start.agent)))
             || self.starting.contains_key(&start.agent)
             || held(&c, tree, &start.agent)?
         {

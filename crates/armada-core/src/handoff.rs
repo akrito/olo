@@ -16,6 +16,8 @@ use proof::Proof;
 #[cfg(test)]
 #[path = "handoff/tests.rs"]
 mod tests;
+#[path = "account_change.rs"]
+pub(crate) mod change;
 
 pub(crate) const NOTICE: &str = "Please write a handoff in this conversation, run `oa ack-drain`, and pause work.";
 type Result<T> = std::result::Result<T, DbError>;
@@ -102,6 +104,11 @@ pub(crate) struct Change {
     hard_limit: bool,
     starting: Vec<Start>,
     members: Vec<Member>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    progress: Option<change::Progress>,
+    // Only the worker that saw this exact rollout may supersede it.
+    #[serde(skip)]
+    prior: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -115,8 +122,8 @@ pub(crate) enum Decision {
 // Only a host with neither table nor a newer version is unconfigured.
 fn unknown(c: &Connection) -> Result<bool> {
     Ok(c.prepare("SELECT 1 FROM sqlite_schema WHERE
-        (name GLOB 'account_handoff_v*' OR name GLOB 'account_hold_v*')
-        AND name NOT IN ('account_handoff_v1', 'account_hold_v1')")?.exists([])?)
+        (name GLOB 'account_handoff_v*' OR name GLOB 'account_hold_v*' OR name GLOB 'account_repair_v*')
+        AND name NOT IN ('account_handoff_v1', 'account_hold_v1', 'account_repair_v1')")?.exists([])?)
 }
 
 fn exists(c: &Connection, table: &str) -> Result<bool> {
@@ -166,7 +173,7 @@ impl Change {
         }
         Ok(Self {
             program: owner.program, account: owner.id.into(), generation: owner.generation, sign_in: owner.sign_in,
-            id: new_id(), worker: new_id(), revision: 0, requested: now, hard_limit: action == Action::Stop,
+            id: new_id(), worker: new_id(), revision: 0, requested: now, hard_limit: action == Action::Stop, progress: None, prior: None,
             starting, members: runs.into_iter().map(Member::new).collect(),
         })
     }
@@ -181,8 +188,14 @@ impl Change {
             program TEXT PRIMARY KEY, change_id TEXT NOT NULL, revision INTEGER NOT NULL, record TEXT NOT NULL
         ) WITHOUT ROWID")?;
         let record = serde_json::to_string(self)?;
-        if tx.execute("INSERT INTO account_handoff_v1 VALUES(?1,?2,0,?3) ON CONFLICT(program) DO NOTHING",
-            params![self.program.as_str(), self.id, record])? == 0 && !self.matches(&tx, &record)? {
+        let written = if let Some(previous) = &self.prior {
+            tx.execute("UPDATE account_handoff_v1 SET change_id=?2, revision=0, record=?3 WHERE program=?1 AND record=?4",
+                params![self.program.as_str(), self.id, record, previous])?
+        } else {
+            tx.execute("INSERT INTO account_handoff_v1 VALUES(?1,?2,0,?3) ON CONFLICT(program) DO NOTHING",
+                params![self.program.as_str(), self.id, record])?
+        };
+        if written == 0 && !self.matches(&tx, &record)? {
             return Err(stale());
         }
         tx.commit()?;
@@ -245,8 +258,8 @@ impl Change {
         let mut change = self;
         if change.program != owner.program || change.account != owner.id || change.generation != owner.generation || change.sign_in != owner.sign_in
             || change.starting.len() != starting.len() || change.starting.iter().any(|agent| !starting.contains(agent))
-            || change.members.iter().filter(|m| !m.manual).count() != live.len()
-            || !change.members.iter().filter(|m| !m.manual).all(|m| live.contains(&m.run)) {
+            || change.members.iter().filter(|m| !m.manual && !m.saved()).count() != live.len()
+            || !change.members.iter().filter(|m| !m.manual && !m.saved()).all(|m| live.contains(&m.run)) {
             return Err(stale());
         }
         // Adoption changes the worker even when the roster and its
@@ -378,7 +391,7 @@ impl Change {
         if unknown(&c)? || !self.matches(&c, &expected)? {
             return Err(stale());
         }
-        let missing = self.starting.len() + self.members.iter().filter(|m| !m.run.session.is_empty() && m.waiting()).count();
+        let missing = self.starting.len() + self.members.iter().filter(|m| !m.run.session.is_empty() && !m.saved() && m.waiting()).count();
         Ok(if self.hard_limit || missing == 0 {
             Decision::Stop
         } else if now.saturating_sub(self.requested) >= 120_000 {
@@ -390,7 +403,9 @@ impl Change {
 }
 
 pub(super) fn blocked(c: &Connection, agent: &super::StoredAgent) -> Result<bool> {
-    Ok(program_held(c, agent.manifest.cli)? || caller::held(c, &agent.manifest.tree_id, &agent.agent_id)?)
+    Ok(caller::held(c, &agent.manifest.tree_id, &agent.agent_id)? || change::parent_blocked(c, agent, false)?
+        || (program_held(c, agent.manifest.cli)?
+            && !change::pending(c, agent.manifest.cli)?.is_some_and(|p| p.permits(&agent.agent_id) || p.returning(&agent.agent_id).is_some_and(|r| r.done))))
 }
 
 #[derive(Clone, PartialEq, Eq)]
