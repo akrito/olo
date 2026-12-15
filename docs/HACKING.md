@@ -11830,68 +11830,65 @@ each new heading a translation in every catalog under `data/words`.
 Settings refer to shortcuts by ID, so moving a shortcut to another
 group preserves its keys.
 
-**Command shortcuts** start a program of the person's own, as
-Cinnamon's and GNOME's custom shortcuts do. Each is a
-`CommandShortcut { name, command, keys }`, kept whichever profile is
-chosen. `shortcuts::bindings_with` puts their keys before every other
-shortcut's, each as `Shortcut::Command(n)`, and `run_shortcut` starts
-`commands[n]` with `spawn_command`: the command split as a shell splits
-it (`shlex`: quotes and backslashes, no variables or pipes; for those,
-name a script) and started without a shell. The program starts on a
-thread of its own, never the input thread, in a process group of its
-own, with no input and its output going nowhere (not to app_server's
-log), and with a clean environment (`session_env`: the session's
-variables such as `HOME`, `PATH`, `XDG_*`, `DBUS_SESSION_BUS_ADDRESS`
-and `WAYLAND_DISPLAY`, none of app_server's own). That thread reaps it
-when it exits.
+**Command shortcuts** start programs from Preferences ▸ Keyboard ▸
+Shortcuts. Choose Add Command…, enter a name and program, then record
+the keys. Add a Second Key makes a group. Click a row under Commands
+to change or remove it. The list searches names and keys. A command
+can replace a desktop shortcut. Preferences names the action before
+you confirm. Removing the command gives that action its keys back.
+The same list applies to every profile, subject to each profile's
+reserved keys. An older app_server can still handle the other settings.
+Preferences leaves Add Command… unavailable if the server cannot
+read commands.
 
-Some keys are kept from commands (`shortcuts::refuse_command_keys`):
-the keys Lock, the Palette and Activity Monitor have in the profile,
-Olo Rescue, the emergency quit (Ctrl+Alt+Backspace), switching to a
-text console (Ctrl+Alt+F1 to F12), Escape, a modifier alone, and keys
-that type (a first part needs Ctrl, Alt or Cmd, unless it is F1 to F24,
-Print or a spare launch key). A second part is checked both as written
-and as pressed with the first part's modifiers still held. While a
-group waits for its second key, those kept keys still do their own job
-(`shortcuts::desktop_keeps`): the group is let go of. `bindings_with` binds those three
-shortcuts before any command, so a change of profile that gives a
-command's keys to Lock gives them to Lock.
+Each `CommandShortcut { name, command, keys }` maps to
+`Shortcut::Command(n)`. The launcher splits the program and arguments
+with `shlex` (quotes and backslashes). Use a script for variables,
+globs or pipes. A worker starts the program directly in its own
+process group, connects standard streams to the null device and reaps
+the child. `session_env` passes the session's paths, locale, bus,
+`WAYLAND_DISPLAY` and `OLO_SOCKET`. An Agent Screen keeps its
+`OLO_SCREEN`, browser profile (`CHROME_CONFIG_HOME`) and sound
+route (`PULSE_SERVER`), including mute.
 
-Commands start only when the keyboard is free for them
-(`commands_live`): not at the lock screen, not in Rescue, not while a
-layer such as the Palette or a menu has the keyboard (a keyboard grab
-too), and not while the focused window inhibits shortcuts. Their keys then reach whoever has the
-keyboard (`keymap::Options::commands`). The login screen's session
-(`olo-session --greeter`, which sets `OLO_GREETER`) reads and starts
-none. A group waiting for its
-second key is let go of when the screen locks, the keyboard moves to a
-layer, a menu or a window that inhibits shortcuts, an inhibitor starts,
-or the bindings change, so the second key starts nothing after the
-Palette closes.
+`shortcuts::refuse_command_keys` reserves Lock, Palette and Activity
+Monitor in the current profile. It also protects Escape, modifiers
+alone, Rescue, emergency quit (Ctrl+Alt+Backspace) and text consoles
+(Ctrl+Alt+F1 to F12). Start with Ctrl, Alt or Cmd, or use F1 to F24,
+Print or a spare launch key. Right Alt stays available for typing.
+The second key must leave protected shortcuts and their prefixes free,
+both with the first key's modifiers held and with them released.
+`bindings_with` checks again when the profile changes.
 
-A command whose program is missing or whose quoting is broken binds
-nothing (`command_problem`), so its keys stay free and the other rows
-bind as before.
+`commands_live` prevents a command from starting while the screen is
+locked, during Rescue, while a layer or popup takes the keyboard or
+while the focused window inhibits shortcuts. Changes to focus, grabs
+or bindings can cancel a pending group. The login session
+(`olo-session --greeter`, which sets `OLO_GREETER`) skips commands.
+Synthetic input can trigger commands under the same rules.
 
-The commands are kept apart from the settings, in
-`~/.config/olo/commands.json` beside `app_server.json`, which only
-app_server reads and writes. A settings file named by
-`OLO_APP_SERVER_SETTINGS` (a named Agent Screen's `NAME-settings.json`)
-has its own beside it, `NAME-settings.commands.json`. Each save goes
-through a temporary file of its own in that folder. `GetSettings` never carries them, so no app
-is told a program's arguments, and `SetSettings` never changes them, so
-an app that saves all its settings can't add, change or remove one.
-`Request::Commands` reads them and `Request::SetCommands` replaces them
-(an empty list clears them), saved and bound at once. `SetCommands` is
-refused, with nothing changed, when a row's program can't start, its
-keys are kept, or the file can't be saved; the reason names the row and
-never its arguments. In Rescue they
-are not bound. A settings file from an earlier build that held
-`keyboard.commands` is read once, when `commands.json` doesn't exist
-yet, and its commands are moved there. A `commands.json` that exists
-but can't be read or parsed gives no commands, and the old copy is not
-read instead. Preferences doesn't list them
-yet. A script can send the request on app_server's socket:
+app_server keeps `~/.config/olo/commands.json` beside `app_server.json`.
+With `OLO_APP_SERVER_SETTINGS`, it uses the settings file's stem,
+so a named screen has `NAME-settings.commands.json`. Stopping the
+screen keeps that file. Deleting the screen removes it under the
+lifecycle lock. Only a missing file permits migration from the older
+`keyboard.commands` field. Migration copies the list and can retry a
+failed write on the next start. A malformed or unreadable file gives
+no commands. A worker checks programs at startup. A missing program
+or bad quoting leaves that row's keys free. The check looks for an
+executable file. A program can still fail to start or disappear later.
+
+`GetSettings` and `SetSettings` leave the command list alone. Help
+uses `CommandKeys` for active names and keys only. Clients with access
+to app_server's socket can read full arguments with `Commands` and
+replace the whole list with `SetCommands` (an empty list clears it).
+Keep secrets out of arguments. Only one save runs at a time. A worker
+checks the list and writes an exclusive temporary file with mode
+0600 in the same folder, then renames it into place. app_server
+updates bindings before replying. A rejected list or failed write
+leaves the previous shortcuts active.
+
+A script can send the request on app_server's socket:
 
 ```json
 { "type": "set_commands", "commands": [ { "name": "Speak Selection",

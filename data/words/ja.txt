@@ -30348,3 +30348,45 @@ Weatherは選択されているパスワードマネージャを確認できま�
 
 That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
 1Password内にその秘密情報が見つかりませんでした。「ファイル」▸「データ提供元…」で参照を確認してください
+
+Commands
+コマンド
+
+Add Command…
+コマンドを追加…
+
+Keys:
+キー:
+
+Program:
+プログラム:
+
+Olo couldn’t read command shortcuts. Check that the desktop is up to date.
+Olo はコマンドのショートカットを読み込めませんでした。デスクトップが最新か確認してください。
+
+Olo couldn’t save the change. Check the program and its arguments.
+Olo は変更を保存できませんでした。プログラムと引数を確認してください。
+
+The commands changed. Cancel and open the shortcut again.
+コマンドが変更されました。キャンセルしてショートカットを開き直してください。
+
+Olo can’t run this program. Check the name and permissions.
+Olo はこのプログラムを実行できません。名前と権限を確認してください。
+
+Enter a program and its arguments. Put quotes around names with spaces.
+プログラムと引数を入力してください。空白を含む名前は引用符で囲みます。
+
+Olo keeps these keys for typing or desktop shortcuts. Choose other keys.
+Olo はこのキーを文字入力やデスクトップのショートカットに使います。別のキーを選んでください。
+
+“{}” already uses these keys. Choose other keys.
+「{}」がこのキーを使用中です。別のキーを選んでください。
+
+These keys will run this command instead of “{}”.
+このキーで「{}」の代わりにこのコマンドを実行します。
+
+Command shortcuts work in every keyboard profile.
+コマンドのショートカットはどのキーボードプロファイルでも使えます。
+
+Replace Shortcut
+ショートカットを置き換える

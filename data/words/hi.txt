@@ -30630,3 +30630,45 @@ Weather यह पता नहीं लगा सका कि कौन-स�
 
 That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
 1Password में यह गोपनीय मान नहीं मिला। फ़ाइल ▸ डेटा प्रदाता… में संदर्भ जाँचें
+
+Commands
+कमांड
+
+Add Command…
+कमांड जोड़ें…
+
+Keys:
+कुंजियाँ:
+
+Program:
+प्रोग्राम:
+
+Olo couldn’t read command shortcuts. Check that the desktop is up to date.
+Olo कमांड के शॉर्टकट नहीं पढ़ सका। जाँचें कि डेस्कटॉप अप टू डेट है।
+
+Olo couldn’t save the change. Check the program and its arguments.
+Olo बदलाव नहीं सहेज सका। प्रोग्राम और उसके आर्ग्युमेंट जाँचें।
+
+The commands changed. Cancel and open the shortcut again.
+कमांड बदल गए हैं। रद्द करें और शॉर्टकट फिर से खोलें।
+
+Olo can’t run this program. Check the name and permissions.
+Olo यह प्रोग्राम नहीं चला सकता। नाम और अनुमतियाँ जाँचें।
+
+Enter a program and its arguments. Put quotes around names with spaces.
+प्रोग्राम और उसके आर्ग्युमेंट दर्ज करें। खाली जगह वाले नाम उद्धरण चिह्नों में लिखें।
+
+Olo keeps these keys for typing or desktop shortcuts. Choose other keys.
+Olo इन कुंजियों को टाइप करने या डेस्कटॉप के शॉर्टकट के लिए रखता है। दूसरी कुंजियाँ चुनें।
+
+“{}” already uses these keys. Choose other keys.
+“{}” पहले से इन कुंजियों का उपयोग करता है। दूसरी कुंजियाँ चुनें।
+
+These keys will run this command instead of “{}”.
+इन कुंजियों से “{}” के बजाय यह कमांड चलेगा।
+
+Command shortcuts work in every keyboard profile.
+कमांड के शॉर्टकट सभी कीबोर्ड प्रोफ़ाइल में काम करते हैं।
+
+Replace Shortcut
+शॉर्टकट बदलें

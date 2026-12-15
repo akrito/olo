@@ -1251,7 +1251,7 @@ pub fn refuse_command_keys(keys: &Keys, profile: &KeyboardProfile) -> Option<Str
         }
         for info in SHORTCUTS.iter().filter(|i| KEPT_FROM_COMMANDS.contains(&i.action)) {
             let theirs = keys_for(info, profile);
-            let taken = if first { theirs.iter().any(|k| k.clashes(keys)) } else { theirs.iter().any(|k| k.single() == Some(chord)) };
+            let taken = if first { theirs.iter().any(|k| k.clashes(keys)) } else { theirs.iter().any(|k| k.first == chord) };
             if taken {
                 let what = match info.action {
                     Shortcut::Lock => "locking the screen",
@@ -1301,7 +1301,7 @@ fn kept_chord(chord: Chord) -> Option<&'static str> {
 /// Activity Monitor in `bindings`, or a key kept whatever the profile.
 pub fn desktop_keeps(chord: Chord, bindings: &[(Keys, Shortcut)]) -> bool {
     (!MODIFIER_KEYS.contains(&chord.key) && chord.key != 1 && kept_chord(chord).is_some())
-        || bindings.iter().any(|(k, s)| KEPT_FROM_COMMANDS.contains(s) && k.single() == Some(chord))
+        || bindings.iter().any(|(k, s)| KEPT_FROM_COMMANDS.contains(s) && k.first == chord)
 }
 
 /// [`bindings`], with the person's own programs ([`CommandShortcut`])
@@ -2101,7 +2101,7 @@ impl TilingSettings {
 
 #[cfg(test)]
 mod tests {
-    /// Ben's case 1 on #70: keys that get the person out of trouble, or
+    /// Keys that get the person out of trouble, or
     /// type, can't start a command, and a change of profile that gives a
     /// command's keys to Lock gives them to Lock.
     #[test]
@@ -2127,6 +2127,12 @@ mod tests {
         // Alone: F13 and the launch keys may; brightness (225) may not.
         assert_eq!(refused("Key183", &mac), None);
         assert!(refused("Key225", &mac).is_some());
+        let mut custom = windows.clone();
+        custom.shortcuts.insert("lock".into(), vec!["Cmd+K L".into()]);
+        for keys in ["Ctrl+Y Cmd+K", "Cmd+Y K"] {
+            assert!(refused(keys, &custom).is_some(), "{keys} would take the start of Lock");
+        }
+        assert!(refused("Cmd+K T", &custom).is_none(), "a different second key in the group still works");
         // Cmd+L is free on the Mac profile and Lock's on Windows.
         let lock_keys: Keys = "Cmd+L".parse().unwrap();
         let mine = [CommandShortcut { name: "Mine".into(), command: "/bin/true".into(), keys: vec!["Cmd+L".into()] }];

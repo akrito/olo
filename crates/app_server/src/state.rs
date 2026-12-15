@@ -435,6 +435,10 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// The person's command shortcuts, kept apart from `settings`
     /// (`desktop::load_commands`) so no app is ever told them.
     pub commands: Vec<olo_protocol::shortcuts::CommandShortcut>,
+    /// Rows whose programs the startup worker could run. Until it
+    /// answers, no command from disk takes a key.
+    pub runnable_commands: Vec<bool>,
+    pub saving_commands: bool,
     pub(crate) cursor_worker: Option<crate::cursor::ThemeWorker>,
     pub ipc: crate::ipc::IpcState,
     /// Frame times and event-loop lateness, while watched (`timings`).
@@ -1909,6 +1913,8 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             clipboard_helpers: Vec::new(),
             twitch_buttons: Vec::new(),
             commands: crate::desktop::load_commands(),
+            runnable_commands: Vec::new(),
+            saving_commands: false,
             settings: {
                 let settings = crate::desktop::load_settings();
                 olo_kit_base::words::start(&settings.language);
@@ -2045,6 +2051,9 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             });
         }
         state.presence_settings();
+        if !state.commands.is_empty() {
+            state.handle.insert_idle(|s| s.check_command_programs());
+        }
         state.rebind_keys();
         state.chords_changed();
         state.keymap.set_chrome(olo_protocol::app_keys::chrome_keys(&state.settings.keyboard.profile));

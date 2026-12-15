@@ -30348,3 +30348,45 @@ Weather에서 선택된 암호 관리자를 확인하지 못했습니다. 1분 �
 
 That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
 1Password에서 해당 비밀 값을 찾지 못했습니다. 파일 ▸ 데이터 제공자…에서 참조를 확인하세요
+
+Commands
+명령
+
+Add Command…
+명령 추가…
+
+Keys:
+키:
+
+Program:
+프로그램:
+
+Olo couldn’t read command shortcuts. Check that the desktop is up to date.
+Olo가 명령 단축키를 읽지 못했습니다. 데스크톱이 최신 버전인지 확인하세요.
+
+Olo couldn’t save the change. Check the program and its arguments.
+Olo가 변경 사항을 저장하지 못했습니다. 프로그램과 인수를 확인하세요.
+
+The commands changed. Cancel and open the shortcut again.
+명령이 변경되었습니다. 취소한 뒤 단축키를 다시 여세요.
+
+Olo can’t run this program. Check the name and permissions.
+Olo가 이 프로그램을 실행할 수 없습니다. 이름과 권한을 확인하세요.
+
+Enter a program and its arguments. Put quotes around names with spaces.
+프로그램과 인수를 입력하세요. 공백이 있는 이름은 따옴표로 묶으세요.
+
+Olo keeps these keys for typing or desktop shortcuts. Choose other keys.
+Olo가 이 키를 문자 입력이나 데스크톱 단축키에 사용합니다. 다른 키를 선택하세요.
+
+“{}” already uses these keys. Choose other keys.
+“{}”에서 이 키를 이미 사용합니다. 다른 키를 선택하세요.
+
+These keys will run this command instead of “{}”.
+이 키를 누르면 “{}” 대신 이 명령을 실행합니다.
+
+Command shortcuts work in every keyboard profile.
+명령 단축키는 모든 키보드 프로필에서 작동합니다.
+
+Replace Shortcut
+단축키 바꾸기

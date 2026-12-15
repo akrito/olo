@@ -356,6 +356,8 @@ pub enum Request {
     /// display is composed by its own GPU.
     Gpus,
     GetSettings,
+    /// Active command names and keys for shortcut help. No arguments.
+    CommandKeys,
     /// The person's command shortcuts ([`Reply::Commands`]). They are
     /// kept apart from [`Settings`] in a file of app_server's own
     /// (`commands.json`), so their programs and arguments never reach
@@ -1155,6 +1157,8 @@ pub enum Reply {
     Settings {
         settings: Settings,
     },
+    /// One row per active key, with its command's name.
+    CommandKeys { keys: Vec<(String, String)> },
     /// [`Request::Commands`]' answer.
     Commands {
         commands: Vec<shortcuts::CommandShortcut>,

@@ -484,6 +484,7 @@ struct Kept {
 
 /// What a panel's window is told.
 pub enum PanelMsg {
+    Commands(Result<Vec<olo_protocol::shortcuts::CommandShortcut>, String>),
     Refused(server::Warning),
     /// What it shows changed (the settings, what a worker found).
     Redraw,
@@ -651,6 +652,11 @@ impl View for PanelView {
     fn message(&mut self, message: PanelMsg, cx: &mut Cx<Self>) {
         match message {
             PanelMsg::Redraw => {}
+            PanelMsg::Commands(answer) => {
+                if let Some(k) = keyboard::state_of(self) {
+                    k.shortcuts.received(answer, cx);
+                }
+            }
             PanelMsg::Refused(mut warning) => {
                 if let Some(refusal) = &warning.refusal {
                     if let Some(preview) = &refusal.preview {

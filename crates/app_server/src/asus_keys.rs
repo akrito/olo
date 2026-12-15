@@ -360,7 +360,7 @@ mod tests {
             }
             fn feed(&mut self, key: u32, pressed: bool) {
                 self.now += Duration::from_millis(10);
-                let opts = Options { command: CommandKey::Command, caps_lock_control: true, frame_tabs: false, palette_on_tap: false, hints: false, double_press: Duration::from_millis(400) };
+                let opts = Options { command: CommandKey::Command, caps_lock_control: true, frame_tabs: false, palette_on_tap: false, hints: false, double_press: Duration::from_millis(400), commands: true };
                 for out in self.keymap.feed(key, pressed, self.now, opts, Focus::Olo) {
                     if let Out::Key(k, down) = out {
                         if down { self.down.insert(k) } else { self.down.remove(&k) };

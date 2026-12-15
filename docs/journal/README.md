@@ -4,6 +4,14 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 (images are stored with Git LFS; run `git lfs pull` after cloning).
 `tools/journal_html.py` builds the whole of it as one page to share.
 
+## 2026-12-15
+
+### Open a program with a keyboard shortcut
+
+*02:45* — In Preferences ▸ Keyboard ▸ Shortcuts, choose Add Command… and enter a program. Record one shortcut or add a second key to choose among commands.
+
+![Open a program with a keyboard shortcut](2026-12-15/024513-open-a-program-with-a-keyboard-shortcut.png)
+
 ## 2026-12-14
 
 ### The ASUS display key in Keyboard preferences

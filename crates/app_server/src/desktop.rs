@@ -461,7 +461,7 @@ pub fn load_commands() -> Vec<CommandShortcut> {
     let path = commands_path();
     match std::fs::read_to_string(&path) {
         Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
-            warn!(path = %path.display(), ?e, "ignoring malformed command shortcuts");
+            warn!(line = e.line(), column = e.column(), category = ?e.classify(), "ignoring malformed command shortcuts");
             Vec::new()
         }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -493,12 +493,23 @@ pub(crate) fn save_commands(commands: &[CommandShortcut]) -> std::io::Result<()>
     let dir = path.parent().map(PathBuf::from).unwrap_or_default();
     std::fs::create_dir_all(&dir)?;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp = dir.join(format!(".{name}.{}.{}.tmp", std::process::id(), TURN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
-    let written = std::fs::write(&tmp, serde_json::to_vec_pretty(commands)?).and_then(|()| std::fs::rename(&tmp, &path));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&tmp);
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let bytes = serde_json::to_vec_pretty(commands)?;
+    for _ in 0..32 {
+        let tmp = dir.join(format!(".{name}.{}.{}.tmp", std::process::id(), TURN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let mut file = match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        };
+        let written = file.write_all(&bytes).and_then(|()| file.sync_all()).and_then(|()| std::fs::rename(&tmp, &path));
+        if written.is_err() {
+            let _ = std::fs::remove_file(tmp);
+        }
+        return written;
     }
-    written
+    Err(std::io::ErrorKind::AlreadyExists.into())
 }
 
 #[cfg(test)]
@@ -534,6 +545,26 @@ pub(crate) fn command_problem(command: &CommandShortcut) -> Option<String> {
     (!found).then(|| "its program isn't installed or can't be run.".into())
 }
 
+fn validate_commands(commands: &[CommandShortcut], profile: &olo_protocol::KeyboardProfile) -> Result<(), String> {
+    let mut used = Vec::<olo_protocol::Keys>::new();
+    for c in commands {
+        if let Some(problem) = command_problem(c) {
+            return Err(format!("“{}”: {problem}", c.name));
+        }
+        for k in &c.keys {
+            let keys = k.parse::<olo_protocol::Keys>().map_err(|_| format!("“{}”: unknown shortcut.", c.name))?;
+            if let Some(why) = olo_protocol::shortcuts::refuse_command_keys(&keys, profile) {
+                return Err(format!("“{}”: {k}: {why}", c.name));
+            }
+            if used.iter().any(|other| other.clashes(&keys)) {
+                return Err("Two commands use the same shortcut.".into());
+            }
+            used.push(keys);
+        }
+    }
+    Ok(())
+}
+
 /// The environment a command shortcut's program starts with: the
 /// session's own variables from app_server's, and nothing of app_server's
 /// own (its log level, its graphics drivers' choices, a test's settings).
@@ -542,6 +573,8 @@ pub(crate) fn session_env(wayland_display: Option<&str>) -> Vec<(std::ffi::OsStr
         "HOME", "USER", "LOGNAME", "SHELL", "PATH", "LANG", "LANGUAGE", "TZ", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
         "XDG_STATE_HOME", "XDG_CONFIG_DIRS", "XDG_DATA_DIRS", "XDG_SESSION_ID", "XDG_SESSION_TYPE", "XDG_SESSION_CLASS", "XDG_SEAT", "XDG_VTNR",
         "XDG_CURRENT_DESKTOP", "DESKTOP_SESSION", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK",
+        // Keep an Agent Screen on its own desktop, browser profile and sound route.
+        "OLO_SCREEN", olo_protocol::SOCKET_ENV, "CHROME_CONFIG_HOME", "PULSE_SERVER",
     ];
     let mut env: Vec<_> = std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(|k| KEPT.contains(&k) || k.starts_with("LC_"))).collect();
     if let Some(socket) = wayland_display {
@@ -2099,57 +2132,94 @@ impl<B: Backend + 'static> AnvilState<B> {
         }
     }
 
-    /// The keymap's bindings from the profile and the person's command
-    /// shortcuts (none in Rescue, whose keys stay Olo's own). A command
-    /// that can't start (its program missing, its quoting broken) binds
-    /// nothing, so its keys stay free, and the others bind as before.
+    /// A program on PATH may live on a slow mount. Check it once on a
+    /// worker and reuse the result when settings or Rescue change.
+    pub(crate) fn check_command_programs(&mut self) {
+        use smithay::reexports::calloop::channel;
+        if self.commands.is_empty() {
+            return;
+        }
+        let rows = self.commands.clone();
+        let (tx, rx) = channel::channel::<Vec<bool>>();
+        if self.handle.insert_source(rx, move |event, _, state| {
+            if let channel::Event::Msg(ready) = event
+                && state.runnable_commands.is_empty()
+                && state.commands.len() == ready.len()
+            {
+                state.runnable_commands = ready;
+                state.rebind_keys();
+                state.chords_changed();
+            }
+        }).is_err() {
+            warn!("could not listen for command shortcuts");
+            return;
+        }
+        if let Err(e) = std::thread::Builder::new().name("check-commands".into()).spawn(move || {
+            let _ = tx.send(rows.iter().map(|c| command_problem(c).is_none()).collect());
+        }) {
+            warn!(%e, "could not check command shortcuts");
+        }
+    }
+
     pub fn rebind_keys(&mut self) {
-        let commands: Vec<CommandShortcut> = if self.rescue.is_some() || greeter_session() {
-            Vec::new()
-        } else {
-            self.commands
-                .iter()
-                .map(|c| match command_problem(c) {
-                    None => c.clone(),
-                    Some(problem) => {
-                        warn!(name = c.name, problem, "a command shortcut isn't bound");
-                        CommandShortcut { command: String::new(), ..c.clone() }
-                    }
-                })
-                .collect()
-        };
-        self.keymap.set_bindings(olo_protocol::shortcuts::bindings_with(&self.settings.keyboard.profile, &commands));
-        // (A group waiting for its second key was a group of the old keys.)
+        let mut rows = Vec::new();
+        if self.rescue.is_none() && !greeter_session() {
+            for (command, ready) in self.commands.iter().zip(&self.runnable_commands) {
+                // Keep the row number, even for a missing program.
+                rows.push(if *ready { command.clone() } else { CommandShortcut::default() });
+            }
+        }
+        self.keymap.set_bindings(olo_protocol::shortcuts::bindings_with(&self.settings.keyboard.profile, &rows));
         self.chord_let_go();
     }
 
-    /// `Request::SetCommands`: the person's command shortcuts replaced,
-    /// saved apart from the settings and bound. Refused, with nothing
-    /// changed, when a row's program can't start or its keys are kept
-    /// for something else (`shortcuts::refuse_command_keys`). The reason
-    /// names the row and never its arguments.
-    pub fn set_commands(&mut self, commands: Vec<CommandShortcut>) -> Result<(), String> {
-        let profile = &self.settings.keyboard.profile;
-        for c in &commands {
-            if let Some(problem) = command_problem(c) {
-                return Err(format!("“{}”: {problem}", c.name));
-            }
-            for k in &c.keys {
-                let keys = k.parse::<olo_protocol::Keys>().map_err(|_| format!("“{}”: “{k}” isn't a key Olo knows.", c.name))?;
-                if let Some(why) = olo_protocol::shortcuts::refuse_command_keys(&keys, profile) {
-                    return Err(format!("“{}”: {k}: {why}", c.name));
-                }
-            }
-        }
+    /// Keep a single writer. A second client can retry after the first
+    /// gets its reply. A failed save leaves the old bindings in place.
+    pub fn set_commands(&mut self, commands: Vec<CommandShortcut>, conn: std::rc::Rc<crate::ipc::Conn>) -> Result<(), String> {
+        use olo_protocol::Reply;
+        use smithay::reexports::calloop::channel;
         if greeter_session() {
             return Err("The login screen has no command shortcuts.".into());
         }
-        // (Saved before anything changes: a list that can't be saved
-        // isn't bound, or it would be lost at the next start.)
-        save_commands(&commands).map_err(|e| format!("The command shortcuts could not be saved: {e}"))?;
-        self.commands = commands;
-        self.rebind_keys();
-        self.chords_changed();
+        if self.saving_commands {
+            return Err("Another command shortcut is being saved. Try again.".into());
+        }
+        let profile = self.settings.keyboard.profile.clone();
+        let (tx, rx) = channel::channel::<Result<Vec<CommandShortcut>, String>>();
+        let failed = || "The command shortcuts could not be saved.".to_owned();
+        // A successful worker sends a result and then closes. Only the
+        // first event can finish this save or release the next writer.
+        let mut reply = Some(conn);
+        let listener = self.handle.insert_source(rx, move |event, _, state| {
+            let Some(conn) = reply.take() else { return };
+            state.saving_commands = false;
+            let result = match event {
+                channel::Event::Msg(result) => result,
+                channel::Event::Closed => Err(failed()),
+            };
+            match result {
+                Ok(rows) => {
+                    state.runnable_commands = vec![true; rows.len()];
+                    state.commands = rows;
+                    // Bind against the current profile, even if it changed
+                    // while the file was being written.
+                    state.rebind_keys();
+                    state.chords_changed();
+                    conn.send(&Reply::Ok);
+                }
+                Err(message) => conn.send(&Reply::Error { message }),
+            }
+        }).map_err(|_| failed())?;
+        if std::thread::Builder::new().name("save-commands".into()).spawn(move || {
+            let result = validate_commands(&commands, &profile)
+                .and_then(|()| save_commands(&commands).map_err(|_| failed()))
+                .map(|()| commands);
+            let _ = tx.send(result);
+        }).is_err() {
+            self.handle.remove(listener);
+            return Err(failed());
+        }
+        self.saving_commands = true;
         Ok(())
     }
 
@@ -3795,7 +3865,7 @@ mod settings_tests {
         assert_eq!(set(off), olo_protocol::DragKey::Off);
     }
 
-    /// Ben's case 4 on #70: an app that saves all its settings can't add,
+    /// An app that saves all its settings can't add,
     /// change or remove the person's commands, and never reads them.
     #[cfg(feature = "udev")]
     #[test]
@@ -3832,10 +3902,13 @@ mod settings_tests {
             drop(rig);
             let mut rig = Rig::start();
             assert_eq!(commands(&mut rig), std::slice::from_ref(&speak));
+            rig.wait_for_commands();
+            let Some(Reply::CommandKeys { keys }) = ask(&mut rig, Request::CommandKeys) else { panic!("missing shortcut help") };
+            assert_eq!(keys, [("Speak".into(), cmd_q.to_string())]);
             assert!(rig.state.keymap.is_bound(cmd_q), "the command's keys still start it after a reload");
             assert_eq!(rig.state.settings.keyboard.repeat_rate_hz, 30, "the app's own change was kept");
 
-            assert!(matches!(ask(&mut rig, Request::SetCommands { commands: vec![] }), Some(Reply::Ok)));
+            assert_eq!(rig.replace_commands(vec![]), Reply::Ok);
             assert!(!rig.state.keymap.is_bound(cmd_q));
             older_app_saves(&mut rig);
             drop(rig);
@@ -3854,10 +3927,8 @@ mod settings_tests {
     fn command_shortcuts_have_a_file_for_each_settings_file() {
         use crate::test_panels::isolated_with_env;
         use std::os::unix::fs::PermissionsExt;
-        // (A folder of this run's own: the environment is set before the
-        // isolated run makes its own.)
-        let dir = std::env::temp_dir().join(format!("olo-command-files-{}", std::process::id()));
-        let settings = dir.join("sym_s-settings.json");
+        let dir = crate::test_panels::test_dir::new("commands.");
+        let settings = dir.path().join("sym_s-settings.json");
         isolated_with_env("desktop::settings_tests::command_shortcuts_have_a_file_for_each_settings_file", &[("OLO_APP_SERVER_SETTINGS", &settings.to_string_lossy())], || {
             let settings = config_path();
             std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
@@ -3874,7 +3945,29 @@ mod settings_tests {
             std::fs::set_permissions(commands_path(), std::fs::Permissions::from_mode(0o644)).unwrap();
             assert_eq!(load_commands(), [speak], "the unreadable file was replaced");
         });
-        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn a_command_save_never_opens_a_stale_staging_name() {
+        crate::test_panels::isolated("desktop::settings_tests::a_command_save_never_opens_a_stale_staging_name", || {
+            use std::os::unix::fs::{PermissionsExt, symlink};
+            let path = commands_path();
+            let dir = path.parent().unwrap();
+            std::fs::create_dir_all(dir).unwrap();
+            let other = dir.join("other");
+            std::fs::write(&other, "unchanged").unwrap();
+            let stale = dir.join(format!(".commands.json.{}.0.tmp", std::process::id()));
+            symlink(&other, &stale).unwrap();
+            // SAFETY: only this test runs in the child process. Its private
+            // folder remains inaccessible to other users.
+            unsafe { libc::umask(0o022); }
+            save_commands(&[]).unwrap();
+            assert_eq!(std::fs::read_to_string(other).unwrap(), "unchanged");
+            assert!(stale.is_symlink());
+            assert!(!path.is_symlink());
+            assert_eq!(std::fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
+        });
     }
 
     #[test]

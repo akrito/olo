@@ -30632,3 +30632,45 @@ Weather non è riuscito a sapere quale gestore di password è scelto. Riproverà
 
 That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
 Il segreto non è stato trovato in 1Password. Controlla il riferimento in File ▸ Fornitore dei dati…
+
+Commands
+Comandi
+
+Add Command…
+Aggiungi comando…
+
+Keys:
+Tasti:
+
+Program:
+Programma:
+
+Olo couldn’t read command shortcuts. Check that the desktop is up to date.
+Olo non ha potuto leggere le scorciatoie dei comandi. Verifica che il desktop sia aggiornato.
+
+Olo couldn’t save the change. Check the program and its arguments.
+Olo non ha potuto salvare la modifica. Controlla il programma e i suoi argomenti.
+
+The commands changed. Cancel and open the shortcut again.
+I comandi sono cambiati. Annulla e riapri la scorciatoia.
+
+Olo can’t run this program. Check the name and permissions.
+Olo non può avviare questo programma. Controlla il nome e i permessi.
+
+Enter a program and its arguments. Put quotes around names with spaces.
+Inserisci un programma e i suoi argomenti. Racchiudi tra virgolette i nomi con spazi.
+
+Olo keeps these keys for typing or desktop shortcuts. Choose other keys.
+Olo riserva questi tasti alla scrittura o alle scorciatoie del desktop. Scegline altri.
+
+“{}” already uses these keys. Choose other keys.
+“{}” usa già questi tasti. Scegline altri.
+
+These keys will run this command instead of “{}”.
+Questi tasti eseguiranno il comando al posto di “{}”.
+
+Command shortcuts work in every keyboard profile.
+Le scorciatoie dei comandi funzionano in tutti i profili di tastiera.
+
+Replace Shortcut
+Sostituisci scorciatoia

@@ -669,7 +669,7 @@ fn accept<B: Backend + 'static>(state: &mut AnvilState<B>, stream: UnixStream) {
 }
 
 impl<B: Backend + 'static> AnvilState<B> {
-    /// Handle one request. `None` means the reply is sent later (screenshots).
+    /// Handle one request. `None` means the reply is sent later (screenshots or command shortcuts).
     pub fn handle_ipc(&mut self, req: Request, conn: &Rc<Conn>) -> Option<Reply> {
         // Several requests can arrive in one read, with no desktop tick
         // between them. Even a window list or a shortcut can use the tree.
@@ -690,6 +690,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 | Request::Subscribe
                 | Request::SubscribeTo { .. }
                 | Request::GetSettings
+                | Request::CommandKeys
                 | Request::Commands
                 | Request::Workspaces
                 | Request::Outputs
@@ -1424,9 +1425,12 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Err(message) => Reply::Error { message },
             },
             Request::GetSettings => Reply::Settings { settings: self.told_settings() },
+            Request::CommandKeys => Reply::CommandKeys {
+                keys: self.keymap.command_keys().map(|(keys, i)| (self.commands[i].name.clone(), keys.to_string())).collect(),
+            },
             Request::Commands => Reply::Commands { commands: self.commands.clone() },
-            Request::SetCommands { commands } => match self.set_commands(commands) {
-                Ok(()) => Reply::Ok,
+            Request::SetCommands { commands } => match self.set_commands(commands, conn.clone()) {
+                Ok(()) => return None,
                 Err(message) => Reply::Error { message },
             },
             Request::Looks => Reply::Looks {

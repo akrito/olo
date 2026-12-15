@@ -30632,3 +30632,45 @@ O Weather não conseguiu saber qual gerenciador de senhas está escolhido. Ele t
 
 That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
 Esse segredo não foi encontrado no 1Password. Confira a referência em Arquivo ▸ Provedor de dados…
+
+Commands
+Comandos
+
+Add Command…
+Adicionar comando…
+
+Keys:
+Teclas:
+
+Program:
+Programa:
+
+Olo couldn’t read command shortcuts. Check that the desktop is up to date.
+O Olo não conseguiu ler os atalhos de comandos. Verifique se a área de trabalho está atualizada.
+
+Olo couldn’t save the change. Check the program and its arguments.
+O Olo não conseguiu salvar a alteração. Verifique o programa e seus argumentos.
+
+The commands changed. Cancel and open the shortcut again.
+Os comandos mudaram. Cancele e abra o atalho de novo.
+
+Olo can’t run this program. Check the name and permissions.
+O Olo não consegue executar este programa. Verifique o nome e as permissões.
+
+Enter a program and its arguments. Put quotes around names with spaces.
+Digite um programa e seus argumentos. Use aspas em nomes com espaços.
+
+Olo keeps these keys for typing or desktop shortcuts. Choose other keys.
+O Olo reserva essas teclas para digitar ou para atalhos da área de trabalho. Escolha outras.
+
+“{}” already uses these keys. Choose other keys.
+“{}” já usa essas teclas. Escolha outras.
+
+These keys will run this command instead of “{}”.
+Essas teclas vão executar este comando em vez de “{}”.
+
+Command shortcuts work in every keyboard profile.
+Os atalhos de comandos funcionam em todos os perfis de teclado.
+
+Replace Shortcut
+Substituir atalho

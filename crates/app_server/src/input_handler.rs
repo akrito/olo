@@ -299,7 +299,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return KeyAction::None;
         }
         let mut opts = crate::keymap::Options::from(&self.settings.keyboard);
-        opts.commands = self.commands_live();
+        opts.commands = !self.commands.is_empty() && self.commands_live();
         let focused = self.focused_window();
         opts.frame_tabs = self.bundles.active() && (focused.as_ref().is_some_and(|w| w.has_bundle()) || self.focused_bundle().is_some());
         // A key for the window with the keyboard (typed, or a shortcut):

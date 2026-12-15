@@ -30348,3 +30348,45 @@ Weather 無法確定所選的密碼管理器，將在一分鐘後重試。
 
 That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
 1Password 中找不到該機密值。請在「檔案 ▸ 資料提供方…」中核對參照
+
+Commands
+指令
+
+Add Command…
+加入指令…
+
+Keys:
+按鍵：
+
+Program:
+程式：
+
+Olo couldn’t read command shortcuts. Check that the desktop is up to date.
+Olo 無法讀取指令快速鍵。請檢查桌面是否已更新至最新版本。
+
+Olo couldn’t save the change. Check the program and its arguments.
+Olo 無法儲存變更。請檢查程式及其引數。
+
+The commands changed. Cancel and open the shortcut again.
+指令已變更。請取消並重新開啟快速鍵。
+
+Olo can’t run this program. Check the name and permissions.
+Olo 無法執行此程式。請檢查名稱和權限。
+
+Enter a program and its arguments. Put quotes around names with spaces.
+請輸入程式及其引數。含空格的名稱請用引號括起來。
+
+Olo keeps these keys for typing or desktop shortcuts. Choose other keys.
+Olo 將這些按鍵保留給文字輸入或桌面快速鍵。請選擇其他按鍵。
+
+“{}” already uses these keys. Choose other keys.
+「{}」已使用這些按鍵。請選擇其他按鍵。
+
+These keys will run this command instead of “{}”.
+按這些鍵將執行此指令，取代「{}」。
+
+Command shortcuts work in every keyboard profile.
+指令快速鍵適用於所有鍵盤設定檔。
+
+Replace Shortcut
+取代快速鍵

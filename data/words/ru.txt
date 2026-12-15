@@ -31188,3 +31188,45 @@ Weather не удалось узнать, какой менеджер парол
 
 That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
 В 1Password это секретное значение не найдено. Проверьте ссылку в меню «Файл ▸ Поставщик данных…»
+
+Commands
+Команды
+
+Add Command…
+Добавить команду…
+
+Keys:
+Клавиши:
+
+Program:
+Программа:
+
+Olo couldn’t read command shortcuts. Check that the desktop is up to date.
+Olo не удалось прочитать сочетания клавиш для команд. Проверьте, обновлён ли рабочий стол.
+
+Olo couldn’t save the change. Check the program and its arguments.
+Olo не удалось сохранить изменение. Проверьте программу и её аргументы.
+
+The commands changed. Cancel and open the shortcut again.
+Команды изменились. Нажмите «Отмена» и откройте сочетание клавиш снова.
+
+Olo can’t run this program. Check the name and permissions.
+Olo не может запустить эту программу. Проверьте имя и права доступа.
+
+Enter a program and its arguments. Put quotes around names with spaces.
+Введите программу и её аргументы. Имена с пробелами заключите в кавычки.
+
+Olo keeps these keys for typing or desktop shortcuts. Choose other keys.
+Olo использует эти клавиши для ввода или команд рабочего стола. Выберите другие.
+
+“{}” already uses these keys. Choose other keys.
+«{}» уже использует эти клавиши. Выберите другие.
+
+These keys will run this command instead of “{}”.
+Эти клавиши запустят эту команду вместо «{}».
+
+Command shortcuts work in every keyboard profile.
+Сочетания клавиш для команд работают во всех профилях клавиатуры.
+
+Replace Shortcut
+Заменить сочетание

@@ -30627,3 +30627,45 @@ Weather kon niet nagaan welke wachtwoordbeheerder is gekozen. Het probeert het o
 
 That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
 Dit geheim is niet gevonden in 1Password. Controleer de verwijzing in Bestand ▸ Gegevensaanbieder…
+
+Commands
+Opdrachten
+
+Add Command…
+Opdracht toevoegen…
+
+Keys:
+Toetsen:
+
+Program:
+Programma:
+
+Olo couldn’t read command shortcuts. Check that the desktop is up to date.
+Olo kon de sneltoetsen voor opdrachten niet lezen. Controleer of het bureaublad is bijgewerkt.
+
+Olo couldn’t save the change. Check the program and its arguments.
+Olo kon de wijziging niet opslaan. Controleer het programma en de argumenten.
+
+The commands changed. Cancel and open the shortcut again.
+De opdrachten zijn gewijzigd. Annuleer en open de sneltoets opnieuw.
+
+Olo can’t run this program. Check the name and permissions.
+Olo kan dit programma niet starten. Controleer de naam en de rechten.
+
+Enter a program and its arguments. Put quotes around names with spaces.
+Voer een programma met argumenten in. Zet namen met spaties tussen aanhalingstekens.
+
+Olo keeps these keys for typing or desktop shortcuts. Choose other keys.
+Olo gebruikt deze toetsen voor typen of voor het bureaublad. Kies andere toetsen.
+
+“{}” already uses these keys. Choose other keys.
+“{}” gebruikt deze toetsen al. Kies andere toetsen.
+
+These keys will run this command instead of “{}”.
+Deze toetsen voeren deze opdracht uit in plaats van “{}”.
+
+Command shortcuts work in every keyboard profile.
+Sneltoetsen voor opdrachten werken in elk toetsenbordprofiel.
+
+Replace Shortcut
+Sneltoets vervangen

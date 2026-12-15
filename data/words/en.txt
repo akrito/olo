@@ -10114,3 +10114,17 @@ Use a key already in 1Password
 Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
 Weather couldn’t find out which password manager is chosen. It tries again in a minute.
 That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
+Commands
+Add Command…
+Keys:
+Program:
+Olo couldn’t read command shortcuts. Check that the desktop is up to date.
+Olo couldn’t save the change. Check the program and its arguments.
+The commands changed. Cancel and open the shortcut again.
+Olo can’t run this program. Check the name and permissions.
+Enter a program and its arguments. Put quotes around names with spaces.
+Olo keeps these keys for typing or desktop shortcuts. Choose other keys.
+“{}” already uses these keys. Choose other keys.
+These keys will run this command instead of “{}”.
+Command shortcuts work in every keyboard profile.
+Replace Shortcut

@@ -30632,3 +30632,45 @@ Weather no pudo averiguar qué gestor de contraseñas está elegido. Lo intentar
 
 That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
 Ese secreto no se encontró en 1Password. Revisa la referencia en Archivo ▸ Proveedor de datos…
+
+Commands
+Comandos
+
+Add Command…
+Añadir comando…
+
+Keys:
+Teclas:
+
+Program:
+Programa:
+
+Olo couldn’t read command shortcuts. Check that the desktop is up to date.
+Olo no pudo leer los atajos de comandos. Comprueba si el escritorio está actualizado.
+
+Olo couldn’t save the change. Check the program and its arguments.
+Olo no pudo guardar el cambio. Comprueba el programa y sus argumentos.
+
+The commands changed. Cancel and open the shortcut again.
+Los comandos han cambiado. Cancela y vuelve a abrir el atajo.
+
+Olo can’t run this program. Check the name and permissions.
+Olo no puede ejecutar este programa. Comprueba el nombre y los permisos.
+
+Enter a program and its arguments. Put quotes around names with spaces.
+Introduce un programa y sus argumentos. Usa comillas para los nombres con espacios.
+
+Olo keeps these keys for typing or desktop shortcuts. Choose other keys.
+Olo reserva estas teclas para escribir o para los atajos del escritorio. Elige otras.
+
+“{}” already uses these keys. Choose other keys.
+«{}» ya usa estas teclas. Elige otras.
+
+These keys will run this command instead of “{}”.
+Estas teclas ejecutarán este comando en lugar de «{}».
+
+Command shortcuts work in every keyboard profile.
+Los atajos de comandos funcionan en todos los perfiles de teclado.
+
+Replace Shortcut
+Reemplazar atajo

@@ -282,8 +282,12 @@ pub fn ui(ui: &mut Ui, power: Option<&PowerStatus>, server: &Server, st: &mut St
         2 => keyboards(ui, st),
         _ => power_button(ui),
     });
-    let pick = ui.on_view(|v, i: &usize, cx| {
+    let recorder = server.clone();
+    let pick = ui.on_view(move |v, i: &usize, cx| {
         if let Some(st) = state_of(v) {
+            if *i != 1 {
+                st.shortcuts.leave_tab(&recorder);
+            }
             st.tab = *i;
         }
         cx.notify();

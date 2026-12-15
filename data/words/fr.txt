@@ -30631,3 +30631,45 @@ Weather n’a pas pu savoir quel gestionnaire de mots de passe est choisi. Il r�
 
 That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
 Ce secret est introuvable dans 1Password. Vérifiez la référence dans Fichier ▸ Fournisseur de données…
+
+Commands
+Commandes
+
+Add Command…
+Ajouter une commande…
+
+Keys:
+Touches :
+
+Program:
+Programme :
+
+Olo couldn’t read command shortcuts. Check that the desktop is up to date.
+Olo n’a pas pu lire les raccourcis des commandes. Vérifiez que le bureau est à jour.
+
+Olo couldn’t save the change. Check the program and its arguments.
+Olo n’a pas pu enregistrer la modification. Vérifiez le programme et ses arguments.
+
+The commands changed. Cancel and open the shortcut again.
+Les commandes ont changé. Annulez puis rouvrez le raccourci.
+
+Olo can’t run this program. Check the name and permissions.
+Olo ne peut pas lancer ce programme. Vérifiez le nom et les autorisations.
+
+Enter a program and its arguments. Put quotes around names with spaces.
+Saisissez un programme et ses arguments. Mettez les noms contenant des espaces entre guillemets.
+
+Olo keeps these keys for typing or desktop shortcuts. Choose other keys.
+Olo réserve ces touches à la saisie ou aux raccourcis du bureau. Choisissez-en d’autres.
+
+“{}” already uses these keys. Choose other keys.
+« {} » utilise déjà ces touches. Choisissez-en d’autres.
+
+These keys will run this command instead of “{}”.
+Ces touches lanceront cette commande à la place de « {} ».
+
+Command shortcuts work in every keyboard profile.
+Les raccourcis des commandes fonctionnent dans tous les profils de clavier.
+
+Replace Shortcut
+Remplacer le raccourci

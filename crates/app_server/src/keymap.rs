@@ -410,6 +410,15 @@ impl Keymap {
             .collect();
     }
 
+    /// The active command keys, after the current profile has taken
+    /// its reserved shortcuts and Rescue has taken effect.
+    pub fn command_keys(&self) -> impl Iterator<Item = (Keys, usize)> + '_ {
+        self.bindings.iter().filter_map(|&(key, action)| match action {
+            Shortcut::Command(index) => Some((key, usize::from(index))),
+            _ => None,
+        })
+    }
+
     pub fn set_bindings(&mut self, bindings: Vec<(Keys, Shortcut)>) {
         self.bindings = bindings;
     }
@@ -718,7 +727,9 @@ impl Keymap {
         let chord = self.chord(key);
         // (A command shortcut's keys, while commands may not start, are
         // keys like any other.)
-        let live = |(_, s): &&(Keys, Shortcut)| opts.commands || !matches!(s, Shortcut::Command(_));
+        // Right Alt can select a character on the current layout (AltGr).
+        let commands = opts.commands && !self.is_held(&[RIGHTALT]);
+        let live = |(_, s): &&(Keys, Shortcut)| commands || !matches!(s, Shortcut::Command(_));
         // A group begun, waiting for its second chord: this key picks
         // from it (pressed alone, or with the first's modifiers still
         // held), or lets go of it (Escape, a key that's none of the
@@ -731,12 +742,12 @@ impl Keymap {
             // Lock, the Palette, Activity Monitor, the emergency quit and a
             // switch to a text console: never taken by a group waiting. The
             // group is let go of, and the key goes on to do what it does.
-            let picked = self.bindings.iter().filter(|b| live(b)).any(|(k, _)| k.first == first && k.picked_by(chord));
-            let through = !picked && olo_protocol::shortcuts::desktop_keeps(chord, &self.bindings);
+            let picked = self.bindings.iter().filter(|b| live(b)).find(|(k, _)| k.first == first && k.picked_by(chord));
+            let through = matches!(picked, None | Some((_, Shortcut::Command(_)))) && olo_protocol::shortcuts::desktop_keeps(chord, &self.bindings);
             // (Waited too long, and nothing let go of it: this key is
             // its own.)
             if !through && now.duration_since(since) <= CHORD_WAIT {
-                if let Some(&(_, s)) = self.bindings.iter().filter(|b| live(b)).find(|(k, _)| k.first == first && k.picked_by(chord)) {
+                if let Some(&(_, s)) = picked {
                     if switcher(s) {
                         out.extend([Out::Action(self.switch_step(s, false)), Out::Action(Action::SwitchDone)]);
                     } else {
@@ -1877,6 +1888,41 @@ mod tests {
         assert!(r.down(Q).iter().all(|o| !matches!(o, Out::Action(_))));
         r.up(Q);
         r.up(LEFTMETA);
+    }
+
+    #[test]
+    fn a_pending_command_does_not_swallow_the_start_of_lock() {
+        use olo_protocol::shortcuts::{CommandShortcut, bindings_with};
+        let mut p = KeyboardProfile::builtin(Platform::Windows);
+        p.shortcuts.insert("lock".into(), vec!["Cmd+K L".into()]);
+        let command = |keys: &str| CommandShortcut { name: "Read".into(), command: "/bin/true".into(), keys: vec![keys.into()] };
+        let mut r = Rig::with(&p);
+        r.k.set_bindings(bindings_with(&p, &[command("Ctrl+Y U"), command("Alt+Q")]));
+        r.down(LEFTCTRL);
+        r.down(21); // Y
+        r.up(21);
+        r.up(LEFTCTRL);
+        assert!(r.k.chord_waiting().is_some());
+        r.down(LEFTMETA);
+        r.down(37); // K
+        r.up(37);
+        r.up(LEFTMETA);
+        assert!(r.down(38).contains(&Out::Action(Action::Shortcut(Shortcut::Lock))));
+        r.up(38);
+    }
+
+    #[test]
+    fn a_command_on_alt_q_leaves_altgr_q_for_typing() {
+        let p = KeyboardProfile::builtin(Platform::Windows);
+        let mut r = Rig::with(&p);
+        let row = olo_protocol::shortcuts::CommandShortcut { name: "Read".into(), command: "/bin/true".into(), keys: vec!["Alt+Q".into()] };
+        r.k.set_bindings(olo_protocol::shortcuts::bindings_with(&p, &[row]));
+        r.down(RIGHTALT);
+        assert_eq!(r.down(Q), [Key(Q, true)]);
+        r.up(Q);
+        r.up(RIGHTALT);
+        r.down(LEFTALT);
+        assert!(r.down(Q).contains(&Out::Action(Action::Shortcut(Shortcut::Command(0)))));
     }
 
     #[test]

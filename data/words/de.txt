@@ -30627,3 +30627,45 @@ Weather konnte nicht ermitteln, welcher Passwortmanager gewählt ist. Es versuch
 
 That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
 Dieses Geheimnis wurde in 1Password nicht gefunden. Prüfen Sie die Referenz unter Ablage ▸ Datenanbieter …
+
+Commands
+Befehle
+
+Add Command…
+Befehl hinzufügen…
+
+Keys:
+Tasten:
+
+Program:
+Programm:
+
+Olo couldn’t read command shortcuts. Check that the desktop is up to date.
+Olo konnte die Tastenkürzel für Befehle nicht lesen. Prüfen Sie, ob der Desktop aktuell ist.
+
+Olo couldn’t save the change. Check the program and its arguments.
+Olo konnte die Änderung nicht speichern. Prüfen Sie das Programm und seine Argumente.
+
+The commands changed. Cancel and open the shortcut again.
+Die Befehle haben sich geändert. Brechen Sie ab und öffnen Sie das Tastenkürzel erneut.
+
+Olo can’t run this program. Check the name and permissions.
+Olo kann dieses Programm nicht starten. Prüfen Sie den Namen und die Berechtigungen.
+
+Enter a program and its arguments. Put quotes around names with spaces.
+Geben Sie ein Programm und seine Argumente ein. Setzen Sie Namen mit Leerzeichen in Anführungszeichen.
+
+Olo keeps these keys for typing or desktop shortcuts. Choose other keys.
+Olo braucht diese Tasten zum Schreiben oder für den Desktop. Wählen Sie andere Tasten.
+
+“{}” already uses these keys. Choose other keys.
+„{}“ nutzt bereits diese Tasten. Wählen Sie andere Tasten.
+
+These keys will run this command instead of “{}”.
+Diese Tasten führen diesen Befehl anstelle von „{}“ aus.
+
+Command shortcuts work in every keyboard profile.
+Tastenkürzel für Befehle gelten in allen Tastaturprofilen.
+
+Replace Shortcut
+Tastenkürzel ersetzen
