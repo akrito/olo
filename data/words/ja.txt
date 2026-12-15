@@ -30312,3 +30312,36 @@ Fn+F7でディスプレイ環境設定を開く
 
 This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A very quick Super+P you press yourself can open it too.
 このキーボードはディスプレイキーに対して、Superを送り、1ミリ秒後にPを送ります。オンにすると、これほど間隔の近いこの2つのキーで環境設定 ▸ ディスプレイを開きます。ご自分で押した場合でも、非常に素早いSuper+Pで開くことがあります。
+
+Waiting for Passwords…
+Passwordsを待機中…
+
+Waiting for 1Password…
+1Passwordを待機中…
+
+That secret is empty in 1Password.
+1Password内の秘密情報が空です。
+
+Sign in to 1Password on this computer, then try again.
+このコンピューターで1Passwordにサインインしてから、もう一度お試しください。
+
+1Password closed the connection. If it asked whether to allow Weather, choose Allow, then try again.
+1Passwordが接続を閉じました。Weatherを許可するか聞かれた場合は「許可」を選び、もう一度お試しください。
+
+Open Weather to read its key from 1Password
+Weatherを開いて1Passwordからキーを読み込んでください
+
+A reference looks like op://vault/item/field (1Password’s Copy Secret Reference gives one).
+参照はop://vault/item/fieldの形式です。1Passwordの「シークレット参照をコピー」で取得できます。
+
+Now: {}, in 1Password.
+現在：{}（1Password内）。
+
+Use a key already in 1Password
+1Passwordに保存済みのキーを使う
+
+Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
+1Passwordの「シークレット参照をコピー」で取得した参照を指定します。Weatherを許可するかどうか、1Passwordが確認します。
+
+Weather couldn’t find out which password manager is chosen. It tries again in a minute.
+Weatherは選択されているパスワードマネージャを確認できませんでした。1分後にもう一度試します。

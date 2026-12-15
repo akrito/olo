@@ -10102,3 +10102,14 @@ Armada won’t overwrite local changes. Check the marked folder.
 ASUS Display Key
 Fn+F7 opens Display Preferences
 This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A very quick Super+P you press yourself can open it too.
+Waiting for Passwords…
+Waiting for 1Password…
+That secret is empty in 1Password.
+Sign in to 1Password on this computer, then try again.
+1Password closed the connection. If it asked whether to allow Weather, choose Allow, then try again.
+Open Weather to read its key from 1Password
+A reference looks like op://vault/item/field (1Password’s Copy Secret Reference gives one).
+Now: {}, in 1Password.
+Use a key already in 1Password
+Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
+Weather couldn’t find out which password manager is chosen. It tries again in a minute.

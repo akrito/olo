@@ -30591,3 +30591,36 @@ Fn+F7 opent de voorkeuren van Scherm
 
 This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A very quick Super+P you press yourself can open it too.
 Dit toetsenbord stuurt voor zijn schermtoets Super en een milliseconde later P. Als dit aanstaat, openen die twee toetsen zo kort na elkaar Voorkeuren ▸ Scherm. Een zeer snelle Super+P die u zelf indrukt, kan het ook openen.
+
+Waiting for Passwords…
+Wachten op Passwords…
+
+Waiting for 1Password…
+Wachten op 1Password…
+
+That secret is empty in 1Password.
+Dit geheim is leeg in 1Password.
+
+Sign in to 1Password on this computer, then try again.
+Meld u op deze computer aan bij 1Password en probeer het opnieuw.
+
+1Password closed the connection. If it asked whether to allow Weather, choose Allow, then try again.
+1Password heeft de verbinding verbroken. Als het om toestemming voor Weather vroeg, kies dan Toestaan en probeer het opnieuw.
+
+Open Weather to read its key from 1Password
+Open Weather om de sleutel uit 1Password te lezen
+
+A reference looks like op://vault/item/field (1Password’s Copy Secret Reference gives one).
+Een verwijzing ziet eruit als op://vault/item/field. U vindt deze in 1Password via Geheimverwijzing kopiëren.
+
+Now: {}, in 1Password.
+Nu: {} in 1Password.
+
+Use a key already in 1Password
+Een al in 1Password bewaarde sleutel gebruiken
+
+Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
+Gebruik de verwijzing die 1Password geeft bij Geheimverwijzing kopiëren. 1Password vraagt of Weather toegang mag hebben.
+
+Weather couldn’t find out which password manager is chosen. It tries again in a minute.
+Weather kon niet nagaan welke wachtwoordbeheerder is gekozen. Het probeert het over een minuut opnieuw.

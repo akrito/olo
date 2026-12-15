@@ -30595,3 +30595,36 @@ Fn+F7 ouvre les préférences d’Écran
 
 This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A very quick Super+P you press yourself can open it too.
 Ce clavier envoie Super, puis P une milliseconde plus tard, pour sa touche d’écran. Activé, ces deux touches aussi rapprochées ouvrent Préférences ▸ Écran. Un Super+P très rapide que vous tapez vous-même peut aussi l’ouvrir.
+
+Waiting for Passwords…
+En attente de Passwords…
+
+Waiting for 1Password…
+En attente de 1Password…
+
+That secret is empty in 1Password.
+Ce secret est vide dans 1Password.
+
+Sign in to 1Password on this computer, then try again.
+Connectez-vous à 1Password sur cet ordinateur, puis réessayez.
+
+1Password closed the connection. If it asked whether to allow Weather, choose Allow, then try again.
+1Password a fermé la connexion. S’il a demandé s’il fallait autoriser Weather, choisissez Autoriser, puis réessayez.
+
+Open Weather to read its key from 1Password
+Ouvrez Weather pour lire sa clé dans 1Password
+
+A reference looks like op://vault/item/field (1Password’s Copy Secret Reference gives one).
+Une référence ressemble à op://coffre/élément/champ (Copier la référence du secret, dans 1Password, en donne une).
+
+Now: {}, in 1Password.
+Maintenant : {}, dans 1Password.
+
+Use a key already in 1Password
+Utiliser une clé déjà dans 1Password
+
+Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
+Sa référence secrète, telle que la donne « Copier la référence secrète » de 1Password. 1Password demande s’il faut autoriser Weather.
+
+Weather couldn’t find out which password manager is chosen. It tries again in a minute.
+Weather n’a pas pu savoir quel gestionnaire de mots de passe est choisi. Il réessaiera dans une minute.

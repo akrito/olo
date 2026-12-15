@@ -30312,3 +30312,36 @@ Fn+F7 開啟顯示器偏好設定
 
 This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A very quick Super+P you press yourself can open it too.
 這個鍵盤的顯示器鍵會先傳送 Super，一毫秒後再傳送 P。開啟後，間隔這麼近的這兩個鍵會開啟偏好設定 ▸ 顯示器。你自己按得非常快的 Super+P 也可能開啟它。
+
+Waiting for Passwords…
+正在等候 Passwords…
+
+Waiting for 1Password…
+正在等候 1Password…
+
+That secret is empty in 1Password.
+1Password 中的機密值為空。
+
+Sign in to 1Password on this computer, then try again.
+請在這台電腦上登入 1Password，然後再試一次。
+
+1Password closed the connection. If it asked whether to allow Weather, choose Allow, then try again.
+1Password 已中斷連線。如果它詢問是否允許 Weather 存取，請選擇「允許」，然後再試一次。
+
+Open Weather to read its key from 1Password
+開啟 Weather 以從 1Password 讀取金鑰
+
+A reference looks like op://vault/item/field (1Password’s Copy Secret Reference gives one).
+參照的格式為 op://vault/item/field。請在 1Password 中選擇「複製機密資料參照」來取得。
+
+Now: {}, in 1Password.
+目前：{}，存放在 1Password 中。
+
+Use a key already in 1Password
+使用已存入 1Password 的金鑰
+
+Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
+請在 1Password 中選擇「複製機密資料參照」。1Password 會詢問是否允許 Weather 存取。
+
+Weather couldn’t find out which password manager is chosen. It tries again in a minute.
+Weather 無法確定所選的密碼管理器，將在一分鐘後重試。

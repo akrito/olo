@@ -30594,3 +30594,36 @@ Fn+F7 डिस्प्ले वरीयताएँ खोलती है
 
 This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A very quick Super+P you press yourself can open it too.
 यह कीबोर्ड अपनी डिस्प्ले कुंजी के लिए Super भेजता है, और एक मिलीसेकंड बाद P। इसे चालू करने पर इतने पास आई ये दो कुंजियाँ वरीयताएँ ▸ डिस्प्ले खोलती हैं। आपके स्वयं दबाए गए बहुत तेज़ Super+P से भी यह खुल सकता है।
+
+Waiting for Passwords…
+Passwords की प्रतीक्षा…
+
+Waiting for 1Password…
+1Password की प्रतीक्षा…
+
+That secret is empty in 1Password.
+1Password में यह गोपनीय मान खाली है।
+
+Sign in to 1Password on this computer, then try again.
+इस कंप्यूटर पर 1Password में साइन इन करें, फिर कोशिश करें।
+
+1Password closed the connection. If it asked whether to allow Weather, choose Allow, then try again.
+1Password ने कनेक्शन बंद कर दिया। अगर उसने Weather को अनुमति देने के लिए पूछा है, तो “अनुमति दें” चुनकर फिर कोशिश करें।
+
+Open Weather to read its key from 1Password
+1Password से कुंजी पढ़ने के लिए Weather खोलें
+
+A reference looks like op://vault/item/field (1Password’s Copy Secret Reference gives one).
+संदर्भ का रूप op://vault/item/field है। इसे 1Password में “गोपनीय मान का संदर्भ कॉपी करें” से लें।
+
+Now: {}, in 1Password.
+अभी: {}, 1Password में।
+
+Use a key already in 1Password
+1Password में पहले से रखी कुंजी इस्तेमाल करें
+
+Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
+1Password में “गोपनीय मान का संदर्भ कॉपी करें” से मिला संदर्भ दें। 1Password पूछेगा कि Weather को अनुमति दें या नहीं।
+
+Weather couldn’t find out which password manager is chosen. It tries again in a minute.
+Weather यह पता नहीं लगा सका कि कौन-सा पासवर्ड मैनेजर चुना गया है। यह एक मिनट में फिर कोशिश करेगा।
