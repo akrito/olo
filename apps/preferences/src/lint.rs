@@ -837,16 +837,15 @@ fn this_machines(name: &str) -> bool {
 
 /// A box's title as every computer has it: a display's box is "Display",
 /// a mouse's "This Mouse", Touch ID's user's "Fingerprints".
-fn generic_group(group: &str) -> String {
+fn generic_group(group: &str, name: &str) -> String {
     if this_machines(group) {
         "Display".into()
     } else if group.starts_with("Fingerprints for ") {
         "Fingerprints".into()
     } else if group == "Logitech G309 LIGHTSPEED" {
         "This Mouse".into()
-    } else if group == "Magic Keyboard with Touch ID and Numeric Keypad" {
-        // (The first keyboard with Apple's row holds its shared settings,
-        // whichever it is.)
+    } else if group == "Magic Keyboard with Touch ID and Numeric Keypad" && name == "Press 🌐 alone to show emoji" {
+        // Globe is shared. The function keys belong to each keyboard.
         "Built-in Keyboard".into()
     } else {
         group.to_owned()
@@ -939,7 +938,7 @@ fn ui_lint_settings_index() {
                 if group == "Your Kinds" {
                     continue;
                 }
-                let group = generic_group(&group);
+                let group = generic_group(&group, &name);
                 // (Each keyboard's check box, by the made-up keyboards'
                 // names: one, as every computer has it.)
                 let name = if group == "Swap Alt and the Windows Key" { "This Keyboard".to_owned() } else { name };

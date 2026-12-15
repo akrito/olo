@@ -38,6 +38,7 @@ struct Plugged {
     names: Vec<String>,
     /// Those with Apple's top row (a Magic Keyboard's, a MacBook's own).
     fn_row: Vec<String>,
+    asus_display_key: bool,
 }
 
 impl State {
@@ -93,10 +94,10 @@ pub static ASUS_DEMO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 fn demo(asus: bool) -> Plugged {
     let magic: String = "Apple Inc. Magic Keyboard with Touch ID and Numeric Keypad".into();
     if asus {
-        return Plugged { fn_row: vec![magic.clone()], names: vec!["ASUSTeK Computer Inc. N-KEY Device".into(), magic] };
+        return Plugged { asus_display_key: true, fn_row: vec![magic.clone()], names: vec!["ASUSTeK Computer Inc. N-KEY Device".into(), magic] };
     }
     let names: Vec<String> = vec!["Apple SPI Keyboard".into(), magic];
-    Plugged { fn_row: names.clone(), names }
+    Plugged { asus_display_key: false, fn_row: names.clone(), names }
 }
 
 /// The keyboards plugged in, kept up to date on a thread (subscribed to
@@ -121,7 +122,7 @@ fn watch_keyboards(proxy: olo_kit::Proxy) -> Arc<Mutex<Option<Plugged>>> {
                 let events = Client::connect().ok().and_then(|c| c.into_events_of(&[EventKind::InputDevices]).ok());
                 let ask = || {
                     let names = Client::connect().ok().and_then(|mut c| match c.request(&Request::Keyboards) {
-                        Ok(Reply::Keyboards { names, fn_row }) => Some(Plugged { names, fn_row }),
+                        Ok(Reply::Keyboards { names, fn_row, asus_display_key }) => Some(Plugged { names, fn_row, asus_display_key }),
                         _ => None,
                     });
                     let Some(shared) = out.upgrade() else { return false };
@@ -252,7 +253,7 @@ fn keyboards(ui: &mut Ui, st: &State) {
     }
     // An ASUS laptop's own keyboard: its display key, which a quick
     // Super+P also sends, so it is the person's to turn on.
-    if plugged.names.iter().any(|n| n.contains(olo_protocol::keyboards::ASUS_LAPTOP)) {
+    if plugged.asus_display_key {
         ui.bbox("ASUS Display Key", |ui| {
             ui.check("Fn+F7 opens Display Preferences", ui.s.keyboard.asus_display_key(), |s, v| s.keyboard.asus_display_key = Some(v));
             ui.note("This keyboard sends Super, then P a millisecond later, for its display key. With this on, those two keys that close together open Preferences ▸ Display. A very quick Super+P you press yourself can open it too.");

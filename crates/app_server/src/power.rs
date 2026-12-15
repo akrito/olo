@@ -1491,6 +1491,16 @@ impl<B: Backend> AnvilState<B> {
         }
     }
 
+    pub(crate) fn listen_to_keyboard_light(&mut self) {
+        if let Some(changed) = self.power.keyboard_changed.take() {
+            let _ = self.handle.insert_source(changed, |event, _, state| {
+                if let calloop::channel::Event::Msg(raw) = event {
+                    state.keyboard_changed_by_hardware(raw);
+                }
+            });
+        }
+    }
+
     /// The keyboard's light changed by its hardware (`raw`, of its own
     /// levels): kept as the level, so waking the displays doesn't put the
     /// one before back, and shown as the light keys show theirs.
@@ -1837,6 +1847,44 @@ mod tests {
         crate::test_panels::isolated_with_env("power::tests::built_in_panels", &[("OLO_INTERNAL_OUTPUT", "DP-1")], check);
         #[cfg(not(feature = "udev"))]
         check();
+    }
+
+    #[cfg(feature = "udev")]
+    #[test]
+    fn wake_restores_the_keyboard_light_set_by_hardware_during_startup() {
+        crate::test_panels::isolated("power::tests::wake_restores_the_keyboard_light_set_by_hardware_during_startup", || {
+            let root = std::env::temp_dir();
+            let device = root.join("leds/asus::kbd_backlight");
+            std::fs::create_dir_all(&device).unwrap();
+            std::fs::write(device.join("max_brightness"), "3").unwrap();
+            let lights = Backlights::read_from(&root.join("leds"), &root);
+            let light = lights.internal().unwrap();
+
+            // The first read failed. The watch has a level waiting
+            // before app_server registers its receiver.
+            let mut rig = crate::test_panels::Rig::start();
+            let (tx, rx) = calloop::channel::channel();
+            let (jobs, writes) = channel();
+            rig.state.power.jobs = Some(jobs);
+            rig.state.power.keyboard = Some(light.clone());
+            rig.state.power.keyboard_level = light.level();
+            assert_eq!(rig.state.power_status().keyboard_backlight, None);
+            tx.send(2).unwrap();
+            rig.state.power.keyboard_changed = Some(rx);
+            rig.state.listen_to_keyboard_light();
+            rig.step();
+            assert_eq!(rig.state.power_status().keyboard_backlight, Some(olo_system::backlight::to_level(2, 3)));
+
+            rig.state.backend_data.woken.clear();
+            tx.send(2).unwrap();
+            rig.step();
+            assert!(rig.state.backend_data.woken.is_empty(), "a duplicate woke the display");
+            assert!(writes.try_recv().is_err(), "a report wrote back to the keyboard");
+
+            rig.state.power.display_asleep = true;
+            rig.state.power_activity();
+            assert!(matches!(writes.try_recv(), Ok(Job::KeyboardBacklight(2))));
+        });
     }
 
     #[cfg(feature = "udev")]

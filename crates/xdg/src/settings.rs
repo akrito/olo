@@ -175,6 +175,7 @@ pub const PREFERENCE_SETTINGS: &[Setting] = &[
     Setting { panel: "keyboard", tab: "Shortcuts", group: "", name: "All Default Keys", role: "Button" },
     Setting { panel: "keyboard", tab: "Keyboards", group: "Built-in Keyboard", name: "Use F1, F2, etc. as standard function keys", role: "CheckBox" },
     Setting { panel: "keyboard", tab: "Keyboards", group: "Built-in Keyboard", name: "Press 🌐 alone to show emoji", role: "CheckBox" },
+    Setting { panel: "keyboard", tab: "Keyboards", group: "Magic Keyboard with Touch ID and Numeric Keypad", name: "Use F1, F2, etc. as standard function keys", role: "CheckBox" },
     Setting { panel: "keyboard", tab: "Keyboards", group: "Swap Alt and the Windows Key", name: "This Keyboard", role: "CheckBox" },
     Setting { panel: "keyboard", tab: "Power Button", group: "", name: "When pressed", role: "ComboBox" },
     Setting { panel: "keyboard", tab: "Power Button", group: "", name: "When held for", role: "ComboBox" },

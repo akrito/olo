@@ -2022,13 +2022,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                 state.listen_to_sensors();
             }
         }
-        if let Some(changed) = state.power.keyboard_changed.take() {
-            let _ = state.handle.insert_source(changed, |event, _, state| {
-                if let smithay::reexports::calloop::channel::Event::Msg(raw) = event {
-                    state.keyboard_changed_by_hardware(raw);
-                }
-            });
-        }
+        state.listen_to_keyboard_light();
         if let Some(presence) = state.power.presence_rx.take() {
             let _ = state.handle.insert_source(presence, |event, _, state| {
                 if let smithay::reexports::calloop::channel::Event::Msg(now) = event {

@@ -1208,7 +1208,11 @@ impl<B: Backend + 'static> AnvilState<B> {
             Request::InputDevices => Reply::InputDevices { devices: self.backend_data.input_devices() },
             Request::Keyboards => {
                 let all = self.backend_data.keyboards();
-                Reply::Keyboards { fn_row: all.iter().filter(|(_, row)| *row).map(|(n, _)| n.clone()).collect(), names: all.into_iter().map(|(n, _)| n).collect() }
+                Reply::Keyboards {
+                    asus_display_key: self.asus_rows.has_asus(),
+                    fn_row: all.iter().filter(|(_, row)| *row).map(|(n, _)| n.clone()).collect(),
+                    names: all.into_iter().map(|(n, _)| n).collect(),
+                }
             }
             Request::Gpus => {
                 let now = self.backend_data.render_node();

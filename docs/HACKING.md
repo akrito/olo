@@ -13802,19 +13802,20 @@ why it starts off. app_server lets Super go at once (no palette) and
 takes the late release of Super and the release of P. A Super+P a person
 types stays Super+P unless it comes as quickly as the firmware's (the
 quickest of 22 chords was 2 ms), and every one does while the setting is
-off. The setting is `None` from a client built before it: app_server
-keeps what it has (`keep_omitted_rex_settings`), while Preferences'
-Defaults and Revert send `Some(false)` (as for `drag_windows`). Each keyboard's keys are tracked
-apart (`asus_keys::Keyboards`, by libinput's id), so a Super on the
-laptop's keyboard and a P on another are never the display key, and a
-keyboard that goes takes what it held with it. Super is let go as it
-was passed on: where this keyboard's Alt and Super change places, its
-Super went to the seat as Alt, so F7 lets go of Alt, the key recorded
-when Super went down, and not at all where another keyboard holds that
-key too (`Keyboards::note_modifier` follows each keyboard's Alt and
-Super while an ASUS keyboard is there), so the early release never lets
-go of an external keyboard's Super; the firmware's own release is still
-taken. Fn+F7, the ASUS key and the other keys that open a program
+off. An older client omits the setting, so app_server keeps its value
+(`keep_omitted_rex_settings`). Defaults sends `Some(false)`. Revert sends
+the value from when the panel opened, with a missing value counted as
+off. Preferences shows the control when `Reply::Keyboards` reports an
+ASUS laptop keyboard. The same name on another vendor's device does
+not qualify.
+
+`asus_keys::Keyboards` pairs Super and P only on the same keyboard. It
+records each physical Alt and Super by device and key code, along with
+the key sent to the seat after that keyboard's swap. A release, F7 or
+unplugging a keyboard releases that logical key only when its last owner
+lets go. The firmware's late Super release has no claim left. This also
+works if the external keyboard was holding a key before the laptop
+keyboard appeared. Fn+F7, the ASUS key and the other keys that open a program
 (emoji, notifications, search, overview, Display) open nothing over the
 lock screen. The keyboard's name, which that swap needs, is
 read only for Alt and Super, never for each key typed. ASUS's own key

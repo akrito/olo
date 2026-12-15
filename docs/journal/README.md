@@ -6,6 +6,18 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-14
 
+### The ASUS display key in Keyboard preferences
+
+*23:25* — On ASUS laptops with an N-KEY keyboard, you can set Fn+F7 to open Display preferences. The setting starts off because a quick Super+P can send the same keys.
+
+![The ASUS display key in Keyboard preferences](2026-12-14/232546-the-asus-display-key-in-keyboard-preferences.png)
+
+### MCPs & Skills in Armada
+
+*21:29* — The new tab beside Vault shows project and host servers together. Select a server to see which programs can use it and where you need to sign in. Switch to Skills to preview files and check for local changes before an update.
+
+![MCPs & Skills in Armada](2026-12-14/212907-mcps-skills-in-armada.png)
+
 ### The lock screen shows when to try again
 
 *21:12* — When PAM reports a lockout, Olo shows its message below the password field. Long messages keep their first and last lines so you can see a retry time at the end.
@@ -17,11 +29,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *20:37* — In Preferences ▸ Display, choose Off under Use as. Olo moves your windows to a screen that stays on. Choose Extended desktop to bring the display and its windows back.
 
 ![Switch off one display](2026-12-14/203757-switch-off-one-display.png)
-### MCPs & Skills in Armada
-
-*21:29* — The new tab beside Vault shows project and host servers together. Select a server to see which programs can use it and where you need to sign in. Switch to Skills to preview files and check for local changes before an update.
-
-![MCPs & Skills in Armada](2026-12-14/212907-mcps-skills-in-armada.png)
 
 ### Palette: GNOME's Agenda beside Olo's, in Dutch
 

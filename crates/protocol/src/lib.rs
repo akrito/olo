@@ -1135,6 +1135,9 @@ pub enum Reply {
         /// Globe key (`KeyboardSettings::fkeys_first`, `globe_emoji`).
         #[serde(default)]
         fn_row: Vec<String>,
+        /// app_server recognizes an ASUS laptop keyboard by name and USB vendor.
+        #[serde(default)]
+        asus_display_key: bool,
     },
     Gpus {
         gpus: Vec<GpuInfo>,
@@ -4136,9 +4139,9 @@ pub struct KeyboardSettings {
     pub fkeys_first: Vec<String>,
     /// An ASUS laptop's display key (Fn+F7) opens Preferences ▸ Display.
     /// Off to begin with: the firmware sends Super, then P a millisecond
-    /// later, which a quick Super+P also does. `None` from a client built
-    /// before it: what is kept stays (`asus_display_key()`); Preferences'
-    /// Defaults and Revert send `Some(false)`, as for `drag_windows`.
+    /// later, which a quick Super+P also does. An older client omits
+    /// this field, so app_server keeps the current value. Defaults sends
+    /// `Some(false)`. Revert sends the value from when the panel opened.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub asus_display_key: Option<bool>,
     /// An Apple keyboard's Globe (Fn) key pressed and let go alone shows
@@ -4700,6 +4703,12 @@ impl Client {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn an_old_keyboard_list_cannot_offer_the_display_key() {
+        let reply: Reply = serde_json::from_str(r#"{"type":"keyboards","names":["ASUSTeK Computer Inc. N-KEY Device"]}"#).unwrap();
+        assert!(matches!(reply, Reply::Keyboards { asus_display_key: false, .. }));
+    }
 
     #[test]
     fn the_op_link_follows_the_manager_without_losing_the_users_choice() {

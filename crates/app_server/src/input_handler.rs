@@ -138,9 +138,9 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         // (asus_keys.rs).
         let pressed = evt.state() == KeyState::Pressed;
         let swap = &self.settings.keyboard.swap_alt_super;
-        self.asus_rows.note_modifier(|| evt.device().id(), key, pressed);
-        match self.asus_rows.route(|| evt.device().id(), key, pressed, Event::time(&evt).micros(), self.settings.keyboard.asus_display_key(), |key| as_swapped(swap, || evt.device().name(), key)) {
-            crate::asus_keys::Route::Pass => {}
+        let key = match self.asus_rows.route(|| evt.device().id(), key, pressed, Event::time(&evt).micros(), self.settings.keyboard.asus_display_key(), |key| as_swapped(swap, || evt.device().name(), key)) {
+            crate::asus_keys::Route::Pass => key,
+            crate::asus_keys::Route::Modifier(sent) => sent,
             crate::asus_keys::Route::Swallow => return KeyAction::None,
             crate::asus_keys::Route::Display { release } => {
                 // (The firmware's Super is let go now, not a tap: no
@@ -163,7 +163,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
                 }
                 return KeyAction::None;
             }
-        }
+        };
         // A keyboard with Apple's row (a Magic Keyboard, a MacBook's own):
         // its top row (F-keys first, if chosen for it), its Do Not
         // Disturb key, its Globe key alone (apple_keys.rs).
@@ -194,9 +194,6 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         } else {
             key
         };
-        // A keyboard whose Alt and Super change places (its own setting:
-        // a PC keyboard's, not an Apple one's on the same computer).
-        let key = as_swapped(&self.settings.keyboard.swap_alt_super, || evt.device().name(), key);
         self.physical_key(key, pressed, Event::time(&evt))
     }
 
@@ -1904,7 +1901,10 @@ impl<BackendData: Backend> AnvilState<BackendData> {
 
     fn on_device_removed<B: InputBackend>(&mut self, device: B::Device) {
         self.apple_rows.remove(|| device.id());
-        self.asus_rows.remove(|| device.id());
+        for sent in self.asus_rows.remove(|| device.id()) {
+            self.keymap.command_used();
+            let _ = self.physical_key(sent, false, InputTime::now());
+        }
         if device.has_capability(DeviceCapability::TabletTool) {
             let tablet_seat = self.seat.tablet_seat();
 
