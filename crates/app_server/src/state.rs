@@ -432,6 +432,9 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     /// go nowhere.
     pub twitch_buttons: Vec<u32>,
     pub settings: olo_protocol::Settings,
+    /// The person's command shortcuts, kept apart from `settings`
+    /// (`desktop::load_commands`) so no app is ever told them.
+    pub commands: Vec<olo_protocol::shortcuts::CommandShortcut>,
     pub(crate) cursor_worker: Option<crate::cursor::ThemeWorker>,
     pub ipc: crate::ipc::IpcState,
     /// Frame times and event-loop lateness, while watched (`timings`).
@@ -618,6 +621,13 @@ impl<BackendData: Backend> SeatHandler for AnvilState<BackendData> {
     fn focus_changed(&mut self, seat: &Seat<Self>, target: Option<&KeyboardFocusTarget>) {
         // A tab's tip goes when something else comes forward (`tabtip`).
         self.tab_tip_hide();
+        // The keyboard taken by the Palette, a layer, a menu, the lock
+        // screen or a window that inhibits shortcuts: a group of shortcuts
+        // waiting for its second key is let go of, so that key, pressed
+        // once the keyboard is free again, starts nothing.
+        if !self.keyboard_free_for_commands(target) {
+            self.chord_let_go();
+        }
         let dh = &self.display_handle;
 
         let wl_surface = target.and_then(WaylandFocus::wl_surface);
@@ -735,6 +745,9 @@ impl<BackendData: Backend> KeyboardShortcutsInhibitHandler for AnvilState<Backen
     fn new_inhibitor(&mut self, inhibitor: KeyboardShortcutsInhibitor) {
         // Just grant the wish for everyone
         inhibitor.activate();
+        // (A group waiting for its second key isn't finished in a window
+        // that takes every key for itself.)
+        self.chord_let_go();
     }
 }
 
@@ -1895,6 +1908,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             told_active: None,
             clipboard_helpers: Vec::new(),
             twitch_buttons: Vec::new(),
+            commands: crate::desktop::load_commands(),
             settings: {
                 let settings = crate::desktop::load_settings();
                 olo_kit_base::words::start(&settings.language);
@@ -2031,7 +2045,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             });
         }
         state.presence_settings();
-        state.keymap.set_bindings(olo_protocol::shortcuts::bindings(&state.settings.keyboard.profile));
+        state.rebind_keys();
         state.chords_changed();
         state.keymap.set_chrome(olo_protocol::app_keys::chrome_keys(&state.settings.keyboard.profile));
         if let Some(found) = state.power.displays_found.take() {

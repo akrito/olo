@@ -11830,6 +11830,75 @@ each new heading a translation in every catalog under `data/words`.
 Settings refer to shortcuts by ID, so moving a shortcut to another
 group preserves its keys.
 
+**Command shortcuts** start a program of the person's own, as
+Cinnamon's and GNOME's custom shortcuts do. Each is a
+`CommandShortcut { name, command, keys }`, kept whichever profile is
+chosen. `shortcuts::bindings_with` puts their keys before every other
+shortcut's, each as `Shortcut::Command(n)`, and `run_shortcut` starts
+`commands[n]` with `spawn_command`: the command split as a shell splits
+it (`shlex`: quotes and backslashes, no variables or pipes; for those,
+name a script) and started without a shell. The program starts on a
+thread of its own, never the input thread, in a process group of its
+own, with no input and its output going nowhere (not to app_server's
+log), and with a clean environment (`session_env`: the session's
+variables such as `HOME`, `PATH`, `XDG_*`, `DBUS_SESSION_BUS_ADDRESS`
+and `WAYLAND_DISPLAY`, none of app_server's own). That thread reaps it
+when it exits.
+
+Some keys are kept from commands (`shortcuts::refuse_command_keys`):
+the keys Lock, the Palette and Activity Monitor have in the profile,
+Olo Rescue, the emergency quit (Ctrl+Alt+Backspace), switching to a
+text console (Ctrl+Alt+F1 to F12), Escape, a modifier alone, and keys
+that type (a first part needs Ctrl, Alt or Cmd, unless it is F1 to F24,
+Print or a spare launch key). A second part is checked both as written
+and as pressed with the first part's modifiers still held. While a
+group waits for its second key, those kept keys still do their own job
+(`shortcuts::desktop_keeps`): the group is let go of. `bindings_with` binds those three
+shortcuts before any command, so a change of profile that gives a
+command's keys to Lock gives them to Lock.
+
+Commands start only when the keyboard is free for them
+(`commands_live`): not at the lock screen, not in Rescue, not while a
+layer such as the Palette or a menu has the keyboard (a keyboard grab
+too), and not while the focused window inhibits shortcuts. Their keys then reach whoever has the
+keyboard (`keymap::Options::commands`). The login screen's session
+(`olo-session --greeter`, which sets `OLO_GREETER`) reads and starts
+none. A group waiting for its
+second key is let go of when the screen locks, the keyboard moves to a
+layer, a menu or a window that inhibits shortcuts, an inhibitor starts,
+or the bindings change, so the second key starts nothing after the
+Palette closes.
+
+A command whose program is missing or whose quoting is broken binds
+nothing (`command_problem`), so its keys stay free and the other rows
+bind as before.
+
+The commands are kept apart from the settings, in
+`~/.config/olo/commands.json` beside `app_server.json`, which only
+app_server reads and writes. A settings file named by
+`OLO_APP_SERVER_SETTINGS` (a named Agent Screen's `NAME-settings.json`)
+has its own beside it, `NAME-settings.commands.json`. Each save goes
+through a temporary file of its own in that folder. `GetSettings` never carries them, so no app
+is told a program's arguments, and `SetSettings` never changes them, so
+an app that saves all its settings can't add, change or remove one.
+`Request::Commands` reads them and `Request::SetCommands` replaces them
+(an empty list clears them), saved and bound at once. `SetCommands` is
+refused, with nothing changed, when a row's program can't start, its
+keys are kept, or the file can't be saved; the reason names the row and
+never its arguments. In Rescue they
+are not bound. A settings file from an earlier build that held
+`keyboard.commands` is read once, when `commands.json` doesn't exist
+yet, and its commands are moved there. A `commands.json` that exists
+but can't be read or parsed gives no commands, and the old copy is not
+read instead. Preferences doesn't list them
+yet. A script can send the request on app_server's socket:
+
+```json
+{ "type": "set_commands", "commands": [ { "name": "Speak Selection",
+  "command": "/opt/tts-server/venv/bin/python3 /opt/tts-server/tts_client.py",
+  "keys": ["Cmd+Q"] } ] }
+```
+
 Preferences ▸ Keyboard ▸ Shortcuts lists them and every app's; clicking one sends
 `Request::RecordShortcut`, and app_server takes the next key with its
 physical modifiers (only it can tell ⌘ from Ctrl) and answers with

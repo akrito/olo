@@ -690,6 +690,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                 | Request::Subscribe
                 | Request::SubscribeTo { .. }
                 | Request::GetSettings
+                | Request::Commands
                 | Request::Workspaces
                 | Request::Outputs
                 | Request::UsableAreas
@@ -1423,6 +1424,11 @@ impl<B: Backend + 'static> AnvilState<B> {
                 Err(message) => Reply::Error { message },
             },
             Request::GetSettings => Reply::Settings { settings: self.told_settings() },
+            Request::Commands => Reply::Commands { commands: self.commands.clone() },
+            Request::SetCommands { commands } => match self.set_commands(commands) {
+                Ok(()) => Reply::Ok,
+                Err(message) => Reply::Error { message },
+            },
             Request::Looks => Reply::Looks {
                 themes: olo_protocol::LookInfo::all(&self.settings.appearance),
                 icon_sets: olo_protocol::IconSetInfo::all(),

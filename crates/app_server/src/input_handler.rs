@@ -299,6 +299,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return KeyAction::None;
         }
         let mut opts = crate::keymap::Options::from(&self.settings.keyboard);
+        opts.commands = self.commands_live();
         let focused = self.focused_window();
         opts.frame_tabs = self.bundles.active() && (focused.as_ref().is_some_and(|w| w.has_bundle()) || self.focused_bundle().is_some());
         // A key for the window with the keyboard (typed, or a shortcut):
@@ -340,6 +341,41 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             }
         }
         action
+    }
+
+    /// Whether the person's command shortcuts may start now. They don't
+    /// at the lock screen, at the login screen (`desktop::greeter_session`)
+    /// or in Rescue. They don't while the keyboard is with a layer (the
+    /// Palette, a menu of Deskbar's), a menu or a window that inhibits
+    /// shortcuts, and then their keys reach whoever has it.
+    pub(crate) fn commands_live(&self) -> bool {
+        if self.rescue.is_some() || self.lock.locked() || crate::desktop::greeter_session() {
+            return false;
+        }
+        let exclusive = self.layer_shell_state.layer_surfaces().any(|layer| {
+            layer.with_cached_state(|data| data.keyboard_interactivity == KeyboardInteractivity::Exclusive && matches!(data.layer, WlrLayer::Top | WlrLayer::Overlay))
+        });
+        if exclusive {
+            return false;
+        }
+        let Some(keyboard) = self.seat.get_keyboard() else { return true };
+        // (A menu open holds the keyboard: `PopupKeyboardGrab`.)
+        if keyboard.is_grabbed() {
+            return false;
+        }
+        self.keyboard_free_for_commands(keyboard.current_focus().as_ref())
+    }
+
+    /// Whether the keyboard with `focus` is free for command shortcuts:
+    /// nobody's, a window's (one that doesn't inhibit shortcuts) or a
+    /// frame's, never a menu's, a layer's or the lock screen's.
+    pub(crate) fn keyboard_free_for_commands(&self, focus: Option<&crate::focus::KeyboardFocusTarget>) -> bool {
+        use crate::focus::KeyboardFocusTarget as K;
+        match focus {
+            None | Some(K::Bundle(_)) => true,
+            Some(K::Popup(_) | K::LayerSurface(_) | K::Surface(_)) => false,
+            Some(K::Window(w)) => !w.wl_surface().and_then(|s| self.seat.keyboard_shortcuts_inhibitor_for_surface(&s)).is_some_and(|i| i.is_active()),
+        }
     }
 
     /// Escape, with something dragged: a drag-and-drop ends with nothing
@@ -451,6 +487,11 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             self.arranging(focused.as_ref().and_then(|w| self.window_output(w)));
         }
         match shortcut {
+            S::Command(n) => {
+                if let Some(c) = self.commands.get(usize::from(n)) {
+                    self.spawn_command(&c.name, &c.command);
+                }
+            }
             // Resident: a second start hands --toggle to the running one.
             S::Palette => self.spawn_program("olo-palette", &["--toggle"]),
             S::EmojiPicker => self.spawn_program("olo-emoji-picker", &["--toggle"]),
@@ -3039,6 +3080,10 @@ pub(crate) mod touch_input_tests;
 #[cfg(all(test, feature = "udev"))]
 #[path = "bundle_input_tests.rs"]
 mod bundle_input_tests;
+
+#[cfg(all(test, feature = "udev"))]
+#[path = "command_input_tests.rs"]
+mod command_input_tests;
 
 #[cfg(all(test, feature = "udev"))]
 #[path = "swipe_input_tests.rs"]
