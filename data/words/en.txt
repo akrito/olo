@@ -10113,3 +10113,4 @@ Now: {}, in 1Password.
 Use a key already in 1Password
 Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password asks whether to allow Weather.
 Weather couldn’t find out which password manager is chosen. It tries again in a minute.
+That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…

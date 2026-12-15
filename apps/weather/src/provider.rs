@@ -112,7 +112,7 @@ pub fn agent() -> ureq::Agent {
 
 /// `stop` checked: Err(Stopped) once it's set.
 pub fn check(stop: &AtomicBool) -> Result<(), Error> {
-    if stop.load(Ordering::Relaxed) { Err(Error::Stopped) } else { Ok(()) }
+    if stop.load(Ordering::SeqCst) { Err(Error::Stopped) } else { Ok(()) }
 }
 
 /// What's kept of a fetch.

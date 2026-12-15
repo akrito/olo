@@ -30628,3 +30628,6 @@ Sa référence secrète, telle que la donne « Copier la référence secrète 
 
 Weather couldn’t find out which password manager is chosen. It tries again in a minute.
 Weather n’a pas pu savoir quel gestionnaire de mots de passe est choisi. Il réessaiera dans une minute.
+
+That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
+Ce secret est introuvable dans 1Password. Vérifiez la référence dans Fichier ▸ Fournisseur de données…

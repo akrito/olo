@@ -31185,3 +31185,6 @@ Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password
 
 Weather couldn’t find out which password manager is chosen. It tries again in a minute.
 Weather не удалось узнать, какой менеджер паролей выбран. Повторная попытка через минуту.
+
+That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
+В 1Password это секретное значение не найдено. Проверьте ссылку в меню «Файл ▸ Поставщик данных…»

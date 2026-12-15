@@ -36028,25 +36028,36 @@ once the person allows Weather that secret ("The keychain"). With
 1Password chosen, it is read from the 1Password app
 (`onepassword::resolve_here`, as "Olo Weather"), which asks the person
 whether to allow Weather; the Data Provider dialog and the fetch's
-"Waiting for 1Password…" name 1Password then. Weather follows the manager app_server
-names (`olo_kit::settings::watch`), and a key read through a reference
-belongs to the manager it came from (`key::Keys`, by `key::Binding`:
-the provider, the key's source and the manager). When another manager
-is chosen, the key is let go of. A read still under way for the manager
-before is retired: its key and its forecast count for nothing, and the
-place is fetched again from the new manager at once. What the manager
-before refused is asked of the new one, and an open Data Provider
-dialog changes its words, keeping what its fields hold. A read made
-before app_server has named the manager asks it (`key::manager_now`).
-Outside Olo that is Olo Passwords. Inside Olo, an app_server that
-doesn't answer is `Error::Settings`: no manager is asked, and Weather
-tries again in a minute. A refused key, like a provider's limit, is
-every place's: the other places wait too, and those with no fresh
-forecast say why, so the person isn't asked once for each place.
-Refresh or a change of settings asks again. Either manager may wait to
-be unlocked. The key is held in memory while Weather runs, zeroed when
-dropped, and written nowhere else. With no key, the forecast's place
-says what's needed and offers Give a Key….
+"Waiting for 1Password…" name 1Password then. A missing 1Password
+reference (`onepassword::Error::NotFound`) shows a localized Weather
+message without exposing vault or item names. Weather follows the
+manager app_server names through `olo_kit::settings::watch_status`,
+which subscribes to settings events before taking its initial snapshot
+(and retries if that snapshot fails) so a manager change in the gap is
+never missed. Inside Olo, Weather waits for that watch to settle the
+initial manager choice before starting a reference read, and reports
+`Error::Settings` if app_server cannot be reached; outside Olo, Olo
+Passwords is selected at startup. `olo-weather --print --fetch` calls
+`key::manager_now()` only for `op://` references, so a settings outage
+does not block a kept key. A key read through a reference belongs to
+the manager it came from (`key::Keys`, by `key::Binding`: the provider,
+the key's source and the manager). When another manager is chosen, the
+key is let go of. A live binding and publication guard coordinates
+`remove_place`, `retire_superseded`, `tomorrow.rs`
+(`olo_net::across_changes_until` and `olo_net::nudge`) and
+`provider::keep`: a read or fetch for a removed place or superseded
+manager stops before starting a stale read, retrying on network changes
+or writing a cache file, and the place is fetched again from the new
+manager at once. Key and settings refusals are tracked against the
+current `key::Binding` apart from per-place provider rate limits, so
+newly added places honor an active wait and switching managers clears
+the previous manager's refusal without disturbing fresh places or
+provider limits. Refresh or a change of settings asks again, and an
+open Data Provider dialog updates its words while preserving unsaved
+edits in its fields. Either manager may wait to be unlocked. The key is
+held in memory while Weather runs, zeroed when dropped, and written
+nowhere else. With no key, the forecast's place says what's needed and
+offers Give a Key….
 
 **Deskbar's widgets** (`glance.rs`; Ben, 2026-11-15: "the weather app
 should make available a deskbar widget that is customizable and can
@@ -36083,9 +36094,14 @@ wait for an unlock, its next try) is for one provider, key source and,
 for a reference, one manager: when Preferences changes the manager,
 app_server rewrites its settings file, the kit wakes the widget
 (`olo_kit::glance::serve` follows that file), and the widget starts
-again for the new manager. It asks app_server which manager is chosen
-only when that file has changed since it last asked. Tests can use the "demo" provider for a
-forecast without a key.
+again for the new manager. `ManagerCache` tracks `app_server.json` by
+modification time, size, inode and ctime (never treating two missing
+metadata reads as equal), clears its cache on query failure, and
+rechecks app_server when the file changes or when a reference fetch is
+due. Writing a fresh forecast to the shared cache clears any prior
+same-manager unlock wait, retry deadline and error so the widget
+neither wakes every minute while fresh nor replays an old wait at
+expiry. Tests can use the "demo" provider for a forecast without a key.
 
 **A place's own name** (Ben, 2026-11-15: "in the weather app i should
 be able to set custom names for places i've added"): File ▸ Rename

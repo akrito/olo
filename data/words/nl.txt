@@ -30624,3 +30624,6 @@ Gebruik de verwijzing die 1Password geeft bij Geheimverwijzing kopiëren. 1Passw
 
 Weather couldn’t find out which password manager is chosen. It tries again in a minute.
 Weather kon niet nagaan welke wachtwoordbeheerder is gekozen. Het probeert het over een minuut opnieuw.
+
+That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
+Dit geheim is niet gevonden in 1Password. Controleer de verwijzing in Bestand ▸ Gegevensaanbieder…

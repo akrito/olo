@@ -30624,3 +30624,6 @@ Seine Geheimnis-Referenz, wie „Geheimnis-Referenz kopieren“ in 1Password sie
 
 Weather couldn’t find out which password manager is chosen. It tries again in a minute.
 Weather konnte nicht ermitteln, welcher Passwortmanager gewählt ist. Es versucht es in einer Minute erneut.
+
+That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
+Dieses Geheimnis wurde in 1Password nicht gefunden. Prüfen Sie die Referenz unter Ablage ▸ Datenanbieter …

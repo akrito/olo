@@ -30627,3 +30627,6 @@ Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password
 
 Weather couldn’t find out which password manager is chosen. It tries again in a minute.
 Weather यह पता नहीं लगा सका कि कौन-सा पासवर्ड मैनेजर चुना गया है। यह एक मिनट में फिर कोशिश करेगा।
+
+That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
+1Password में यह गोपनीय मान नहीं मिला। फ़ाइल ▸ डेटा प्रदाता… में संदर्भ जाँचें

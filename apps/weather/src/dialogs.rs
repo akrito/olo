@@ -298,6 +298,12 @@ impl KeyDialog {
         cx.invalidate();
     }
 
+    #[cfg(test)]
+    pub fn set_reference_text(&mut self, text: &str, cx: &mut Cx<Self>) {
+        let text = text.to_owned();
+        self.reference.update(cx, move |f, cx| f.set_text(&text, cx));
+    }
+
     /// What is said of a reference that isn't one.
     fn bad_reference(&self) -> &'static str {
         olo_kit::words::tr(if self.onepassword() {

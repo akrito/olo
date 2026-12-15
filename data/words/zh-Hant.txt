@@ -30345,3 +30345,6 @@ Its secret reference, as 1Password’s Copy Secret Reference gives it. 1Password
 
 Weather couldn’t find out which password manager is chosen. It tries again in a minute.
 Weather 無法確定所選的密碼管理器，將在一分鐘後重試。
+
+That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
+1Password 中找不到該機密值。請在「檔案 ▸ 資料提供方…」中核對參照

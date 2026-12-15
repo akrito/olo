@@ -76,18 +76,24 @@ pub struct Binding {
 }
 
 impl Binding {
+    pub fn source(&self) -> &Source {
+        &self.source
+    }
+
+    pub fn manager(&self) -> Option<PasswordManager> {
+        self.manager
+    }
+
     /// What a fetch says while it reads the key for this.
     pub fn waiting(&self) -> &'static str {
         waiting(&self.source, self.manager.unwrap_or_default())
     }
 
     /// Whether a read for this is of no use for `now`: it is for another
-    /// provider, key source or manager. A manager not known on either side
-    /// (a read that is to ask app_server itself, or a view app_server
-    /// hasn't told yet) is no reason: what the read brings is judged when
-    /// it ends ([`Keys::counts`]).
+    /// provider, key source or manager (including an unresolved reference
+    /// binding once a concrete manager is known).
     pub fn superseded_by(&self, now: &Binding) -> bool {
-        self.provider != now.provider || self.source != now.source || matches!((self.manager, now.manager), (Some(a), Some(b)) if a != b)
+        self != now
     }
 }
 
@@ -161,9 +167,13 @@ pub struct Obtained {
 /// The key for a fetch for `binding` (blocking: a read may wait for the
 /// manager to be unlocked or to allow Weather). It is `held` if there is
 /// one, else it is read from the manager in `binding` or, when that isn't
-/// known yet, from the one app_server names now. `reading` is told what
-/// the read is for before it starts.
-pub fn obtain(provider: &dyn Provider, binding: Binding, held: Option<Arc<Zeroizing<String>>>, reading: &dyn Fn(&Binding)) -> Obtained {
+/// known yet, from the one app_server names now. `stopped` is consulted
+/// before asking app_server and again before reading from the manager;
+/// `reading` is told what the read is for before it starts.
+pub fn obtain(provider: &dyn Provider, binding: Binding, held: Option<Arc<Zeroizing<String>>>, stopped: &dyn Fn(&Binding) -> bool, reading: &dyn Fn(&Binding)) -> Obtained {
+    if stopped(&binding) {
+        return Obtained { key: Err(Error::Stopped), read: false, used: binding };
+    }
     if let Some(key) = held {
         return Obtained { key: Ok(key), read: false, used: binding };
     }
@@ -178,6 +188,9 @@ pub fn obtain(provider: &dyn Provider, binding: Binding, held: Option<Arc<Zeroiz
         },
         (_, m) => m.unwrap_or_default(),
     };
+    if stopped(&used) {
+        return Obtained { key: Err(Error::Stopped), read: false, used };
+    }
     reading(&used);
     let key = read(provider, &used.source, manager).map(Arc::new);
     Obtained { read: key.is_ok(), key, used }
@@ -214,6 +227,7 @@ fn from_onepassword(reference: &str) -> Result<Zeroizing<String>, Error> {
         Ok(secret) if secret.trim().is_empty() => Err(Error::Key(olo_kit::words::tr("That secret is empty in 1Password.").into())),
         Ok(secret) => Ok(Zeroizing::new(secret.trim().to_owned())),
         Err(E::NoAccount) => Err(Error::Key(olo_kit::words::tr("Sign in to 1Password on this computer, then try again.").into())),
+        Err(E::NotFound(_)) => Err(Error::Key(olo_kit::words::tr("That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…").into())),
         Err(E::DesktopAppUnavailable) if onepassword::desktop::app_running() => {
             Err(Error::Key(olo_kit::words::tr("1Password is open but isn’t letting other apps in. In 1Password, turn on Settings ▸ Developer ▸ Integrate with other apps, then try again.").into()))
         }
@@ -329,7 +343,8 @@ mod tests {
         assert_eq!(read(provider, &github, PasswordManager::OnePassword).unwrap().as_str(), "tusk-Ample-dimly-9-Rover");
         let missing = Source::Reference { reference: "op://Personal/Nowhere/password".into() };
         let refused = read(provider, &missing, PasswordManager::OnePassword).unwrap_err().to_string();
-        assert!(refused.starts_with("1Password: "), "{refused}");
+        assert_eq!(refused, "That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…");
+        assert!(!refused.contains("Personal") && !refused.contains("Nowhere"), "{refused}");
 
         let asked = app.requests.load(Ordering::SeqCst);
         let widget = background(provider, &github, PasswordManager::OnePassword).unwrap_err().to_string();

@@ -30629,3 +30629,6 @@ Su referencia secreta, tal como la da «Copiar referencia secreta» de 1Password
 
 Weather couldn’t find out which password manager is chosen. It tries again in a minute.
 Weather no pudo averiguar qué gestor de contraseñas está elegido. Lo intentará de nuevo en un minuto.
+
+That secret wasn’t found in 1Password. Check the reference in File ▸ Data Provider…
+Ese secreto no se encontró en 1Password. Revisa la referencia en Archivo ▸ Proveedor de datos…
