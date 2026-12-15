@@ -55,7 +55,12 @@ enum Exit {
     Forwarded(String, i32),
 }
 
+#[path = "account_stop.rs"]
+mod stop;
+use stop::{RosterState, Drain};
+
 enum Request {
+    Drain(stop::Event),
     Reserve { tree: String, agent: String, cwd: String, reply: Sender<Result<Producer>> },
     Writer(u64, Session, Sender<()>),
     Collect(u64),
@@ -93,7 +98,7 @@ impl Worker {
         Self::resume(engine, source, None)
     }
 
-    pub(super) fn resume(engine: &Arc<ArmadaEngine>, source: Source, carried: Option<(Run, String, Session)>) -> Result<Arc<Self>> {
+    pub(super) fn resume(engine: &Arc<ArmadaEngine>, source: Source, carried: Option<(Run, String, Session, Option<Change>)>) -> Result<Arc<Self>> {
         let db = engine.db.clone();
         let weak = Arc::downgrade(engine);
         let (tx, rx) = mpsc::channel();
@@ -102,11 +107,23 @@ impl Worker {
         let tx = Arc::new(tx);
         let notify = Arc::downgrade(&tx);
         std::thread::Builder::new().name("account-admission".into()).spawn(move || {
-            let Ok(admission) = Admission::recover_idle(&db, owner.account()) else { return };
             let mut starts = Launches::new(&db, owner.account(), &weak);
-            starts.admission = admission;
+            let mut change = None;
+            let carried = if let Some((run, terminal, writer, saved)) = carried {
+                if let Some(saved) = saved {
+                    let Ok((admission, held)) = Admission::recover(&db, owner.account(), saved, vec![], std::slice::from_ref(&run)) else { return };
+                    starts.admission = admission;
+                    starts.worker.lock().unwrap().open = false;
+                    change = Some(held);
+                }
+                Some((run, terminal, writer))
+            } else { None };
+            if change.is_none() {
+                let Ok(admission) = Admission::recover_idle(&db, owner.account()) else { return };
+                starts.admission = admission;
+            }
             if ready.send(starts.worker.clone()).is_ok() {
-                serve(starts, &owner, &weak, rx, notify, carried);
+                serve(starts, &owner, &weak, rx, notify, carried, change);
             }
         }).map_err(|e| e.to_string())?;
         let gate = wait.recv().map_err(|_| closed())?;
@@ -225,36 +242,56 @@ impl Completion {
     }
 }
 
-fn save(writer: Session, ending: Option<Completion>) -> Saving {
+fn save(spawn: u64, writer: Session, ending: Option<Completion>, notify: Weak<Sender<Request>>) -> Saving {
     let (wait, wake) = ending.or_else(Completion::new).map(|c| (c.wait, c.wake)).unzip();
     let (tx, rx) = mpsc::channel();
     let _ = std::thread::Builder::new().name("account-final-save".into()).spawn(move || {
-        let _ = tx.send(writer.finish().is_ok());
+        let ok = writer.finish().is_ok();
+        let _ = tx.send(ok);
+        if let Some(tx) = notify.upgrade() {
+            let _ = tx.send(Request::Drain(stop::Event::Saved(spawn, ok)));
+        }
         drop(wake);
     });
     Saving { complete: rx, wait }
 }
 
-fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>, rx: Receiver<Request>, notify: Weak<Sender<Request>>, carried: Option<(Run, String, Session)>) {
+fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>, rx: Receiver<Request>, notify: Weak<Sender<Request>>, carried: Option<(Run, String, Session)>, change: Option<Change>) {
     let mut frozen = false;
     let mut ending: Option<Completion> = None;
     let mut saving: Option<Saving> = None;
     let mut writers = BTreeMap::new();
     let mut terminals = BTreeMap::new();
-    let mut meter = Meter::new(notify);
+    let mut meter = Meter::new(notify.clone());
+    let mut drain = Drain::default();
     if let Some((run, terminal, writer)) = carried {
+        if change.is_some() {
+            drain.terminal = Some((run.clone(), terminal.clone()));
+        }
         writers.insert(run.spawn, writer);
         terminals.insert(run.spawn, terminal);
         meter.agent.clone_from(&run.agent);
         starts.live.insert(run.agent.clone(), run);
     }
+    let mut roster = if let Some(change) = change {
+        drain.limit = Some(quota::Action::Pause);
+        RosterState::Held(Box::new(Paused::new(starts, change)))
+    } else {
+        RosterState::Active(Box::new(starts))
+    };
     while let Some(request) = meter.next(&rx, engine, frozen) {
         // A lost or negative reply stays closed. Only a positive final
         // save allows this worker to start or transfer again.
         if saving.as_ref().is_some_and(|reply| reply.complete.try_recv() == Ok(true)) {
             saving = None;
         }
+        let starts = roster.launches();
         match request {
+            Request::Drain(event) => {
+                if !frozen && let Some(engine) = engine.upgrade() {
+                    drain.event(&engine, source, &mut roster, event);
+                }
+            }
             Request::Read(spawn, input) => {
                 // A reply retires its request even during an update or
                 // after exit. Thaw reads the saved result again.
@@ -262,13 +299,17 @@ fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>,
                     if *n != meter.serial { continue }
                     meter.demand = None;
                 }
-                if !starts.worker.lock().unwrap().open {
+                if starts.worker.lock().unwrap().generation != source.generation {
                     meter.leave();
                     continue;
                 }
                 if frozen { continue }
                 if let Some(engine) = engine.upgrade() && let Some(id) = terminals.get(&spawn) {
                     meter.read(&engine, source, spawn, id, input);
+                    let action = meter.decision.as_ref().map_or(quota::Action::None, |d| d.action);
+                    if action != quota::Action::None || drain.limit.is_some() {
+                        roster = drain.advance(&engine, source, roster, action, spawn, id);
+                    }
                 }
             }
             Request::Ending(spawn, id) => {
@@ -321,8 +362,10 @@ fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>,
                 if let Some(engine) = engine.upgrade() {
                     source.inspect(&engine, &slot);
                 }
-                if starts.collect(spawn) && slot.registered().is_none() && let Some(writer) = writers.remove(&spawn) {
-                    saving = Some(save(writer, ending.take()));
+                let collected = roster.collect(spawn);
+                drain.refresh(&roster);
+                if collected && slot.registered().is_none() && let Some(writer) = writers.remove(&spawn) {
+                    saving = Some(save(spawn, writer, ending.take(), notify.clone()));
                 } else if terminals.contains_key(&spawn) {
                     meter.send(spawn, Input::Refresh);
                 }
@@ -347,15 +390,31 @@ fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>,
                     // selection cancels it if the owner or model changes.
                     meter.feed = None;
                     meter.decision = None;
+                } else {
+                    continue;
                 }
-                starts.live.retain(|_, run| run.spawn != spawn);
+                drain.ended(&mut roster, spawn, engine);
                 if let Some(writer) = writers.remove(&spawn) {
-                    saving = Some(save(writer, ending.take()));
+                    saving = Some(save(spawn, writer, ending.take(), notify.clone()));
                 }
             }
             Request::Freeze(reply) => {
-                // Do not turn a pending winner into an anonymous start during an update.
-                if frozen || ending.is_some() || saving.is_some() || !starts.worker.lock().unwrap().open || !starts.deferred.issued.is_empty()
+                // Take only a stable pause at a known revision. A change
+                // after freeze makes adoption fail its conditional write.
+                let generation = starts.worker.lock().unwrap().generation;
+                let change = match &roster {
+                    RosterState::Active(starts) if starts.worker.lock().unwrap().open => None,
+                    RosterState::Held(pause) if !drain.busy && pause.launches.live.len() == 1
+                        && generation == source.generation
+                        && pause.transfer().is_some() && pause.launches.admission.check_source(&pause.change).is_ok()
+                        && !pause.launches.live.values().any(|run| pause.change.stopping(run)) => Some(pause.change.clone()),
+                    _ => {
+                        let _ = reply.send(Err(closed()));
+                        continue;
+                    }
+                };
+                let starts = roster.launches();
+                if frozen || ending.is_some() || saving.is_some() || !starts.deferred.issued.is_empty()
                     || starts.intent.is_some() || writers.len() != starts.live.len()
                 {
                     let _ = reply.send(Err(closed()));
@@ -363,7 +422,7 @@ fn serve(mut starts: Launches<'_>, source: &Source, engine: &Weak<ArmadaEngine>,
                     let settled = starts.live.values().map(|run| {
                         let id = terminals.get(&run.spawn).ok_or_else(closed)?;
                         let writer = writers.get(&run.spawn).ok_or_else(closed)?.park().map_err(|_| closed())?;
-                        Ok(ParkedRun { run: run.clone(), pty_id: id.clone(), writer })
+                        Ok(ParkedRun { change: change.clone(), run: run.clone(), pty_id: id.clone(), writer })
                     }).collect::<Result<Vec<_>>>();
                     frozen = settled.is_ok();
                     if reply.send(settled).is_err() {
@@ -647,6 +706,7 @@ impl ArmadaEngine {
 }
 
 pub(super) struct ParkedRun {
+    change: Option<Change>,
     run: Run,
     pty_id: String,
     writer: Parked,
@@ -655,6 +715,8 @@ pub(super) struct ParkedRun {
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Carry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    change: Option<Change>,
     run: Run,
     pty_id: String,
     writer: WriterFile,
@@ -734,7 +796,7 @@ impl ArmadaEngine {
                 {
                     return Err(closed());
                 }
-                let carry = Carry { run: run.run.clone(), pty_id: run.pty_id.clone(), writer: run.writer.lend().map_err(|_| closed())? };
+                let carry = Carry { change: run.change.clone(), run: run.run.clone(), pty_id: run.pty_id.clone(), writer: run.writer.lend().map_err(|_| closed())? };
                 update.parked.push(run);
                 Some(carry)
             } else {
@@ -828,7 +890,10 @@ impl ArmadaEngine {
                 self.install_status(cli, &root, &program).map_err(|_| closed())?;
                 let agent = self.db.get_agent_by_id(&run.agent).map_err(|_| closed())?;
                 source.bind_status(self, &agent, run.spawn, &root);
-                Some((run, item.pty_id, writer))
+                if item.change.is_some() {
+                    self.hold_account_sources(&run.tree, &ep.handle);
+                }
+                Some((run, item.pty_id, writer, item.change))
             } else {
                 None
             };
@@ -969,7 +1034,7 @@ impl ArmadaEngine {
         let worker = self.meter_for(binding.program)?;
         let source = &worker.source;
         if binding.account != source.id || binding.generation != source.generation || binding.sign_in != source.sign_in
-            || !worker.gate.lock().unwrap().open
+            || worker.gate.lock().unwrap().generation != source.generation
         {
             return None;
         }
@@ -1167,13 +1232,15 @@ impl Meter {
         }
         for sample in &mut samples { sample.spawn = spawn; }
         let owner = engine.stable_ownership();
+        let Some(worker) = engine.meter_for(m.cli) else { return };
+        let paused = !worker.gate.lock().unwrap().open;
         if endpoint.is_closed() || !pty.is_alive() || !engine.ptys.get(&pty.tree_id, &pty.handle).is_some_and(|p| Arc::ptr_eq(&p, &pty))
-            || engine.meter_for(m.cli).is_none_or(|w| w.source != *source || !w.gate.lock().unwrap().open)
+            || worker.source != *source || worker.gate.lock().unwrap().generation != source.generation
         {
             return;
         }
         let clock = quota::Clock { now, since: now.saturating_sub(FRESH) };
-        let Ok(decision) = source.account().measure(&engine.db, clock, &[bucket], samples, false, Some(&[spawn])) else { return };
+        let Ok(decision) = source.account().measure(&engine.db, clock, &[bucket], samples, paused, Some(&[spawn])) else { return };
         drop(owner);
         let why = if decision.recheck {
             Some(check::Trigger::Disagreement)
@@ -1201,7 +1268,7 @@ impl Meter {
         let spawn = self.spawn;
         let target = self.target.clone();
         let selection = check::Target {
-            program: source.program, account: source.id.clone(), paused: false,
+            program: source.program, account: source.id.clone(), paused: engine.meter_for(source.program).is_some_and(|w| !w.gate.lock().unwrap().open),
             generation: source.generation, sign_in: source.sign_in, buckets: vec![self.bucket.clone()],
         };
         let demand = Arc::new(check::Demand {

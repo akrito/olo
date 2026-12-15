@@ -25,7 +25,7 @@ pub(super) fn index_holds(tx: &Transaction<'_>) -> Result<()> {
     Ok(())
 }
 
-fn held(c: &Connection, tree: &str, agent: &str) -> Result<bool> {
+pub(super) fn held(c: &Connection, tree: &str, agent: &str) -> Result<bool> {
     if !exists(c, "account_hold_v1")? {
         return Ok(false);
     }
@@ -91,6 +91,7 @@ fn set_hold(db: &Db, tree: &str, cause: Cause<'_>, source: &str, raised: bool) -
         }
     }
     tx.commit()?;
+    let _ = db.account_holds.set(());
     Ok(())
 }
 
@@ -115,6 +116,9 @@ impl<'a> Admission<'a> {
             return Err(stale());
         }
         index_holds(&tx)?;
+        if exists(&tx, "account_hold_v1")? {
+            let _ = db.account_holds.set(());
+        }
         tx.commit()?;
         Ok(Self::new(db, owner))
     }
@@ -185,9 +189,9 @@ impl<'a> Admission<'a> {
         true
     }
 
-    pub fn save_pause(&self, intent: &mut Option<Change>, live: &BTreeMap<String, Run>, now: i64) -> Result<Change> {
+    pub fn save_limit(&self, intent: &mut Option<Change>, live: &BTreeMap<String, Run>, now: i64, action: Action) -> Result<Change> {
         if intent.is_none() {
-            *intent = Some(Change::prepare(self.owner, live.values().cloned().collect(), self.reservations(), now, Action::Pause)?);
+            *intent = Some(Change::prepare(self.owner, live.values().cloned().collect(), self.reservations(), now, action)?);
         }
         intent.as_ref().unwrap().persist(self.db)?;
         Ok(intent.take().unwrap())
