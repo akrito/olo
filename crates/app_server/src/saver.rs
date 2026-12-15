@@ -3,7 +3,8 @@
 //! `olo-screensaver` on a connection of its own; it covers every output
 //! with an overlay layer surface and draws the chosen module. Any input
 //! ends it (app_server disconnects it). If the screen locks while it runs
-//! (`screen_saver.lock`), it keeps drawing over the lock screen until then.
+//! (`screen_saver.lock`), it keeps drawing over the lock screen until then;
+//! one showing a picture of the desktop is started again without it first.
 
 use std::{
     sync::{
@@ -39,6 +40,9 @@ pub struct Saver {
     grace_until: Option<Instant>,
     /// The pointer is in the "Fade now" corner (start on entering only).
     in_corner: bool,
+    /// It was given a picture of the unlocked desktop (`DESKTOP_MODULES`),
+    /// which must not stay in view over the lock screen.
+    desktop: bool,
 }
 
 impl Saver {
@@ -74,18 +78,21 @@ impl<B: Backend + 'static> AnvilState<B> {
         let ss = self.settings.screen_saver.clone();
         let options = ss.options.get(&ss.module).cloned().unwrap_or_default();
         let mut args = vec!["--module".to_owned(), ss.module.clone(), "--options".to_owned(), serde_json::to_string(&options).unwrap()];
-        if DESKTOP_MODULES.contains(&ss.module.as_str())
-            && !self.lock.locked()
-            && let Some(path) = desktop_picture()
-        {
-            // Taken with the next frame, before the saver has drawn.
-            let _ = std::fs::remove_file(&path);
-            let _ = self.request_screenshot(crate::screenshot::Shot::screen(path.clone()));
+        // (None over the lock screen, and none for a saver the password
+        // lock follows at once: it would be started again without it.)
+        let picture = (DESKTOP_MODULES.contains(&ss.module.as_str()) && !self.lock.locked() && !self.locks_as_saver_starts(deliberate)).then(desktop_picture).flatten();
+        if let Some(path) = &picture {
+            let _ = std::fs::remove_file(path);
             args.extend(["--desktop".to_owned(), path.display().to_string()]);
         }
         match self.spawn_private("olo-screensaver", &args) {
             Ok((id, gone)) => {
                 info!(module = ss.module, "screen saver started");
+                if let Some(path) = picture {
+                    // Taken with the next frame, before the saver has drawn.
+                    let _ = self.request_screenshot(crate::screenshot::Shot::screen(path));
+                    self.saver.desktop = true;
+                }
                 self.lock.over = Some(id.clone());
                 self.saver.client = Some((id, gone));
                 // (Windows programs watch are lost as it starts.)
@@ -103,7 +110,44 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.display_handle.backend_handle().kill_client(id, DisconnectReason::ConnectionClosed);
         self.lock.over = None;
         self.saver.grace_until = None;
+        self.drop_desktop_picture();
         self.power_changed();
+    }
+
+    /// The password lock comes in the same tick as this start: an idle
+    /// start, with the lock's time no later than the saver's.
+    fn locks_as_saver_starts(&self, deliberate: bool) -> bool {
+        let ss = &self.settings.screen_saver;
+        !deliberate && ss.lock && ss.lock_minutes <= ss.run_minutes && self.settings.security.automatic_locking()
+    }
+
+    /// The screen is locking (`cover_screen`, before its first frame): a
+    /// saver showing a picture of the desktop would keep the desktop in
+    /// view over the lock screen. It is stopped, and the same module
+    /// started again without the picture (it draws a plain stand-in for
+    /// the desktop), so a saver still runs until the displays turn off.
+    pub(crate) fn saver_locking(&mut self) {
+        if !self.saver.desktop {
+            return;
+        }
+        let running = self.saver.running();
+        self.stop_screen_saver();
+        if running {
+            info!("the screen locked over a screen saver showing the desktop: started again without it");
+            self.start_screen_saver(false);
+        }
+    }
+
+    /// The desktop picture a saver was given gone, and its capture if it
+    /// is still waiting for a frame.
+    fn drop_desktop_picture(&mut self) {
+        if !std::mem::take(&mut self.saver.desktop) {
+            return;
+        }
+        if let Some(path) = desktop_picture() {
+            self.ipc.pending_screenshots.retain(|shot| shot.conn.is_some() || shot.path != path);
+            let _ = std::fs::remove_file(&path);
+        }
     }
 
     /// Input: end the saver (unless it was just started on purpose), and
@@ -133,6 +177,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         if self.saver.client.as_ref().is_some_and(|(_, gone)| gone.load(Ordering::SeqCst)) {
             self.saver.client = None;
             self.lock.over = None;
+            self.drop_desktop_picture();
             self.power_changed();
         }
     }

@@ -144,6 +144,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// nothing switches or opens behind the cover as its fingers lift.
     pub(crate) fn cover_screen(&mut self) {
         self.lock.locked = true;
+        self.saver_locking();
         self.swipe_interrupted();
         // Cancel the drag immediately. During the normal Overview fade,
         // releasing the button could still move the window.

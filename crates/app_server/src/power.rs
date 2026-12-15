@@ -1593,6 +1593,89 @@ mod tests {
         });
     }
 
+    /// Lens and Flip draw a picture of the desktop taken as they start.
+    /// Kept over the lock screen, that picture would show the unlocked
+    /// desktop until the displays turn off. The saver is started again
+    /// without it before the lock screen's first frame, and a picture not
+    /// taken yet is called off. When the password lock comes as the saver
+    /// starts, no picture is taken at all.
+    #[cfg(feature = "udev")]
+    #[test]
+    fn a_saver_showing_the_desktop_starts_again_without_it_as_the_screen_locks() {
+        use crate::test_panels::{HANG_GUARD, Rig, isolated_with_env};
+        use smithay::wayland::session_lock::SessionLockHandler;
+        let case = "power::tests::a_saver_showing_the_desktop_starts_again_without_it_as_the_screen_locks";
+        isolated_with_env(case, &[("WAYLAND_DISPLAY", "wayland-test")], || {
+            // An olo-screensaver that writes down what it was started with.
+            let tmp = std::path::PathBuf::from(std::env::var_os("TMPDIR").unwrap());
+            let bin = tmp.join("bin");
+            std::fs::create_dir(&bin).unwrap();
+            let program = bin.join("olo-screensaver");
+            std::fs::write(&program, "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$TMPDIR/launch.$$.part\" && mv \"$TMPDIR/launch.$$.part\" \"$TMPDIR/launch.$$\"\n").unwrap();
+            std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+            // SAFETY: the case runs alone in its process, before the server starts.
+            unsafe { std::env::set_var("PATH", format!("{}:/usr/bin:/bin", bin.display())) };
+            let mut seen = std::collections::HashSet::new();
+            let mut next_launch = || -> String {
+                let deadline = Instant::now() + HANG_GUARD;
+                loop {
+                    for entry in std::fs::read_dir(&tmp).unwrap() {
+                        let name = entry.unwrap().file_name().into_string().unwrap();
+                        if name.starts_with("launch.") && !name.ends_with(".part") && seen.insert(name.clone()) {
+                            return std::fs::read_to_string(tmp.join(name)).unwrap();
+                        }
+                    }
+                    assert!(Instant::now() < deadline, "hit the hang guard waiting for the screen saver to start");
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            };
+            let picture = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap()).join("olo-saver-desktop-wayland-test.png");
+            let with_picture = format!("--desktop {}", picture.display());
+            let mut rig = Rig::start();
+            let _locker = rig.locker();
+            let state = &mut rig.state;
+            let shots = |state: &AnvilState<_>| state.ipc.pending_screenshots.iter().filter(|s| s.path == picture).count();
+            state.settings.security.never_lock_by_itself = Some(false);
+            state.settings.power.display_off_minutes = 20;
+            state.settings.power.battery_display_off_minutes = None;
+            let saver = &mut state.settings.screen_saver;
+            saver.enabled = true;
+            saver.module = "Lens".into();
+            saver.run_minutes = 2;
+            saver.lock = true;
+            saver.lock_minutes = 1;
+            // The password lock as the saver starts.
+            state.power.last_activity = Instant::now() - Duration::from_secs(120);
+            state.power_tick();
+            assert!(state.lock.locked() && state.saver.running());
+            assert!(!next_launch().contains("--desktop"));
+            assert_eq!(shots(state), 0);
+            SessionLockHandler::unlock(state);
+            state.stop_screen_saver();
+            // The lock three minutes after the saver: it starts with the
+            // picture, and Ctrl+⌘Q locks before a frame has taken it.
+            state.settings.screen_saver.lock_minutes = 5;
+            state.power.last_activity = Instant::now() - Duration::from_secs(120);
+            state.power_tick();
+            assert!(!state.lock.locked() && state.saver.running());
+            assert!(next_launch().contains(&with_picture));
+            assert_eq!(shots(state), 1);
+            // (A picture an earlier frame saved goes too.)
+            std::fs::write(&picture, b"the desktop").unwrap();
+            let shown = state.lock.over.clone();
+            state.lock_screen();
+            assert!(state.lock.locked() && state.saver.running());
+            assert_ne!(state.lock.over, shown, "the saver with the picture still drew over the lock screen");
+            assert!(!next_launch().contains("--desktop"));
+            assert_eq!(shots(state), 0);
+            assert!(!picture.exists());
+            // The saver without it draws on over the lock screen.
+            state.power.last_activity = Instant::now() - Duration::from_secs(150);
+            state.power_tick();
+            assert!(state.saver.running() && !state.power.display_asleep);
+        });
+    }
+
     #[cfg(feature = "udev")]
     #[test]
     fn never_cancels_a_pending_away_lock_and_resume_uses_the_current_reading() {

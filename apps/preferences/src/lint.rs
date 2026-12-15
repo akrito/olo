@@ -348,6 +348,29 @@ fn ui_lint_screen_lock_shows_when_the_screen_locks_and_the_displays_turn_off() {
     }
 }
 
+/// The Screen Saver box's Reset follows the lock time saved, not the
+/// start of the saver the "Lock after" slider shows in its place.
+#[ignore = "live: rendering, headless windows"]
+#[test]
+fn ui_lint_screen_lock_reset_follows_the_saved_lock_time() {
+    let mut lint = Lint::new();
+    let panel = Panel::Security;
+    let (w, h) = panel.design();
+    let options = WindowOptions::new(panel.window_title(), w, h).fits_content();
+    let defaults = Settings::default().screen_saver;
+    // (The saver's start, which the slider shows; the lock time saved.)
+    for (run, lock, reset) in [(defaults.run_minutes * 2, defaults.lock_minutes, false), (defaults.run_minutes, 1, true)] {
+        let mut settings = Settings::default();
+        settings.screen_saver.run_minutes = run;
+        settings.screen_saver.lock_minutes = lock;
+        crate::set_for_tests(Prefs { settings: Some(settings.clone()), ..fresh_prefs() });
+        let tree = lint.trees(&options, move |cx| PanelView::new(panel, settings.clone(), cx));
+        let (_, nodes) = tree.iter().find(|(name, _)| name.as_deref() == Some(olo_kit::words::tr("Screen Lock"))).unwrap();
+        let resets = nodes.iter().filter(|n| n.role == "Button" && n.name.as_deref() == Some(olo_kit::words::tr("Reset"))).count();
+        assert_eq!(resets, usize::from(reset), "saver after {run} minutes, lock after {lock}");
+    }
+}
+
 #[ignore = "live: rendering, headless windows"]
 #[test]
 fn ui_lint_every_panel() {

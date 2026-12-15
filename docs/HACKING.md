@@ -10197,11 +10197,12 @@ lint at a time).
   last input. The saver can lock the screen only while running and
   only once both intervals have passed, so the "Lock after" slider
   starts at the saver's time, and a smaller `lock_minutes` shows as the
-  saver's time. Turning off the displays stops the saver. The
-  display-off lock works independently. The Displays box shows the
-  display timeout on battery and plugged in. On a computer with no
-  battery (no `policy.percent` in app_server's power status) it shows
-  only the plugged-in time.
+  saver's time. Its Reset still compares the saved `lock_minutes` with
+  the default (`Ui::slider_with_probe`). Turning off the displays stops
+  the saver. The display-off lock works independently. The Displays
+  box shows the display timeout on battery and plugged in. On a
+  computer with no battery (no `policy.percent` in app_server's power
+  status) it shows only the plugged-in time.
 * Password Manager opens with `olo-preferences security --tab
   "Password Manager"`. The old tab name `Passwords` and the `privacy`
   argument still work. `olo-preferences passwords` opens Olo Passwords
@@ -13951,8 +13952,14 @@ displays turn off at Power's display-off time, not the lock screen's
 minute. Until 2026-12-14 the lock screen's minute applied: idle counts
 from the last input, so that minute had already passed when the saver
 locked, and the displays went off on the next tick, five seconds after
-the saver started. app_server hides the pointer while it runs
-(`saver::shown_cursor`, in every backend and in screenshots): the
+the saver started. A saver showing a picture of the desktop (Flip,
+Lens) would show the unlocked desktop over the lock screen, so as the
+screen locks (`cover_screen`, before the lock screen's first frame)
+`saver_locking` stops it and starts the same module again without the
+picture. Stopping it removes the picture and calls off a capture still
+waiting for a frame. An idle start that the password lock follows in
+the same tick takes no picture. app_server hides the pointer while it
+runs (`saver::shown_cursor`, in every backend and in screenshots): the
 saver's own `CursorIcon::None` only counts once the pointer is on its
 surface, which takes a move, and a move ends it.
 
