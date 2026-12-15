@@ -30085,6 +30085,9 @@ Four fingers sideways switch workspaces.
 Three fingers up open the Overview, and down close it.
 三指向上滑動開啟概覽，向下滑動關閉概覽。
 
+With no Overview open, three fingers down open the Overview of the application's windows, and up close it.
+未開啟概覽時，三指向下滑動開啟應用程式視窗概覽，向上滑動關閉。
+
 Dragging with three fingers is on, so three-finger swipes do nothing.
 三指拖曳已開啟，因此三指滑動不會有作用。
 

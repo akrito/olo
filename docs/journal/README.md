@@ -59,6 +59,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Keep a handheld unlocked after sleep](2026-12-14/131525-keep-a-handheld-unlocked-after-sleep.png)
 
+### Three fingers down, in Preferences
+
+*12:22* — Touchpad & Mouse ▸ Gestures ▸ Swiping says what three fingers down and up do with no Overview open: the app Overview of the application's windows comes out and goes away.
+
+![Three fingers down, in Preferences](2026-12-14/122241-three-fingers-down-in-preferences.png)
+
 ### The app Overview in dark
 
 *12:04* — The same app Overview in dark, at 1×.

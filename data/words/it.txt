@@ -30369,6 +30369,9 @@ Quattro dita di lato cambiano spazio di lavoro.
 Three fingers up open the Overview, and down close it.
 Tre dita verso l’alto aprono la panoramica, verso il basso la chiudono.
 
+With no Overview open, three fingers down open the Overview of the application's windows, and up close it.
+Senza alcuna panoramica aperta, tre dita verso il basso aprono la panoramica delle finestre dell’applicazione, verso l’alto la chiudono.
+
 Dragging with three fingers is on, so three-finger swipes do nothing.
 Trascina con tre dita è attivo, quindi scorrere con tre dita non fa nulla.
 

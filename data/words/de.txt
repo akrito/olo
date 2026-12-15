@@ -30364,6 +30364,9 @@ Vier Finger seitwärts wechseln die Arbeitsfläche.
 Three fingers up open the Overview, and down close it.
 Drei Finger nach oben öffnen die Übersicht, nach unten schließen sie sie.
 
+With no Overview open, three fingers down open the Overview of the application's windows, and up close it.
+Ist keine Übersicht geöffnet, öffnen drei Finger nach unten die Übersicht der Fenster des Programms, nach oben schließen sie sie.
+
 Dragging with three fingers is on, so three-finger swipes do nothing.
 Ziehen mit drei Fingern ist an, deshalb bewirkt Wischen mit drei Fingern nichts.
 

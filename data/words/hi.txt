@@ -30367,6 +30367,9 @@ Four fingers sideways switch workspaces.
 Three fingers up open the Overview, and down close it.
 तीन उँगलियों से ऊपर स्वाइप करने पर अवलोकन खुलता है, और नीचे करने पर बंद होता है।
 
+With no Overview open, three fingers down open the Overview of the application's windows, and up close it.
+कोई अवलोकन खुला न हो, तो तीन उँगलियों से नीचे स्वाइप करने पर ऐप्लिकेशन की विंडो का अवलोकन खुलता है, और ऊपर करने पर बंद होता है।
+
 Dragging with three fingers is on, so three-finger swipes do nothing.
 तीन उँगलियों से खींचना चालू है, इसलिए तीन उँगलियों से स्वाइप करने पर कुछ नहीं होता।
 

@@ -30085,6 +30085,9 @@ Four fingers sideways switch workspaces.
 Three fingers up open the Overview, and down close it.
 세 손가락으로 위로 쓸어올리면 개요가 열리고, 아래로 쓸어내리면 닫힙니다.
 
+With no Overview open, three fingers down open the Overview of the application's windows, and up close it.
+개요가 열려 있지 않을 때 세 손가락으로 아래로 쓸어내리면 응용 프로그램 창 개요가 열리고, 위로 쓸어올리면 닫힙니다.
+
 Dragging with three fingers is on, so three-finger swipes do nothing.
 세 손가락 드래그가 켜져 있어 세 손가락으로 쓸어넘겨도 아무 일도 일어나지 않습니다.
 
